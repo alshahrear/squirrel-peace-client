@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Swal from 'sweetalert2';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
 import { FaBuilding, FaPhone, FaUser, FaHashtag, FaWallet, FaMapMarkerAlt, FaStickyNote, FaTimes, FaEnvelope, FaEdit, FaSave } from 'react-icons/fa';
@@ -86,6 +87,21 @@ const CompanyForm = ({
         if (scrollToTable) scrollToTable();
     };
 
+    const askRenameSync = async (text) => {
+        const r = await Swal.fire({
+            title: 'নাম / ফোন বদলাবেন?',
+            text,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#4a58e6',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'হ্যাঁ, চালিয়ে যাই',
+            cancelButtonText: 'বাতিল',
+            customClass: { popup: 'rounded-2xl' },
+        });
+        return r.isConfirmed;
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (loading) return;
@@ -104,14 +120,34 @@ const CompanyForm = ({
             return;
         }
 
+        const emailInput = formData.email.trim().toLowerCase();
+        if (emailInput) {
+            const emailExists = companies.some(
+                (c) => c.email?.trim().toLowerCase() === emailInput && c._id !== editingId
+            );
+            if (emailExists) {
+                showToast('This email already exists!', 'error');
+                return;
+            }
+        }
+
         if (businessNoInput) {
             const businessNoExists = companies.some(
                 (c) => c.businessNumber?.trim().toLowerCase() === businessNoInput && c._id !== editingId
             );
             if (businessNoExists) {
-                showToast('This business number already exists!', 'error');
+                showToast('This company number already exists!', 'error');
                 return;
             }
+        }
+
+        if (
+            isEditing &&
+            (formData.businessName.trim() !== (editingCompany.businessName || '').trim() ||
+                formData.contactNumber.trim() !== (editingCompany.contactNumber || '').trim())
+        ) {
+            const okSync = await askRenameSync('Company এর নাম / ফোন বদলাচ্ছে। পুরনো সব purchase, ledger, product এও নতুন নাম / ফোন বসে যাবে।');
+            if (!okSync) return;
         }
 
         setLoading(true);
@@ -170,8 +206,8 @@ const CompanyForm = ({
 
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                    <Lbl htmlFor="co-name" icon={<FaBuilding />} required>Business Name</Lbl>
-                    <input id="co-name" type="text" name="businessName" placeholder="Business name" value={formData.businessName} onChange={handleChange} required className={inputCls} />
+                    <Lbl htmlFor="co-name" icon={<FaBuilding />} required>Company Name</Lbl>
+                    <input id="co-name" type="text" name="businessName" placeholder="Company name" value={formData.businessName} onChange={handleChange} required className={inputCls} />
                 </div>
 
                 <div>
@@ -190,7 +226,7 @@ const CompanyForm = ({
                 </div>
 
                 <div>
-                    <Lbl htmlFor="co-bno" icon={<FaHashtag />}>Business Number / Reg</Lbl>
+                    <Lbl htmlFor="co-bno" icon={<FaHashtag />}>Business Number / ID</Lbl>
                     <input id="co-bno" type="text" name="businessNumber" placeholder="Reg / ID number" value={formData.businessNumber} onChange={handleChange} className={inputCls} />
                 </div>
 
@@ -230,7 +266,7 @@ const CompanyForm = ({
 
                 <div>
                     <Lbl htmlFor="co-address" icon={<FaMapMarkerAlt />}>Address</Lbl>
-                    <input id="co-address" type="text" name="address" placeholder="Business address" value={formData.address} onChange={handleChange} className={inputCls} />
+                    <input id="co-address" type="text" name="address" placeholder="Company address" value={formData.address} onChange={handleChange} className={inputCls} />
                 </div>
 
                 <div className="sm:col-span-2">

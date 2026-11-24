@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxOpen } from 'react-icons/fa';
-import { inputCls, labelCls, Pager, DateInput } from '../../Product/ProductUi';
+import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
 const num = (v) => Number(v) || 0;
 const r2 = (n) => Math.round(num(n) * 100) / 100;
@@ -22,7 +22,7 @@ const dayOnly = (ts) => {
     return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
 };
 
-const EMPTY_FILTERS = { startDate: '', endDate: '', company: '', invoice: '', result: '' };
+const EMPTY_FILTERS = { startDate: '', endDate: '', company: '', companyContact: '', invoice: '', result: '' };
 
 const ProfitOthers = () => {
     const [returns, setReturns] = useState([]);
@@ -46,6 +46,7 @@ const ProfitOthers = () => {
                 .map((x) => ({
                     id: String(x._id),
                     company: x.company,
+                    companyPhone: x.phone || x.companyContact || '',
                     invoiceNo: x.invoiceNo,
                     dateRaw: x.returnDate,
                     ts: Date.parse(x.approvedAt || x.createdAt) || 0,
@@ -61,6 +62,7 @@ const ProfitOthers = () => {
                 .map((x) => ({
                     id: `p-${x._id}`,
                     company: x.company,
+                    companyPhone: x.phone || x.companyContact || '',
                     invoiceNo: x.invoiceNo,
                     dateRaw: x.receiveDate || x.purchaseDate,
                     ts: Date.parse(x.damageApprovedAt || x.damageAt || x.createdAt) || 0,
@@ -102,7 +104,9 @@ const ProfitOthers = () => {
                     dateRaw: r.dateRaw,
                     dateTs,
                     dayTs: dayOnly(dateTs),
-                    company: r.company || 'N/A',
+                    company: r.company ? (r.companyPhone ? `${r.company} (${r.companyPhone})` : r.company) : 'N/A',
+                    companyName: r.company || '',
+                    companyPhone: r.companyPhone || '',
                     invoiceNo: r.invoiceNo,
                     product: it.productName,
                     qty,
@@ -125,7 +129,8 @@ const ProfitOthers = () => {
         return rows.filter((r) => {
             if (st && r.dayTs < st) return false;
             if (en && r.dayTs > en) return false;
-            if (co && !String(r.company).toLowerCase().includes(co)) return false;
+            if (co && !String(r.companyName || '').toLowerCase().includes(co)) return false;
+            if (filters.companyContact && r.companyPhone && r.companyPhone !== filters.companyContact) return false;
             if (inv && !String(r.invoiceNo || '').toLowerCase().includes(inv)) return false;
             if (filters.result === 'profit' && r.profit < 0) return false;
             if (filters.result === 'loss' && r.profit > 0) return false;
@@ -159,28 +164,34 @@ const ProfitOthers = () => {
         setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
-    const activeCount = Object.values(filters).filter(Boolean).length;
+    const companyOptions = useMemo(() => {
+        const m = new Map();
+        rows.forEach((r) => {
+            if (!r.companyName) return;
+            const k = `${r.companyName}|${r.companyPhone}`;
+            if (!m.has(k)) m.set(k, { name: r.companyName, phone: r.companyPhone });
+        });
+        const q = filters.company.toLowerCase();
+        return [...m.entries()]
+            .filter(([, c]) => c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q))
+            .map(([k, c]) => ({ key: k, title: c.name, sub: c.phone ? `📞 ${c.phone}` : '', value: c.name, phone: c.phone }));
+    }, [rows, filters.company]);
+
+    const patch = (obj) => {
+        setFilters((prev) => ({ ...prev, ...obj }));
+        setCurrentPage(1);
+    };
+
+    const activeCount = Object.entries(filters).filter(([k, v]) => v && k !== 'companyContact').length;
 
     const isProfit = totals.profit >= 0;
     const pText = (v) => (v >= 0 ? 'text-emerald-600' : 'text-rose-600');
     const pSign = (v) => (v < 0 ? '-' : '+');
 
-    const summary = [
-        { label: 'Total Stock Cost', value: `৳${fmt(totals.stock)}`, cls: 'text-violet-600', bar: 'bg-violet-500' },
-        { label: 'Total Return', value: `৳${fmt(totals.ret)}`, cls: 'text-amber-600', bar: 'bg-amber-500' },
-        {
-            label: isProfit ? 'Net Profit' : 'Net Loss',
-            value: `৳${fmt(Math.abs(totals.profit))}`,
-            cls: isProfit ? 'text-emerald-600' : 'text-rose-600',
-            bar: isProfit ? 'bg-emerald-500' : 'bg-rose-500',
-        },
-    ];
-
     const ResultPill = ({ profit }) => (
         <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
-                profit >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-            }`}
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${profit >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                }`}
         >
             {profit >= 0 ? 'Profit' : 'Loss'}
         </span>
@@ -211,22 +222,6 @@ const ProfitOthers = () => {
                         <FaSyncAlt size={12} className={loading ? 'animate-spin' : ''} />
                         <span className="hidden sm:inline">Refresh</span>
                     </button>
-                </div>
-
-                {/* Summary */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-                    {summary.map((c, idx) => (
-                        <div
-                            key={c.label}
-                            className={`relative bg-white rounded-2xl border border-slate-200 pl-4 pr-3 py-3 sm:py-4 overflow-hidden ${
-                                idx === 2 ? 'col-span-2 sm:col-span-1' : ''
-                            }`}
-                        >
-                            <span className={`absolute left-0 top-0 bottom-0 w-1 ${c.bar}`} />
-                            <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wide">{c.label}</p>
-                            <p className={`text-base sm:text-2xl font-extrabold mt-1 break-words leading-tight ${c.cls}`}>{c.value}</p>
-                        </div>
-                    ))}
                 </div>
 
                 {/* Filter */}
@@ -265,13 +260,14 @@ const ProfitOthers = () => {
                         </div>
                         <div>
                             <label className={labelCls}>Company</label>
-                            <input
-                                type="text"
-                                name="company"
-                                placeholder="Search company..."
+                            <ComboBox
                                 value={filters.company}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search company..."
+                                options={companyOptions}
+                                onType={(v) => patch({ company: v, companyContact: '' })}
+                                onPick={(o) => patch({ company: o.value, companyContact: o.phone || '' })}
+                                onClear={() => patch({ company: '', companyContact: '' })}
+                                emptyText="No company found"
                             />
                         </div>
                         <div>
@@ -299,17 +295,33 @@ const ProfitOthers = () => {
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
-                        <h2 className="text-base font-semibold text-slate-800">Profit Records</h2>
-                        <span className="bg-brand-50 text-brand-700 px-3 py-0.5 rounded-full text-xs font-semibold">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Profits</span>
+                            <span className="hidden sm:inline">Profit Records</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
-                        <span
-                            className={`px-3 py-0.5 rounded-full text-xs font-bold ${
-                                isProfit ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                            }`}
-                        >
-                            {isProfit ? 'Profit' : 'Loss'}: ৳{fmt(Math.abs(totals.profit))}
-                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="bg-violet-50 text-violet-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Stock: </span>
+                                <span className="hidden sm:inline">Total Stock Cost: </span>
+                                ৳{fmt(totals.stock)}
+                            </span>
+                            <span className="bg-amber-50 text-amber-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Return: </span>
+                                <span className="hidden sm:inline">Total Return: </span>
+                                ৳{fmt(totals.ret)}
+                            </span>
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isProfit ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                                    }`}
+                            >
+                                <span className="sm:hidden">{isProfit ? 'Profit: ' : 'Loss: '}</span>
+                                <span className="hidden sm:inline">{isProfit ? 'Net Profit: ' : 'Net Loss: '}</span>
+                                ৳{fmt(Math.abs(totals.profit))}
+                            </span>
+                        </div>
                     </div>
 
                     {loading ? (
@@ -330,9 +342,8 @@ const ProfitOthers = () => {
                                         className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm"
                                     >
                                         <span
-                                            className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${
-                                                r.profit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
-                                            }`}
+                                            className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${r.profit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                                                }`}
                                         />
                                         <div className="flex items-start gap-1.5">
                                             <div className="min-w-0 flex-1 flex flex-col gap-0.5">
@@ -371,9 +382,8 @@ const ProfitOthers = () => {
                                                 </p>
                                             </div>
                                             <div
-                                                className={`shrink-0 w-[100px] rounded-md px-1.5 py-1 text-right ${
-                                                    r.profit >= 0 ? 'bg-emerald-50' : 'bg-rose-50'
-                                                }`}
+                                                className={`shrink-0 w-[100px] rounded-md px-1.5 py-1 text-right ${r.profit >= 0 ? 'bg-emerald-50' : 'bg-rose-50'
+                                                    }`}
                                             >
                                                 <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">
                                                     {r.profit >= 0 ? 'Profit' : 'Loss'}
@@ -385,25 +395,6 @@ const ProfitOthers = () => {
                                         </div>
                                     </div>
                                 ))}
-
-                                {/* Mobile total */}
-                                <div className="rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-2 space-y-1">
-                                    <p className="text-[10px] font-bold uppercase text-brand-700">Total ({filtered.length} records)</p>
-                                    <div className="flex items-center justify-between text-[11px] text-slate-600">
-                                        <span className="font-semibold">Stock</span>
-                                        <span className="font-bold text-violet-700">৳{fmt(totals.stock)}</span>
-                                    </div>
-                                    <div className="flex items-center justify-between text-[11px] text-slate-600">
-                                        <span className="font-semibold">Return</span>
-                                        <span className="font-bold text-amber-700">৳{fmt(totals.ret)}</span>
-                                    </div>
-                                    <div className="flex items-center justify-between text-sm">
-                                        <span className="font-bold text-slate-700">{isProfit ? 'Net Profit' : 'Net Loss'}</span>
-                                        <span className={`font-extrabold whitespace-nowrap ${pText(totals.profit)}`}>
-                                            {pSign(totals.profit)}৳{fmt(Math.abs(totals.profit))}
-                                        </span>
-                                    </div>
-                                </div>
                             </div>
 
                             {/* Desktop table */}
@@ -451,17 +442,6 @@ const ProfitOthers = () => {
                                             </tr>
                                         ))}
                                     </tbody>
-                                    <tfoot>
-                                        <tr className="bg-brand-50/60 font-extrabold text-[13px] border-t-2 border-brand-100">
-                                            <td className="px-3 py-3 text-slate-700" colSpan={6}>Total ({filtered.length} records)</td>
-                                            <td className="px-3 py-3 text-right text-violet-700 whitespace-nowrap">৳{fmt(totals.stock)}</td>
-                                            <td className="px-3 py-3"></td>
-                                            <td className="px-3 py-3 text-right text-amber-700 whitespace-nowrap">৳{fmt(totals.ret)}</td>
-                                            <td className={`px-3 py-3 text-right whitespace-nowrap ${pText(totals.profit)}`}>
-                                                {pSign(totals.profit)}৳{fmt(Math.abs(totals.profit))}
-                                            </td>
-                                        </tr>
-                                    </tfoot>
                                 </table>
                             </div>
 

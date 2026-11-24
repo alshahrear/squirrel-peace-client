@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
     FaArrowLeft, FaUser, FaPhoneAlt, FaEnvelope, FaMapMarkerAlt, FaToggleOn,
     FaSignInAlt, FaWhatsapp, FaHistory, FaUsers, FaCalendarAlt, FaGlobe,
+    FaChevronLeft, FaChevronRight,
 } from 'react-icons/fa';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
@@ -76,6 +77,8 @@ const ClientDetails = () => {
     const [loginInfo, setLoginInfo] = useState(null);
     const [hFilter, setHFilter] = useState({ user: '', event: '', q: '' });
     const [hPage, setHPage] = useState(1);
+    const [uPage, setUPage] = useState(1);
+    const U_PER = 30;
 
     useEffect(() => {
         let alive = true;
@@ -217,6 +220,11 @@ const ClientDetails = () => {
         { _id: client._id, name: client.name, email: client.email, phone: client.phone, role: 'Super Admin', isActive: client.isActive, isDealer: true },
         ...users,
     ];
+
+    const uPages = Math.max(Math.ceil(allUsers.length / U_PER), 1);
+    const uPg = Math.min(uPage, uPages);
+    const uStart = (uPg - 1) * U_PER;
+    const pagedUsers = allUsers.slice(uStart, uStart + U_PER);
 
     const ActiveBadge = ({ active, inactiveLabel = 'Non-Active' }) => (
         <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
@@ -515,11 +523,11 @@ const ClientDetails = () => {
 
                     {/* mobile cards */}
                     <div className="md:hidden p-3 space-y-3">
-                        {allUsers.map((u, i) => (
+                        {pagedUsers.map((u, i) => (
                             <div key={u._id} className={`rounded-xl border p-3.5 ${u.isDealer ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white'}`}>
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <p className="text-xs text-slate-400 font-semibold">#{i + 1}</p>
+                                        <p className="text-xs text-slate-400 font-semibold">#{uStart + i + 1}</p>
                                         <p className="font-bold text-slate-800 break-words">{u.isDealer ? '👑 ' : ''}{u.name}</p>
                                         <p className="text-sm text-slate-500 break-all">{u.email}</p>
                                         <p className="text-sm text-slate-500">{u.phone || 'N/A'}</p>
@@ -549,9 +557,9 @@ const ClientDetails = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-700">
-                                {allUsers.map((u, i) => (
+                                {pagedUsers.map((u, i) => (
                                     <tr key={u._id} className={u.isDealer ? 'bg-amber-50/60' : 'hover:bg-slate-50/70'}>
-                                        <td className="px-4 py-3 text-slate-400">{i + 1}</td>
+                                        <td className="px-4 py-3 text-slate-400">{uStart + i + 1}</td>
                                         <td className="px-4 py-3 font-bold">{u.isDealer ? '👑 ' : ''}{u.name}</td>
                                         <td className="px-4 py-3 break-all">{u.email}</td>
                                         <td className="px-4 py-3">{u.phone || 'N/A'}</td>
@@ -563,6 +571,42 @@ const ClientDetails = () => {
                             </tbody>
                         </table>
                     </div>
+
+                    {allUsers.length > U_PER && (
+                        <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                            <span className="text-xs text-slate-500 font-medium">
+                                Page <span className="font-bold text-slate-700">{uPg}</span> of <span className="font-bold text-slate-700">{uPages}</span>
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                                <button type="button" onClick={() => setUPage(uPg - 1)} disabled={uPg === 1}
+                                    className="inline-flex items-center gap-1 px-3 min-h-[40px] rounded-full border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+                                    <FaChevronLeft size={10} /> Prev
+                                </button>
+                                <div className="hidden sm:flex items-center gap-1">
+                                    {[...Array(uPages)].map((_, i) => {
+                                        const n = i + 1;
+                                        if (n === 1 || n === uPages || (n >= uPg - 1 && n <= uPg + 1)) {
+                                            return (
+                                                <button key={n} type="button" onClick={() => setUPage(n)}
+                                                    className={`w-9 h-9 rounded-full text-xs font-bold cursor-pointer border ${uPg === n
+                                                        ? 'bg-brand-600 text-white border-transparent'
+                                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}`}>
+                                                    {n}
+                                                </button>
+                                            );
+                                        } else if (n === uPg - 2 || n === uPg + 2) {
+                                            return <span key={n} className="text-slate-400 px-1">...</span>;
+                                        }
+                                        return null;
+                                    })}
+                                </div>
+                                <button type="button" onClick={() => setUPage(uPg + 1)} disabled={uPg === uPages}
+                                    className="inline-flex items-center gap-1 px-3 min-h-[40px] rounded-full border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+                                    Next <FaChevronRight size={10} />
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

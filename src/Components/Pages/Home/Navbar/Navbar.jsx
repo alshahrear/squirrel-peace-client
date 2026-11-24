@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { FaBars, FaTimes, FaSignOutAlt, FaUserCircle, FaPlus } from "react-icons/fa";
+import { FaBars, FaTimes, FaSignOutAlt, FaUserCircle, FaPlus, FaPhoneAlt } from "react-icons/fa";
 import { RiAdminFill } from "react-icons/ri";
 import Swal from "sweetalert2";
 import useAuth from "../../../../hooks/useAuth";
@@ -60,12 +60,18 @@ const ProfileCard = ({ clientUser, handleLogout }) => {
       <div className="flex items-center gap-3 p-4 border-b border-slate-100">
         <ProfileAvatar name={clientUser.name} size="h-11 w-11" text="text-base" />
         <div className="min-w-0">
-          <p className="font-semibold text-slate-800 text-sm truncate">{clientUser.name}</p>
-          <p className="text-slate-500 text-xs truncate">{clientUser.email}</p>
-          {clientUser.role && (
-            <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-brand-50 text-brand-700">
-              {clientUser.role}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <p className="font-semibold text-slate-800 text-sm truncate">{clientUser.name}</p>
+            <span className="shrink-0 px-1.5 py-px rounded-full bg-brand-100 text-brand-700 text-[10px] font-bold leading-tight">
+              {clientUser.isStaff ? clientUser.role || "Staff" : "Super Admin"}
             </span>
+          </div>
+          <p className="text-slate-500 text-xs truncate">{clientUser.email}</p>
+          {(clientUser.phone || clientUser.contactNumber) && (
+            <p className="flex items-center gap-1 text-slate-500 text-xs truncate">
+              <FaPhoneAlt className="text-[9px] text-slate-400" />
+              {clientUser.phone || clientUser.contactNumber}
+            </p>
           )}
         </div>
       </div>

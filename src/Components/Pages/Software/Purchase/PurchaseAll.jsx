@@ -9,8 +9,8 @@ const TABS = [
     { key: 'add', path: '/add-purchase', label: 'Add Purchase', icon: FaPlusCircle },
     { key: 'purchase', path: '/purchase', label: 'All Purchase', icon: FaFileInvoice },
     { key: 'return', path: '/purchase-return', label: 'Purchase Return', icon: FaUndoAlt },
-    { key: 'bulk', path: '/purchase-bulk-return', label: 'Bulk Return', icon: FaLayerGroup },
-    { key: 'due', path: '/purchase-due-payment', label: 'Due Payment', icon: FaMoneyBillWave },
+    { key: 'bulk', path: '/purchase-bulk-return', label: 'Purchase Bulk Return', icon: FaLayerGroup },
+    { key: 'due', path: '/purchase-due-payment', label: 'Purchase Due Payment', icon: FaMoneyBillWave },
 ];
 
 const PurchaseAll = ({ children }) => {

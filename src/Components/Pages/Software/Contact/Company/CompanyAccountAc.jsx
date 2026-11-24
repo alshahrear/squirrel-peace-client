@@ -1,13 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
     FaClock, FaEdit, FaBalanceScale, FaBuilding, FaArrowUp, FaArrowDown,
     FaFileInvoice, FaUndoAlt, FaBoxOpen, FaExclamationTriangle, FaMoneyBillWave,
+    FaFilter, FaRedo, FaChevronDown,
 } from 'react-icons/fa';
+import { inputCls, labelCls, ComboBox, DateInput } from '../../Product/ProductUi';
 import CompanyDuePayAc from './CompanyDuePayAc';
 import {
     LedgerShell, EntitySelector, LedgerTabs, EmptyEntity,
-    FilterPanel, ListCard, LedgerTable, PopStyle, Tag, NotUsed, MethodPill, InvoiceLink, fmt,
+    ListCard, LedgerTable, PopStyle, Tag, NotUsed, MethodPill, InvoiceLink, fmt,
 } from '../LedgerUi';
 
 // ---------- Static helpers ----------
@@ -84,9 +86,19 @@ const accountLabel = (method, acc = {}) => {
 export const calcCompanyBalance = (
     { purchases = [], bulkReturns = [], damageReturns = [], duePayments = [], companies = [] },
     company,
-    excludePurchaseId = null
+    excludePurchaseId = null,
+    phone = ''
 ) => {
     if (!String(company || '').trim()) return { pay: 0, get: 0, net: 0, amount: 0, type: '' };
+    if (phone) {
+        const keep = (n, ph) =>
+            !sameCompany(n, company) || !String(ph || '').trim() || String(ph).trim() === String(phone).trim();
+        purchases = purchases.filter((p) => keep(p.company, p.phone));
+        bulkReturns = bulkReturns.filter((b) => keep(b.company, b.phone));
+        damageReturns = damageReturns.filter((d) => keep(d.company, d.phone));
+        duePayments = duePayments.filter((d) => keep(d.company, d.companyContact));
+        companies = companies.filter((c) => keep(c.businessName, c.contactNumber));
+    }
     const same = (a) => sameCompany(a, company);
     const isRecv = (p) => p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
     const skip = (p) => excludePurchaseId && String(p._id) === String(excludePurchaseId);
@@ -193,7 +205,7 @@ const safeList = (url) =>
     fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
 
 // Fresh data fetch kore balance dey (refresh lagbe na)
-export const fetchCompanyBalance = async (company, excludePurchaseId = null) => {
+export const fetchCompanyBalance = async (company, excludePurchaseId = null, phone = '') => {
     const [purchases, bulkReturns, damageReturns, companies, duePayments] = await Promise.all([
         safeList('http://localhost:5000/purchase'),
         safeList('http://localhost:5000/purchase-bulk-return'),
@@ -204,7 +216,8 @@ export const fetchCompanyBalance = async (company, excludePurchaseId = null) => 
     return calcCompanyBalance(
         { purchases, bulkReturns, damageReturns, companies, duePayments },
         company,
-        excludePurchaseId
+        excludePurchaseId,
+        phone
     );
 };
 
@@ -233,27 +246,90 @@ const TONE_ICON = {
     emerald: 'bg-emerald-50 text-emerald-600',
 };
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 // ---------- Main ----------
 const CompanyAccountAc = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const [purchases, setPurchases] = useState([]);
-    const [bulkReturns, setBulkReturns] = useState([]);
-    const [damageReturns, setDamageReturns] = useState([]);
-    const [duePayments, setDuePayments] = useState([]);
+    const [allPurchases, setPurchases] = useState([]);
+    const [allBulkReturns, setBulkReturns] = useState([]);
+    const [allDamageReturns, setDamageReturns] = useState([]);
+    const [allDuePayments, setDuePayments] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
 
     // company selector
     const [query, setQuery] = useState('');
     const [selectedCompany, setSelectedCompany] = useState('');
+    const [selectedPhone, setSelectedPhone] = useState('');
+
+    // একই নামের একাধিক company থাকলে শুধু selected company (নাম + ফোন) এর record রাখবে
+    // record এ ফোন না থাকলে (পুরনো data) বাদ দেওয়া হয় না
+    const rowKeep = (n, ph) =>
+        !selectedCompany ||
+        !sameCompany(n, selectedCompany) ||
+        !selectedPhone ||
+        !String(ph || '').trim() ||
+        String(ph).trim() === selectedPhone;
+    const purchases = allPurchases.filter((p) => rowKeep(p.company, p.phone));
+    const bulkReturns = allBulkReturns.filter((b) => rowKeep(b.company, b.phone));
+    const damageReturns = allDamageReturns.filter((d) => rowKeep(d.company, d.phone));
+    const duePayments = allDuePayments.filter((d) => rowKeep(d.company, d.companyContact));
 
     // tabs / filters / pagination
     const [activeTab, setActiveTab] = useState('purchase');
     const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
+    const [apiMethods, setApiMethods] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+
+    useEffect(() => {
+        safeList('http://localhost:5000/investment').then((list) => {
+            setApiMethods([...new Set(list.map((i) => i.accountType).filter(Boolean))]);
+        });
+    }, []);
 
     // ---------- Fetch ----------
     useEffect(() => {
@@ -295,26 +371,47 @@ const CompanyAccountAc = () => {
 
     // ---------- Company options ----------
     const companyNames = (() => {
-        const seen = new Map();
-        const put = (n) => {
+        const list = [];
+        const seen = new Set();
+        const known = new Set();
+        const put = (n, ph = '') => {
             const name = String(n || '').trim();
-            if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+            const phone = String(ph || '').trim();
+            const k = `${name.toLowerCase()}|${phone}`;
+            if (name && !seen.has(k)) {
+                seen.add(k);
+                list.push({ name, phone });
+            }
         };
-        const phoneOf = (name) =>
-            companies.find((c) => sameCompany(c.businessName, name))?.contactNumber || '';
-        companies.forEach((c) => put(c.businessName));
-        duePayments.forEach((d) => put(d.company));
-        purchases.forEach((p) => put(p.company));
-        bulkReturns.forEach((b) => put(b.company));
-        damageReturns.forEach((d) => put(d.company));
-        return [...seen.values()].map((name) => ({ name, phone: phoneOf(name) }));
+        // company file er sob company (same name hole-o phone alada hole alada alada)
+        companies.forEach((c) => {
+            put(c.businessName, c.contactNumber);
+            known.add(String(c.businessName || '').trim().toLowerCase());
+        });
+        // onno jaygar name, jegulo company file e nai
+        const putExtra = (n) => {
+            const name = String(n || '').trim();
+            if (name && !known.has(name.toLowerCase())) {
+                known.add(name.toLowerCase());
+                put(name, '');
+            }
+        };
+        duePayments.forEach((d) => putExtra(d.company));
+        purchases.forEach((p) => putExtra(p.company));
+        bulkReturns.forEach((b) => putExtra(b.company));
+        damageReturns.forEach((d) => putExtra(d.company));
+        return list;
     })();
 
     const companyOptions = companyNames.filter((c) => {
         const s = query.trim().toLowerCase();
         return c.name.toLowerCase().includes(s) || (c.phone || '').toLowerCase().includes(s);
     });
-    const companyInfo = companies.find((c) => sameCompany(c.businessName, selectedCompany));
+    const companyInfo = companies.find(
+        (c) =>
+            sameCompany(c.businessName, selectedCompany) &&
+            (!selectedPhone || String(c.contactNumber || '').trim() === selectedPhone)
+    );
 
     // Opening balance (faka thakle 0)
     const openingAmount = r2(num(companyInfo?.openingBalance));
@@ -324,13 +421,17 @@ const CompanyAccountAc = () => {
     const openingPay = openingType === 'Pay' ? openingAmount : 0;
     const openingGet = openingType === 'Get' ? openingAmount : 0;
 
-    const handleSelectCompany = (name) => {
+    const handleSelectCompany = (pick) => {
+        const name = typeof pick === 'object' && pick ? pick.name : pick;
+        const phone = typeof pick === 'object' && pick ? String(pick.phone || '').trim() : '';
         setSelectedCompany(name);
+        setSelectedPhone(phone);
         setQuery(name);
     };
 
     const handleClearCompany = () => {
         setSelectedCompany('');
+        setSelectedPhone('');
         setQuery('');
         setActiveTab('purchase');
     };
@@ -339,6 +440,7 @@ const CompanyAccountAc = () => {
         setQuery(v);
         if (selectedCompany) {
             setSelectedCompany('');
+            setSelectedPhone('');
             setActiveTab('purchase');
         }
     };
@@ -591,7 +693,7 @@ const CompanyAccountAc = () => {
 
     // Final: opening balance + sob mile katakati, ekta 0 hobe
     const finalBalance = calcCompanyBalance(
-        { purchases, bulkReturns, damageReturns, duePayments, companies },
+        { purchases, bulkReturns, damageReturns, duePayments, companies: companyInfo ? [companyInfo] : companies },
         selectedCompany
     );
     const finalPay = finalBalance.net > 0 ? finalBalance.net : 0;
@@ -610,11 +712,45 @@ const CompanyAccountAc = () => {
         if (filters.invoiceNo && !String(r.invoiceNo || '').toLowerCase().includes(filters.invoiceNo.toLowerCase()))
             return false;
         if (filters.paymentMethod && r.methodKey !== filters.paymentMethod) return false;
-        if (filters.status && r.status !== filters.status) return false;
+        if (filters.status) {
+            if (activeTab === 'duePay') {
+                if (filters.status === 'None' || r.status !== filters.status) return false;
+            } else {
+                const hasPay = num(r.due) > 0;
+                const hasGet = num(r.extra) > 0;
+                if (filters.status === 'Pay' && !hasPay) return false;
+                if (filters.status === 'Get' && !hasGet) return false;
+                if (filters.status === 'None' && (hasPay || hasGet)) return false;
+            }
+        }
         return true;
     });
 
-    const methodOptions = [...new Set(currentAll.map((r) => r.methodKey).filter(Boolean))];
+    const methodOptions = [
+        { value: '', label: 'All Methods' },
+        ...apiMethods.map((m) => ({ value: m, label: m })),
+        ...(activeTab !== 'purchase' && activeTab !== 'duePay' ? [{ value: 'NotUsed', label: 'Not Used' }] : []),
+    ];
+    const statusOptions = [
+        { value: '', label: 'All' },
+        { value: 'Get', label: 'Get' },
+        { value: 'Pay', label: 'Pay' },
+        { value: 'None', label: 'No Get Pay' },
+    ];
+    const invoiceOptions = (() => {
+        const s = String(filters.invoiceNo || '').toLowerCase();
+        const exact = !!s && currentAll.some((r) => String(r.invoiceNo || '').toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const r of currentAll) {
+            const v = String(r.invoiceNo || '');
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !v.toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({ key: v, title: v, value: v });
+        }
+        return out.slice(0, 50);
+    })();
 
     const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
     const indexOfLastItem = currentPage * itemsPerPage;
@@ -806,6 +942,7 @@ const CompanyAccountAc = () => {
                 onClear={handleClearCompany}
                 options={companyOptions}
                 selected={selectedCompany}
+                selectedPhone={selectedPhone}
                 onPick={handleSelectCompany}
                 loading={loading}
                 chips={[
@@ -892,13 +1029,74 @@ const CompanyAccountAc = () => {
                         }))}
                     />
 
-                    <FilterPanel
-                        filters={filters}
-                        onChange={handleFilterChange}
-                        onClear={handleClearFilters}
-                        methodOptions={methodOptions}
-                        statusOptions={isDuePayTab ? ['Pay', 'Get'] : null}
-                    />
+                    <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowFilters((v) => !v)}
+                                aria-expanded={showFilters}
+                                className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                            >
+                                <FaFilter className="text-brand-600" /> Filter & Search
+                                {Object.values(filters).filter(Boolean).length > 0 && (
+                                    <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                        {Object.values(filters).filter(Boolean).length}
+                                    </span>
+                                )}
+                                <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                            >
+                                <FaRedo size={10} /> Clear All
+                            </button>
+                        </div>
+
+                        <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                            <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                                <div>
+                                    <span className={labelCls}>Start Date</span>
+                                    <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>End Date</span>
+                                    <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Invoice Number</span>
+                                    <ComboBox
+                                        value={filters.invoiceNo}
+                                        placeholder="Search or select invoice..."
+                                        options={invoiceOptions}
+                                        emptyText="No invoice found"
+                                        onType={(v) => setFilters({ ...filters, invoiceNo: v })}
+                                        onPick={(o) => setFilters({ ...filters, invoiceNo: o.value })}
+                                        onClear={() => setFilters({ ...filters, invoiceNo: '' })}
+                                    />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Payment Method</span>
+                                    <SelectBox
+                                        value={filters.paymentMethod}
+                                        options={methodOptions}
+                                        onChange={(v) => setFilters({ ...filters, paymentMethod: v })}
+                                        placeholder="All Methods"
+                                    />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Status</span>
+                                    <SelectBox
+                                        value={filters.status}
+                                        options={statusOptions}
+                                        onChange={(v) => setFilters({ ...filters, status: v })}
+                                        placeholder="All"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
                     <ListCard
                         title={

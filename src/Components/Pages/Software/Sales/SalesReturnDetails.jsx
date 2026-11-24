@@ -2,13 +2,14 @@ import React, { useEffect, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Phone, Mail, MapPin, Calendar, Building2, ArrowLeft, PackageX, RotateCcw } from 'lucide-react';
+import { FaChevronDown } from 'react-icons/fa';
 import { getSaleItemNetPricePerPcs } from '../../Software/Inventory/Stock/StockPurchase';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
 import { DateInput } from '../Product/ProductUi';
 // NOTE: Purchase folder er file gulor path tomar folder structure onujayi thik kore nio
 import { inputCls, labelCls, ComboField } from '../Purchase/PurchaseUi';
-import { Card, QtyField, PaymentSection } from '../Purchase/PurchaseFormUi';
+import { Card, QtyField } from '../Purchase/PurchaseFormUi';
 import { labelToISO } from '../Purchase/purchaseDate';
 
 const roundTo2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
@@ -45,6 +46,55 @@ const clampQty = (field, value, cur, perUnit, perSub, remaining) => {
     return val;
 };
 
+const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled = false }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    useEffect(() => {
+        if (disabled) setOpen(false);
+    }, [disabled]);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400 text-center">No option found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const SalesReturnDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -79,8 +129,20 @@ const SalesReturnDetails = () => {
 
     // Collected By (optional, Delivery Man)
     const [deliveryMen, setDeliveryMen] = useState([]);
-    const [collectedBy, setCollectedBy] = useState({ id: '', name: '' });
+    const [collectedBy, setCollectedBy] = useState({ id: '', name: '', role: '' });
     const [collectedSearch, setCollectedSearch] = useState('');
+    const [meUser, setMeUser] = useState(null);
+
+    useEffect(() => {
+        fetch('http://localhost:5000/client/me')
+            .then((res) => res.json())
+            .then((d) => {
+                if (d && d.name) {
+                    setMeUser({ _id: 'dealer', name: d.isStaff ? d.dealerName || d.name : d.name, role: 'Super Admin' });
+                }
+            })
+            .catch(() => { });
+    }, []);
 
     useEffect(() => {
         fetch('http://localhost:5000/user')
@@ -89,14 +151,22 @@ const SalesReturnDetails = () => {
             .catch((error) => console.error('Error fetching users:', error));
     }, []);
 
-    const collectedOptions = deliveryMen
-        .filter(
-            (u) =>
-                u.role === 'Delivery Man' &&
-                u.isActive === true &&
-                (u.name || '').toLowerCase().includes(collectedSearch.toLowerCase())
-        )
-        .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', raw: u }));
+    const meOption = meUser
+        ? [{ key: `me-${meUser._id}`, title: `${meUser.name} (${meUser.role})`, sub: '', raw: { _id: meUser._id, name: meUser.name, role: meUser.role } }]
+        : [];
+    const collectedOptions = [
+        ...meOption.filter((o) => o.title.toLowerCase().includes(collectedSearch.toLowerCase())),
+        // (meOption er raw e role ache)
+        ...deliveryMen
+            .filter(
+                (u) =>
+                    u.role === 'Delivery Man' &&
+                    u.isActive === true &&
+                    String(u._id) !== String(meUser?._id) &&
+                    (u.name || '').toLowerCase().includes(collectedSearch.toLowerCase())
+            )
+            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})${u.phone ? ` - ${u.phone}` : ''}`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
+    ];
 
     // ---------------- Payment (optional, default collapsed) ----------------
     const [investments, setInvestments] = useState([]);
@@ -123,8 +193,12 @@ const SalesReturnDetails = () => {
                         : null;
                     setReturnNote(editingEntry?.returnNote || '');
                     setReturnDate(editingEntry?.returnDate || getFormattedToday());
-                    setCollectedBy({ id: editingEntry?.collectedById || '', name: editingEntry?.collectedBy || '' });
-                    setCollectedSearch(editingEntry?.collectedBy || '');
+                    setCollectedBy({ id: editingEntry?.collectedById || '', name: editingEntry?.collectedBy || '', role: editingEntry?.collectedByRole || '' });
+                    setCollectedSearch(
+                        editingEntry?.collectedBy
+                            ? `${editingEntry.collectedBy}${editingEntry.collectedByRole ? ` (${editingEntry.collectedByRole})` : ''}`
+                            : ''
+                    );
 
                     const savedPay = editingEntry?.payment;
                     if (savedPay) {
@@ -328,6 +402,7 @@ const SalesReturnDetails = () => {
         });
     const uniqueAccounts = Array.from(uniqueAccountsMap.values());
     const selectedAccountInfo = uniqueAccounts.find((inv) => getAccountKey(inv) === selectedAccountKey);
+    const accountTypes = [...new Set(investments.map((inv) => inv.accountType).filter(Boolean))];
 
     const buildAccInfo = () => {
         if (paymentAccountType === 'Bank') {
@@ -397,7 +472,10 @@ const SalesReturnDetails = () => {
             const n = (x) => Number(x) || 0;
             const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
             const name = String(selectedOrder.customer || '').trim().toLowerCase();
-            const same = (a) => String(a || '').trim().toLowerCase() === name;
+            const myPhone = String(selectedOrder.phone || '').trim();
+            const same = (a, ph) =>
+                String(a || '').trim().toLowerCase() === name &&
+                (!ph || !myPhone || String(ph).trim() === myPhone);
             const itemAmt = (it) =>
                 Number(it.itemTotal ?? it.subtotal ?? n(it.sellPricePcs ?? it.sellPrice) * n(it.totalQty)) || 0;
             const sumItems = (items) => (items || []).reduce((s, it) => s + itemAmt(it), 0);
@@ -431,7 +509,7 @@ const SalesReturnDetails = () => {
 
             // Sales payments
             sales.forEach((s) => {
-                if (!same(s.customer)) return;
+                if (!same(s.customer, s.phone)) return;
                 if (s.paidAmount === undefined || s.paidAmount === null || s.paidAmount === '' || !s.paymentMethod) return;
                 const prev = n(s.previousBalanceAmount);
                 const payable =
@@ -452,7 +530,7 @@ const SalesReturnDetails = () => {
 
             // Sales return (ei return edit hole nijer entry bad)
             sales.forEach((s) => {
-                if (!same(s.customer)) return;
+                if (!same(s.customer, s.phone)) return;
                 (s.returnHistory || []).forEach((ret) => {
                     if (isEditMode && String(s._id) === String(id) && ret.returnId === editReturnId) return;
                     const amt = n(ret.totalReturnAmount);
@@ -464,7 +542,7 @@ const SalesReturnDetails = () => {
 
             // Bulk return
             bulks.forEach((b) => {
-                if (!same(b.customer)) return;
+                if (!same(b.customer, b.phone)) return;
                 const adj =
                     b.fromSales === true
                         ? n(sales.find((s) => String(s._id) === String(b.saleId))?.returnAdjustmentAmount)
@@ -477,7 +555,7 @@ const SalesReturnDetails = () => {
 
             // Damage (standalone)
             damages.forEach((d) => {
-                if (!d.customer || !same(d.customer)) return;
+                if (!d.customer || !same(d.customer, d.phone)) return;
                 const amt = n(d.damageAmount) || n(d.returnAmount) || sumItems(d.items);
                 const rec = d.payment ? n(d.payment.amount) : 0;
                 pay += Math.max(amt - rec, 0);
@@ -486,7 +564,7 @@ const SalesReturnDetails = () => {
 
             // Damage (from sales)
             sales.forEach((s) => {
-                if (!same(s.customer)) return;
+                if (!same(s.customer, s.phone)) return;
                 if (s.status !== 'Delivered' || !(s.damageItems || []).length) return;
                 const amt = sumItems(s.damageItems);
                 const adj = n(s.damageAdjustmentAmount);
@@ -497,7 +575,7 @@ const SalesReturnDetails = () => {
 
             // Customer due payment
             duePays.forEach((p) => {
-                if (!same(p.customer)) return;
+                if (!same(p.customer, p.customerContact)) return;
                 const amt = r2(n(p.amount));
                 const isPay = p.type === 'Pay' || p.status === 'Pay' || p.paymentAccount?.dueType === 'Pay';
                 if (isPay) get += amt;
@@ -547,6 +625,10 @@ const SalesReturnDetails = () => {
     const handleConfirmReturnInner = async () => {
         if (isEditMode ? !can.canEdit : !can.canAdd) {
             showToast(isEditMode ? 'আপনার Edit করার অনুমতি নেই!' : 'আপনার Add করার অনুমতি নেই!', 'error');
+            return;
+        }
+        if (!collectedBy.name) {
+            showToast('Collected By is required!', 'error');
             return;
         }
         if (totalReturnPcs <= 0 && totalReturnFreeQty <= 0 && totalReturnFreeItemsQty <= 0) {
@@ -654,6 +736,7 @@ const SalesReturnDetails = () => {
                         returnDate,
                         collectedById: collectedBy.id || '',
                         collectedBy: collectedBy.name || '',
+                        collectedByRole: collectedBy.role || '',
                         returnNote: returnNote.trim(),
                         items: returnedItems,
                         freeItems: freeReturnedItems,
@@ -671,6 +754,7 @@ const SalesReturnDetails = () => {
                     returnDate,
                     collectedById: collectedBy.id || '',
                     collectedBy: collectedBy.name || '',
+                    collectedByRole: collectedBy.role || '',
                     items: returnedItems,
                     freeItems: freeReturnedItems,
                     totalReturnPcs,
@@ -751,45 +835,45 @@ const SalesReturnDetails = () => {
 
                 {/* Invoice info */}
                 <Card>
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-brand-50 flex items-center justify-center shrink-0">
-                                <Building2 className="w-6 h-6 text-brand-600" />
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                            <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0">
+                                <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
                             </div>
-                            <div>
-                                <span className="inline-block text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md mb-1 uppercase">Sales Return</span>
-                                <h1 className="text-lg font-bold text-slate-800">ইসরাইল এন্টারপ্রাইজ</h1>
-                                <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
-                                    <MapPin className="w-3.5 h-3.5" /> শাহজী পাড়া, বড় বাজার, মেহেরপুর
+                            <div className="min-w-0">
+                                <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-0.5 sm:mb-1 uppercase">Sales Return</span>
+                                <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">ইসরাইল এন্টারপ্রাইজ</h1>
+                                <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
+                                    <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px" /> শাহজী পাড়া, বড় বাজার, মেহেরপুর
                                 </p>
                             </div>
                         </div>
-                        <div className="text-xs text-slate-500 space-y-1">
-                            <p className="flex items-center gap-2"><Phone className="w-3.5 h-3.5" /> 01997074920</p>
-                            <p className="flex items-center gap-2 break-all"><Mail className="w-3.5 h-3.5" /> jakoberjak2017@gmail.com</p>
+                        <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
+                            <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> 01997074920</p>
+                            <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> jakoberjak2017@gmail.com</p>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
-                        <div className="rounded-xl border border-slate-200 p-4">
-                            <span className="inline-block text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md mb-2 uppercase">Bill From</span>
-                            <p className="font-bold text-slate-800">ইসরাইল এন্টারপ্রাইজ</p>
-                            <p className="text-xs text-slate-600 mt-0.5">01997074920</p>
-                            <p className="text-xs text-slate-600">শাহজী পাড়া, বড় বাজার, মেহেরপুর</p>
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
+                        <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 p-2.5 sm:p-4">
+                            <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill From</span>
+                            <p className="text-xs sm:text-base font-bold text-slate-800 break-words">ইসরাইল এন্টারপ্রাইজ</p>
+                            <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">01997074920</p>
+                            <p className="text-[10px] sm:text-xs text-slate-600 break-words">শাহজী পাড়া, বড় বাজার, মেহেরপুর</p>
                         </div>
-                        <div className="rounded-xl border border-slate-200 p-4">
-                            <div className="flex flex-col sm:flex-row justify-between items-start gap-2">
-                                <div>
-                                    <span className="inline-block text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md mb-2 uppercase">Bill To</span>
-                                    <p className="font-bold text-slate-800">{selectedOrder.customer}</p>
-                                    <p className="text-xs text-slate-500 mt-0.5">{selectedOrder.phone}</p>
-                                    <p className="text-xs text-slate-500">{selectedOrder.shippingAddress || selectedOrder.address || 'N/A'}</p>
+                        <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 p-2.5 sm:p-4">
+                            <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
+                                <div className="min-w-0">
+                                    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill To</span>
+                                    <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{selectedOrder.customer}</p>
+                                    <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">{selectedOrder.phone}</p>
+                                    <p className="text-[10px] sm:text-xs text-slate-500 break-words">{selectedOrder.shippingAddress || selectedOrder.address || 'N/A'}</p>
                                 </div>
-                                <div className="sm:text-right">
-                                    <p className="text-xs text-slate-500 flex items-center sm:justify-end gap-1">
-                                        <Calendar className="w-3.5 h-3.5 text-brand-500" /> Order Date: {selectedOrder.orderDate}
+                                <div className="sm:text-right space-y-1">
+                                    <p className="text-[10px] sm:text-xs text-slate-500 flex items-center sm:justify-end gap-1">
+                                        <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0" /> Order Date: {selectedOrder.orderDate}
                                     </p>
-                                    <p className="text-xs font-semibold text-slate-700 mt-1.5 bg-slate-100 px-2.5 py-1 rounded-lg inline-block">
+                                    <p className="text-[10px] sm:text-xs font-semibold text-slate-700 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
                                         Order No: <span className="text-brand-700">{selectedOrder.orderNo}</span>
                                     </p>
                                 </div>
@@ -797,27 +881,27 @@ const SalesReturnDetails = () => {
                         </div>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+                    <div className="mt-3 sm:mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 max-w-2xl">
                         <div>
                             <span className={labelCls}>Return Date *</span>
                             <DateInput name="returnDate" value={labelToISO(returnDate)} onChange={handleReturnDateChange} placeholder="Select date" />
                         </div>
                         <ComboField
-                            label="Collected By (Optional)"
+                            label="Collected By *"
                             value={collectedSearch}
                             placeholder="Search delivery man..."
                             options={collectedOptions}
                             onType={(val) => {
                                 setCollectedSearch(val);
-                                setCollectedBy({ id: '', name: '' });
+                                setCollectedBy({ id: '', name: '', role: '' });
                             }}
                             onClear={() => {
                                 setCollectedSearch('');
-                                setCollectedBy({ id: '', name: '' });
+                                setCollectedBy({ id: '', name: '', role: '' });
                             }}
                             onPick={(o) => {
-                                setCollectedBy({ id: o.raw._id, name: o.raw.name });
-                                setCollectedSearch(o.raw.name);
+                                setCollectedBy({ id: o.raw._id, name: o.raw.name, role: o.raw.role || '' });
+                                setCollectedSearch(o.title);
                             }}
                         />
                     </div>
@@ -833,11 +917,11 @@ const SalesReturnDetails = () => {
                     const totalRtFreeQty = getItemFreeTotalRtQty(index, item);
                     const ri = returnInputs[index] || {};
                     return (
-                        <div key={index} className="bg-white rounded-2xl border border-slate-200 p-4">
-                            <div className="flex items-start justify-between gap-3 mb-3">
+                        <div key={index} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                            <div className="flex items-start justify-between gap-3 mb-2">
                                 <div className="min-w-0">
                                     <p className="font-bold text-slate-800">{item.productName}</p>
-                                    <p className="text-xs text-slate-500">{item.company}</p>
+                                    <p className="text-xs text-slate-500">{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</p>
                                 </div>
                                 <div className="text-right shrink-0">
                                     <p className="text-[11px] text-slate-400">Return Amount</p>
@@ -845,14 +929,29 @@ const SalesReturnDetails = () => {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_150px] gap-3">
+                            <div className="grid grid-cols-2 lg:grid-cols-[1fr_1fr_150px] gap-2 sm:gap-3">
+                                {/* Price */}
+                                <div className="col-span-2 lg:col-span-1 lg:order-last flex items-center gap-2 lg:block">
+                                    <label className={`${labelCls} !mb-0 lg:!mb-1.5 shrink-0`}>Sell Price (PCS)</label>
+                                    <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        disabled={remainingQty <= 0}
+                                        value={returnPricesPcs[index] === 0 ? '' : returnPricesPcs[index] ?? ''}
+                                        onChange={(e) => handleReturnPricePcsChange(index, e.target.value)}
+                                        className={`${inputCls} text-center !py-1 !px-2 !text-xs !rounded-lg !w-20 lg:!w-full`}
+                                    />
+                                </div>
+
                                 {/* Main RT */}
-                                <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
-                                    <div className="flex flex-wrap justify-between gap-1 text-xs mb-2">
+                                <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                    <div className="flex flex-wrap justify-between gap-x-1 text-[11px] sm:text-xs mb-1.5">
                                         <span className="font-bold text-brand-700">RT Qty</span>
                                         <span className="text-slate-600">Total <b className="text-orange-600">{totalRtQty}</b> · Remaining <b className="text-brand-700">{remainingQty}</b></span>
                                     </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                         <QtyField label={item.unit || 'Pcs'} value={v(ri.rtUnitQty)} disabled={pcsPerUnit <= 0 || remainingQty <= 0} onChange={(val) => handleQty('main', index, 'u', val, item)} />
                                         {item.parentMode && (
                                             <QtyField label={item.subUnit || 'Sub'} value={v(ri.rtSubQty)} disabled={remainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleQty('main', index, 's', val, item)} />
@@ -862,12 +961,12 @@ const SalesReturnDetails = () => {
                                 </div>
 
                                 {/* Free RT */}
-                                <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
-                                    <div className="flex flex-wrap justify-between gap-1 text-xs mb-2">
+                                <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
+                                    <div className="flex flex-wrap justify-between gap-x-1 text-[11px] sm:text-xs mb-1.5">
                                         <span className="font-bold text-emerald-700">RT Free</span>
                                         <span className="text-slate-600">Total <b className="text-emerald-700">{totalRtFreeQty}</b> · Remaining <b className="text-emerald-700">{freeRemainingQty}</b></span>
                                     </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                         <QtyField label={item.unit || 'Pcs'} value={v(ri.rtFreeUnitQty)} disabled={freePcsPerUnit <= 0 || freeRemainingQty <= 0} onChange={(val) => handleQty('free', index, 'u', val, item)} />
                                         {item.parentMode && (
                                             <QtyField label={item.subUnit || 'Sub'} value={v(ri.rtFreeSubQty)} disabled={freeRemainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleQty('free', index, 's', val, item)} />
@@ -876,20 +975,6 @@ const SalesReturnDetails = () => {
                                     </div>
                                 </div>
 
-                                {/* Price */}
-                                <div>
-                                    <label className={labelCls}>Sell Price (PCS)</label>
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        min="0"
-                                        step="0.01"
-                                        disabled={remainingQty <= 0}
-                                        value={returnPricesPcs[index] === 0 ? '' : returnPricesPcs[index] ?? ''}
-                                        onChange={(e) => handleReturnPricePcsChange(index, e.target.value)}
-                                        className={`${inputCls} text-right`}
-                                    />
-                                </div>
                             </div>
                         </div>
                     );
@@ -909,7 +994,7 @@ const SalesReturnDetails = () => {
                                         <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
                                             <div>
                                                 <p className="font-bold text-slate-800">{item.productName}</p>
-                                                <p className="text-xs text-slate-500">{item.company}</p>
+                                                <p className="text-xs text-slate-500">{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</p>
                                             </div>
                                             <span className="text-xs text-slate-600">Total RT <b className="text-orange-600">{totalRtQty}</b> · Remaining <b className="text-brand-700">{remainingQty}</b></span>
                                         </div>
@@ -940,28 +1025,90 @@ const SalesReturnDetails = () => {
                 </Card>
 
                 {/* Payment */}
-                <div>
-                    <PaymentSection
-                        returnAmount={totalReturnAmount}
-                        open={paymentOpen}
-                        setOpen={setPaymentOpen}
-                        amount={paymentAmount}
-                        setAmount={handlePaymentAmountChange}
-                        setTouched={setPaymentAmountTouched}
-                        accountType={paymentAccountType}
-                        setAccountType={setPaymentAccountType}
-                        accountKey={selectedAccountKey}
-                        setAccountKey={setSelectedAccountKey}
-                        note={paymentNote}
-                        setNote={setPaymentNote}
-                        investments={investments}
-                    />
-                    {paymentOpen && accAvailable !== null && (
-                        <p className={`mt-2 px-1 text-xs font-semibold ${accAvailable < (Number(paymentAmount) || 0) ? 'text-rose-600' : 'text-emerald-600'}`}>
-                            Available: ৳{accAvailable.toFixed(2)}
-                        </p>
+                <Card>
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-sm sm:text-base font-bold text-slate-800">Payment (Optional)</p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                Return Amount: <b className="text-orange-600">৳{totalReturnAmount.toFixed(2)}</b>
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setPaymentOpen((p) => !p)}
+                            aria-expanded={paymentOpen}
+                            className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
+                        >
+                            {paymentOpen ? 'Close Payment' : 'Add Payment'}
+                        </button>
+                    </div>
+
+                    {paymentOpen && (
+                        <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div>
+                                <span className={labelCls}>Payment Amount</span>
+                                <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="0.00"
+                                    value={paymentAmount}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (val !== '' && !/^\d*\.?\d{0,2}$/.test(val)) return;
+                                        setPaymentAmountTouched(true);
+                                        handlePaymentAmountChange(val);
+                                    }}
+                                    className={inputCls}
+                                />
+                                {accAvailable !== null && (
+                                    <p className={`mt-1 text-[11px] font-semibold ${accAvailable < (Number(paymentAmount) || 0) ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                        Available: ৳{accAvailable.toFixed(2)}
+                                    </p>
+                                )}
+                            </div>
+                            <div>
+                                <span className={labelCls}>Payment Method</span>
+                                <SelectBox
+                                    value={paymentAccountType}
+                                    options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                    placeholder="Select method"
+                                    onChange={(val) => {
+                                        setPaymentAccountType(val);
+                                        setSelectedAccountKey(val === 'Cash' ? 'cash' : '');
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Account</span>
+                                <SelectBox
+                                    value={selectedAccountKey}
+                                    disabled={!paymentAccountType}
+                                    placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
+                                    options={uniqueAccounts.map((inv) => ({
+                                        value: getAccountKey(inv),
+                                        label:
+                                            inv.accountType === 'Bank'
+                                                ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
+                                                : inv.accountType === 'Mobile Banking'
+                                                    ? `${inv.accountName} (${inv.accountNumber})`
+                                                    : 'Cash',
+                                    }))}
+                                    onChange={(val) => setSelectedAccountKey(val)}
+                                />
+                            </div>
+                            <div className="sm:col-span-2 lg:col-span-3">
+                                <span className={labelCls}>Payment Note</span>
+                                <input
+                                    type="text"
+                                    placeholder="Optional note..."
+                                    value={paymentNote}
+                                    onChange={(e) => setPaymentNote(e.target.value)}
+                                    className={inputCls}
+                                />
+                            </div>
+                        </div>
                     )}
-                </div>
+                </Card>
 
                 {/* Totals + confirm */}
                 <Card>

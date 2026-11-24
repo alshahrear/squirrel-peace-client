@@ -1,6 +1,16 @@
+// Adjustment.jsx
 import React, { useState, useRef, useEffect } from 'react';
-import { FiCalendar, FiCheck } from 'react-icons/fi';
+import { FiCalendar, FiCheck, FiArrowDownLeft, FiArrowUpRight, FiAlertCircle } from 'react-icons/fi';
 import useCan from '../../../../../hooks/useCan';
+
+const inputCls =
+    'w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition';
+const labelCls = 'block text-xs font-medium text-slate-600 mb-1.5';
+
+const MODES = [
+    { value: 'Deposit', icon: <FiArrowDownLeft className="w-4 h-4" />, on: 'border-emerald-300 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-100' },
+    { value: 'Withdraw', icon: <FiArrowUpRight className="w-4 h-4" />, on: 'border-rose-300 bg-rose-50 text-rose-700 ring-2 ring-rose-100' },
+];
 
 const AdjustmentForm = ({ onClose, showToast, selectedInvestment, editingAdjustment, availableAmount = 0 }) => {
     const [adjustmentData, setAdjustmentData] = useState({
@@ -32,6 +42,14 @@ const AdjustmentForm = ({ onClose, showToast, selectedInvestment, editingAdjustm
             });
         }
     }, [editingAdjustment]);
+
+    const openPicker = () => {
+        try {
+            adjDateInputRef.current?.showPicker?.();
+        } catch (err) {
+            /* পুরনো browser এ native click ই কাজ করে */
+        }
+    };
 
     const handleAdjustmentSubmit = async (e) => {
         if (!(editingAdjustment ? canEdit : canAdd)) {
@@ -75,7 +93,8 @@ const AdjustmentForm = ({ onClose, showToast, selectedInvestment, editingAdjustm
                 showToast(editingAdjustment ? 'Adjustment updated successfully!' : 'Adjustment added successfully!', 'success');
                 onClose();
             } else {
-                showToast('Something went wrong, please try again.', 'error');
+                const errBody = await response.json().catch(() => ({}));
+                showToast(errBody.message || 'Something went wrong, please try again.', 'error');
             }
         } catch (error) {
             console.error('Error:', error);
@@ -86,51 +105,64 @@ const AdjustmentForm = ({ onClose, showToast, selectedInvestment, editingAdjustm
     };
 
     return (
-        <form onSubmit={handleAdjustmentSubmit} className="space-y-4">
-
-            {/* Local Toast - Modal এর উপরে দেখানোর জন্য */}
+        <form onSubmit={handleAdjustmentSubmit} className="relative space-y-4">
+            {/* Local Toast */}
             {localToast.show && (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[999] px-4 py-2.5 bg-rose-600 text-white text-xs font-semibold rounded-xl shadow-lg whitespace-nowrap animate-in fade-in slide-in-from-top-2 duration-200">
-                    {localToast.message}
+                <div className="fixed top-4 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-md z-[9999] flex items-center gap-2 px-4 py-3 bg-rose-600 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-lg">
+                    <FiAlertCircle className="w-4 h-4 shrink-0" />
+                    <span className="break-words min-w-0">{localToast.message}</span>
                 </div>
             )}
 
             {/* Available Balance Banner */}
-            <div className="flex items-center justify-between px-4 py-2.5 bg-indigo-50 border border-indigo-100 rounded-xl">
-                <span className="text-xs font-semibold text-gray-600">Available Balance</span>
-                <span className="text-sm font-extrabold text-indigo-700">৳ {baseAvailableAmount.toLocaleString()}</span>
+            <div className="flex items-center justify-between gap-3 px-4 py-3 bg-brand-50/60 border border-brand-100 rounded-xl">
+                <span className="text-xs font-semibold text-slate-600">Available Balance</span>
+                <span className={`text-base sm:text-lg font-extrabold whitespace-nowrap ${baseAvailableAmount < 0 ? 'text-rose-600' : 'text-brand-700'}`}>
+                    ৳{baseAvailableAmount.toLocaleString()}
+                </span>
+            </div>
+
+            {/* Mode */}
+            <div>
+                <label className={labelCls}>
+                    Mode <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                    {MODES.map((m) => {
+                        const active = adjustmentData.mode === m.value;
+                        return (
+                            <button
+                                key={m.value}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setAdjustmentData({ ...adjustmentData, mode: m.value })}
+                                className={`flex items-center justify-center gap-2 min-h-[44px] rounded-xl border text-sm font-semibold cursor-pointer transition ${active ? m.on : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                                    }`}
+                            >
+                                {m.icon}
+                                {m.value}
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Mode Field */}
-                <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                        Mode <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                        name="mode"
-                        value={adjustmentData.mode}
-                        onChange={(e) => setAdjustmentData({ ...adjustmentData, mode: e.target.value })}
-                        required
-                        className="w-full px-3.5 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm cursor-pointer"
-                    >
-                        <option value="Deposit">Deposit</option>
-                        <option value="Withdraw">Withdraw</option>
-                    </select>
-                </div>
-
                 {/* Date Field */}
                 <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                        Date <span className="text-red-500">*</span>
+                    <label className={labelCls}>
+                        Date <span className="text-rose-500">*</span>
                     </label>
-                    <div
-                        className="relative w-full cursor-pointer"
-                        onClick={() => adjDateInputRef.current?.showPicker?.() || adjDateInputRef.current?.click()}
-                    >
+                    <div className="relative">
+                        <div className={`${inputCls} flex items-center justify-between gap-2`}>
+                            <span className="truncate">{adjustmentData.date || 'Select date'}</span>
+                            <FiCalendar className="text-slate-400 shrink-0" size={14} />
+                        </div>
                         <input
                             ref={adjDateInputRef}
                             type="date"
+                            onClick={openPicker}
+                            aria-label="Select date"
                             onChange={(e) => {
                                 const rawDate = e.target.value;
                                 if (rawDate) {
@@ -141,77 +173,76 @@ const AdjustmentForm = ({ onClose, showToast, selectedInvestment, editingAdjustm
                                         month: 'short',
                                         year: 'numeric',
                                     });
-                                    setAdjustmentData(prev => ({ ...prev, date: formatted }));
+                                    setAdjustmentData((prev) => ({ ...prev, date: formatted }));
                                 }
                             }}
-                            className="absolute opacity-0 w-0 h-0 pointer-events-none"
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                         />
-                        <div className="flex items-center justify-between w-full px-3.5 py-3 rounded-xl border border-gray-200 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-200 transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm">
-                            <span>{adjustmentData.date}</span>
-                            <FiCalendar className="text-gray-400 text-sm" />
-                        </div>
+                    </div>
+                </div>
+
+                {/* Amount Field */}
+                <div>
+                    <label className={labelCls}>
+                        Amount <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold pointer-events-none">৳</span>
+                        <input
+                            type="number"
+                            inputMode="decimal"
+                            name="amount"
+                            value={adjustmentData.amount}
+                            onChange={(e) => {
+                                const value = e.target.value;
+
+                                if (/^\d*\.?\d{0,2}$/.test(value)) {
+                                    setAdjustmentData({
+                                        ...adjustmentData,
+                                        amount: value,
+                                    });
+                                }
+                            }}
+                            required
+                            placeholder="0.00"
+                            step="0.01"
+                            min="0"
+                            className={`${inputCls} pl-8 font-semibold`}
+                        />
                     </div>
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Amount Field */}
-                <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                        Amount <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                        type="number"
-                        name="amount"
-                        value={adjustmentData.amount}
-                        onChange={(e) => {
-                            const value = e.target.value;
-
-                            if (/^\d*\.?\d{0,2}$/.test(value)) {
-                                setAdjustmentData({
-                                    ...adjustmentData,
-                                    amount: value
-                                });
-                            }
-                        }}
-                        required
-                        placeholder="Enter amount"
-                        step="0.01"
-                        min="0"
-                        className="w-full px-3.5 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm"
-                    />
-                </div>
-
-                {/* Note Field */}
-                <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">Note</label>
-                    <input
-                        type="text"
-                        name="note"
-                        value={adjustmentData.note}
-                        onChange={(e) => setAdjustmentData({ ...adjustmentData, note: e.target.value })}
-                        placeholder="Optional note"
-                        className="w-full px-3.5 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm"
-                    />
-                </div>
+            {/* Note Field */}
+            <div>
+                <label className={labelCls}>Note</label>
+                <input
+                    type="text"
+                    name="note"
+                    value={adjustmentData.note}
+                    onChange={(e) => setAdjustmentData({ ...adjustmentData, note: e.target.value })}
+                    placeholder="Optional note"
+                    className={inputCls}
+                />
             </div>
 
             {/* Buttons */}
-            <div className="pt-2 flex gap-3">
-                <button
-                    type="submit"
-                    disabled={adjustmentLoading}
-                    className="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-700 hover:to-pink-700 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-200 transition duration-300 transform active:scale-[0.98] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
-                >
-                    <FiCheck className="text-base" />
-                    {adjustmentLoading ? 'Submitting...' : editingAdjustment ? 'Update Adjustment' : 'Submit Adjustment'}
-                </button>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-1">
                 <button
                     type="button"
                     onClick={onClose}
-                    className="py-3 px-5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm rounded-xl transition duration-300 cursor-pointer"
+                    className="w-full sm:w-auto px-6 min-h-[46px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer transition"
                 >
                     Cancel
+                </button>
+                <button
+                    type="submit"
+                    disabled={adjustmentLoading}
+                    className={`w-full sm:w-auto px-8 min-h-[46px] rounded-xl text-white text-sm font-semibold cursor-pointer transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${editingAdjustment ? 'bg-amber-500 hover:bg-amber-600' : 'bg-brand-600 hover:bg-brand-700'
+                        }`}
+                >
+                    <FiCheck className="w-4 h-4" />
+                    {adjustmentLoading ? 'Submitting...' : editingAdjustment ? 'Update Adjustment' : 'Submit Adjustment'}
                 </button>
             </div>
         </form>

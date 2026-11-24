@@ -182,7 +182,7 @@ const ProfitTabAll = () => {
         onClick: () => setActiveTab(t.key),
     }));
 
-    const cardBase = 'relative overflow-hidden rounded-2xl text-white px-3 py-3 sm:px-6 lg:min-w-[210px]';
+    const cardBase = 'relative overflow-hidden rounded-2xl text-white px-3 py-2.5 sm:px-5 sm:py-2.5 lg:px-4 lg:py-2 lg:min-w-[170px]';
 
     return (
         <div>
@@ -204,7 +204,7 @@ const ProfitTabAll = () => {
                                 <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 uppercase tracking-wide">
                                     {isSalesPositive ? 'Total Profit' : 'Total Loss'}
                                 </p>
-                                <p className="text-base sm:text-2xl md:text-3xl font-extrabold tracking-tight leading-tight break-words">
+                                <p className="text-base sm:text-xl md:text-2xl lg:text-lg font-extrabold tracking-tight leading-tight break-words">
                                     {isSalesPositive ? '' : '-'}৳ {fmt(Math.abs(net.salesProfit))}
                                 </p>
                             </div>
@@ -222,7 +222,7 @@ const ProfitTabAll = () => {
                                 <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 uppercase tracking-wide">
                                     {isPositive ? 'Net Profit' : 'Net Loss'}
                                 </p>
-                                <p className="text-base sm:text-2xl md:text-3xl font-extrabold tracking-tight leading-tight break-words">
+                                <p className="text-base sm:text-xl md:text-2xl lg:text-lg font-extrabold tracking-tight leading-tight break-words">
                                     {isPositive ? '' : '-'}৳ {fmt(Math.abs(net.profit))}
                                 </p>
                             </div>

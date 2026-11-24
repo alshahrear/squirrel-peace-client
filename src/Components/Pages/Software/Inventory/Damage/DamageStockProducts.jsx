@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes } from 'react-icons/fa';
+import { ComboField } from '../../Purchase/PurchaseUi';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -64,20 +65,6 @@ const MiniQty = ({ label, total, info, tone, bg }) => {
     );
 };
 
-const STAT_TONE = {
-    brand: 'bg-brand-50 border-brand-100 text-brand-700',
-    emerald: 'bg-emerald-50 border-emerald-100 text-emerald-700',
-    amber: 'bg-amber-50 border-amber-100 text-amber-700',
-    rose: 'bg-rose-50 border-rose-100 text-rose-700',
-    slate: 'bg-slate-50 border-slate-200 text-slate-700',
-};
-const Stat = ({ label, value, tone = 'slate' }) => (
-    <div className={`rounded-xl border px-2 sm:px-3 py-1.5 sm:py-2.5 min-w-0 ${STAT_TONE[tone]}`}>
-        <div className="text-[10px] sm:text-[11px] font-medium opacity-80 truncate">{label}</div>
-        <div className="text-[13px] sm:text-lg font-bold truncate">{value}</div>
-    </div>
-);
-
 const Pager = ({ page, total, onChange }) => (
     <div className="flex items-center justify-between gap-3 pt-3">
         <span className="text-xs text-slate-500">
@@ -95,60 +82,6 @@ const Pager = ({ page, total, onChange }) => (
         </div>
     </div>
 );
-
-// Search + select combo. options: [{ key, title, sub, onPick }]
-const Combo = ({ label, value, placeholder, onType, onClear, options, emptyText }) => {
-    const [open, setOpen] = useState(false);
-    const ref = useRef(null);
-    useEffect(() => {
-        const h = (e) => {
-            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-        };
-        document.addEventListener('mousedown', h);
-        return () => document.removeEventListener('mousedown', h);
-    }, []);
-    return (
-        <div className="relative" ref={ref}>
-            <label className={labelCls}>{label}</label>
-            <div className="relative">
-                <input
-                    type="text"
-                    autoComplete="off"
-                    placeholder={placeholder}
-                    value={value}
-                    onFocus={() => setOpen(true)}
-                    onChange={(e) => {
-                        onType(e.target.value);
-                        setOpen(true);
-                    }}
-                    className={`${inputCls} pr-9`}
-                />
-                {value && (
-                    <button type="button" aria-label={`Clear ${label}`}
-                        onClick={() => { onClear(); setOpen(false); }}
-                        className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer">
-                        <FaTimes size={11} />
-                    </button>
-                )}
-            </div>
-            {open && (
-                <div className="absolute z-[60] left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-200 max-h-56 overflow-y-auto">
-                    {options.length > 0 ? (
-                        options.map((o) => (
-                            <div key={o.key} onClick={() => { o.onPick(); setOpen(false); }}
-                                className="px-3 py-2.5 hover:bg-brand-50 cursor-pointer border-b border-slate-50 last:border-none">
-                                <p className="text-sm font-semibold text-slate-800">{o.title}</p>
-                                {o.sub && <p className="text-xs text-slate-500 mt-0.5">{o.sub}</p>}
-                            </div>
-                        ))
-                    ) : (
-                        <div className="px-3 py-3 text-xs text-slate-400 text-center">{emptyText}</div>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-};
 
 const HISTORY_STYLE = {
     in: { label: 'Stock In', cls: 'bg-emerald-100 text-emerald-700' },
@@ -226,7 +159,7 @@ const DamageStockProducts = () => {
     const returnedMap = useMemo(() => {
         const num = (v) => Number(v) || 0;
         const kOf = (it) =>
-            `${(it.productName || '').toString().trim().toLowerCase()}|${(it.company || '').toString().trim().toLowerCase()}`;
+            `${(it.productName || '').toString().trim().toLowerCase()}|${(it.company || '').toString().trim().toLowerCase()}|${(it.companyContact || '').toString().trim().toLowerCase()}`;
 
         const invs = orders
             .filter((o) => o.status === 'Delivered' && (o.damageItems || []).length > 0)
@@ -326,7 +259,7 @@ const DamageStockProducts = () => {
                 (o.damageItems || []).forEach((it) => {
                     const name = (it.productName || '').toString().trim();
                     const company = (it.company || '').toString().trim();
-                    const key = `${name.toLowerCase()}|${company.toLowerCase()}`;
+                    const key = `${name.toLowerCase()}|${company.toLowerCase()}|${(it.companyContact || '').toString().trim().toLowerCase()}`;
                     if (!map.has(key)) {
                         map.set(key, {
                             key,
@@ -363,7 +296,7 @@ const DamageStockProducts = () => {
                     productList.find((pr) => g.productId && String(pr._id) === String(g.productId)) ||
                     productList.find(
                         (pr) =>
-                            `${(pr.productName || '').toString().trim().toLowerCase()}|${(pr.company || '').toString().trim().toLowerCase()}` === g.key
+                            `${(pr.productName || '').toString().trim().toLowerCase()}|${(pr.company || '').toString().trim().toLowerCase()}|${(pr.companyContact || '').toString().trim().toLowerCase()}` === g.key
                     );
                 const unitPrice = Number(prod?.purchasePrice) || 0;
                 const main = Math.max(g.main - r.main, 0);
@@ -637,22 +570,7 @@ const DamageStockProducts = () => {
             <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
                 {/* Header + totals */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-                    <div className="flex items-center justify-between gap-3 mb-3">
-                        <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Products</h2>
-                        <button type="button" onClick={openHistory}
-                            className="h-10 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold cursor-pointer">
-                            History
-                        </button>
-                    </div>
-                    <div className="grid grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2.5">
-                        <Stat label="Products" value={fmt(products.length)} tone="slate" />
-                        <Stat label="Main Qty" value={`${fmt(grandMain)} pcs`} tone="brand" />
-                        <Stat label="Free Qty" value={`${fmt(grandFree)} pcs`} tone="emerald" />
-                        <Stat label="Total Qty" value={`${fmt(grandTotal)} pcs`} tone="amber" />
-                        <div className="col-span-2 lg:col-span-1">
-                            <Stat label="Estimate Damage Value" value={`৳${fmt(grandEstimate)}`} tone="rose" />
-                        </div>
-                    </div>
+                    <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Products</h2>
                 </div>
 
                 {/* Filters */}
@@ -670,12 +588,11 @@ const DamageStockProducts = () => {
                         </button>
                     </div>
                     <div className={`${showFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <Combo
+                        <ComboField
                             label="Product"
-                            placeholder="Search or select product..."
+                            placeholder="Search product..."
                             value={filters.product}
                             options={productOptions}
-                            emptyText="No product found"
                             onType={(v) => {
                                 setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
                                 setCurrentPage(1);
@@ -684,13 +601,13 @@ const DamageStockProducts = () => {
                                 setFilters({ product: '', company: '', companyContact: '' });
                                 setCurrentPage(1);
                             }}
+                            onPick={(o) => o.onPick()}
                         />
-                        <Combo
+                        <ComboField
                             label="Company"
-                            placeholder="Search or select company..."
+                            placeholder="Search company..."
                             value={filters.company}
                             options={companyOptions}
-                            emptyText="No company found"
                             onType={(v) => {
                                 setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
                                 setCurrentPage(1);
@@ -699,17 +616,52 @@ const DamageStockProducts = () => {
                                 setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
                                 setCurrentPage(1);
                             }}
+                            onPick={(o) => o.onPick()}
                         />
                     </div>
                 </div>
 
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4">
-                    <div className="flex items-center justify-between mb-2 sm:mb-3 px-1">
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800">Damage Product List</h3>
-                        <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full">
-                            {products.length} products
-                        </span>
+                    <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3 px-1">
+                        <div className="w-full flex items-center justify-between gap-2 lg:w-auto lg:justify-start">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                <h3 className="text-base sm:text-lg font-bold text-slate-800">Damage Product List</h3>
+                                <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full whitespace-nowrap">
+                                    {products.length} products
+                                </span>
+                            </div>
+                            <button type="button" onClick={openHistory}
+                                className="h-9 px-4 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold cursor-pointer lg:hidden">
+                                History
+                            </button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 lg:flex-1">
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
+                                Main
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandMain)} pcs</span>
+                            </span>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Free
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandFree)} pcs</span>
+                            </span>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-amber-50 text-amber-700 border-amber-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                Total
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandTotal)} pcs</span>
+                            </span>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Est. Value
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">৳{fmt(grandEstimate)}</span>
+                            </span>
+                        </div>
+                        <button type="button" onClick={openHistory}
+                            className="hidden lg:inline-flex items-center h-9 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold cursor-pointer lg:ml-auto">
+                            History
+                        </button>
                     </div>
 
                     {loading ? (

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Swal from 'sweetalert2';
 import { useNavigate } from 'react-router-dom';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
@@ -94,6 +95,21 @@ const CustomersFrom = ({
         if (scrollToTable) scrollToTable();
     };
 
+    const askRenameSync = async (text) => {
+        const r = await Swal.fire({
+            title: 'নাম / ফোন বদলাবেন?',
+            text,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#4a58e6',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'হ্যাঁ, চালিয়ে যাই',
+            cancelButtonText: 'বাতিল',
+            customClass: { popup: 'rounded-2xl' },
+        });
+        return r.isConfirmed;
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (loading) return;
@@ -112,14 +128,34 @@ const CustomersFrom = ({
             return;
         }
 
+        const emailInput = formData.email.trim().toLowerCase();
+        if (emailInput) {
+            const emailExists = customers.some(
+                (c) => c.email?.trim().toLowerCase() === emailInput && c._id !== editingId
+            );
+            if (emailExists) {
+                showToast('This email already exists!', 'error');
+                return;
+            }
+        }
+
         if (businessNoInput) {
             const businessNoExists = customers.some(
                 (c) => c.businessNumber?.trim().toLowerCase() === businessNoInput && c._id !== editingId
             );
             if (businessNoExists) {
-                showToast('This business number already exists!', 'error');
+                showToast('This customer number already exists!', 'error');
                 return;
             }
+        }
+
+        if (
+            isEditing &&
+            (formData.businessName.trim() !== (editingCustomer.businessName || '').trim() ||
+                formData.contactNumber.trim() !== (editingCustomer.contactNumber || '').trim())
+        ) {
+            const okSync = await askRenameSync('Customer এর নাম / ফোন বদলাচ্ছে। পুরনো সব order, ledger, due payment এও নতুন নাম / ফোন বসে যাবে।');
+            if (!okSync) return;
         }
 
         setLoading(true);
@@ -185,8 +221,8 @@ const CustomersFrom = ({
 
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                    <Lbl htmlFor="cu-name" icon={<FaUser />} required>Business Name</Lbl>
-                    <input id="cu-name" type="text" name="businessName" placeholder="Business name" value={formData.businessName} onChange={handleChange} required className={inputCls} />
+                    <Lbl htmlFor="cu-name" icon={<FaUser />} required>Customer Name</Lbl>
+                    <input id="cu-name" type="text" name="businessName" placeholder="Customer name" value={formData.businessName} onChange={handleChange} required className={inputCls} />
                 </div>
 
                 <div>

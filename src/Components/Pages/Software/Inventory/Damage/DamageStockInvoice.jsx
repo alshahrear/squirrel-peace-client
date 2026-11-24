@@ -100,6 +100,15 @@ const DamageStockInvoice = () => {
     const uniq = (arr) => [...new Set(arr.filter(Boolean))];
     const getPhoneByName = (name) =>
         customerList.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
+    const getPhoneOf = (item) =>
+        item.phone ||
+        customerList.find((c) => String(c._id) === String(item.customerId))?.contactNumber ||
+        getPhoneByName(item.customer) ||
+        '';
+    const getPhoneOfOld = (item) =>
+        item.phone ||
+        customerList.find((c) => String(c._id) === String(item.customerId))?.contactNumber ||
+        getPhoneOf(item);
     const srOptions = uniq(baseDamageOrders.map((o) => o.sr));
     const deliveryOptions = uniq(baseDamageOrders.map((o) => o.deliveredBy));
 
@@ -120,7 +129,7 @@ const DamageStockInvoice = () => {
         }
         if (filters.customer && !has(item.customer, filters.customer)) return false;
         if (filters.customerContact) {
-            const phone = getPhoneByName(item.customer);
+            const phone = getPhoneOf(item);
             if (phone && phone !== filters.customerContact) return false;
         }
         if (filters.invoiceNo && !has(item.invoiceNo || item.orderNo, filters.invoiceNo)) return false;
@@ -165,7 +174,7 @@ const DamageStockInvoice = () => {
     // Company te return hoye geche emon damage invoice gulo (Edit lock hobe)
     const lockedIds = useMemo(() => {
         const keyOf = (it) =>
-            `${(it.productName || '').toString().trim().toLowerCase()}|${(it.company || '').toString().trim().toLowerCase()}`;
+            `${(it.productName || '').toString().trim().toLowerCase()}|${(it.company || '').toString().trim().toLowerCase()}|${(it.companyContact || '').toString().trim().toLowerCase()}`;
         const num = (v) => Number(v) || 0;
 
         const invs = orders
@@ -292,10 +301,7 @@ const DamageStockInvoice = () => {
         }
         Swal.fire({
             title: 'Are you sure?',
-            text:
-                !(item.items || []).length && !(item.freeItems || []).length && !(item.returnItems || []).length
-                    ? 'এই order এ শুধু Damage Product আছে, তাই পুরো order (invoice) মুছে যাবে!'
-                    : 'এই order এর সব Damage Product মুছে যাবে!',
+            text: 'এই order এর সব Damage Product মুছে যাবে! (Order টা থাকবে)',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#4a58e6',
@@ -304,20 +310,6 @@ const DamageStockInvoice = () => {
         }).then(async (result) => {
             if (!result.isConfirmed) return;
             try {
-                const onlyDamage =
-                    !(item.items || []).length &&
-                    !(item.freeItems || []).length &&
-                    !(item.returnItems || []).length;
-
-                // শুধু Damage থাকলে পুরো order delete হবে
-                if (onlyDamage) {
-                    const delRes = await fetch(`http://localhost:5000/sales/${item._id}`, { method: 'DELETE' });
-                    if (!delRes.ok) throw new Error('Failed');
-                    setOrders((prev) => prev.filter((o) => o._id !== item._id));
-                    showToast('Order deleted successfully!');
-                    return;
-                }
-
                 const damageAdj = Number(item.damageAdjustmentAmount) || 0;
                 const newPayable = Math.round(((Number(item.payableAmount) || 0) + damageAdj) * 100) / 100;
                 const res = await fetch(`http://localhost:5000/sales/${item._id}`, {
@@ -492,7 +484,7 @@ const DamageStockInvoice = () => {
                                 {currentOrders.map((item, index) => {
                                     const sel = selectedIds.includes(item._id);
                                     const hl = highlightId === String(item._id);
-                                    const phone = getPhoneByName(item.customer);
+                                    const phone = getPhoneOf(item);
                                     return (
                                         <div
                                             key={item._id || index}
@@ -528,7 +520,7 @@ const DamageStockInvoice = () => {
                                                     </p>
                                                     {item.isStandaloneDamage && item.collectedBy && (
                                                         <p className="truncate">
-                                                            <span className="uppercase text-slate-400 font-bold">Collected: </span>{item.collectedBy}
+                                                            <span className="uppercase text-slate-400 font-bold">Collected: </span>{`${item.collectedBy}${item.collectedByRole ? ` (${item.collectedByRole})` : ''}`}
                                                         </p>
                                                     )}
                                                 </div>
@@ -565,7 +557,7 @@ const DamageStockInvoice = () => {
                                         {currentOrders.map((item, index) => {
                                             const sel = selectedIds.includes(item._id);
                                             const hl = highlightId === String(item._id);
-                                            const phone = getPhoneByName(item.customer);
+                                            const phone = getPhoneOf(item);
                                             return (
                                                 <tr
                                                     key={item._id || index}

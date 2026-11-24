@@ -14,7 +14,7 @@ const TABS = [
     { key: 'salesreturnacmon', label: 'Sales Return', icon: FaMoneyCheckAlt },
     { key: 'salesbulkreturnacmon', label: 'Sales Bulk Return', icon: FaMoneyCheckAlt },
     { key: 'salesdamagereturnacmon', label: 'Sales Damage Return', icon: FaMoneyCheckAlt },
-    { key: 'salescustomerdueacmon', label: 'Due Payment', icon: FaMoneyCheckAlt },
+    { key: 'salescustomerdueacmon', label: 'Sales Due Payment', icon: FaMoneyCheckAlt },
 ];
 
 const TAB_MODULE = {

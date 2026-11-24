@@ -45,7 +45,8 @@ const ClientRoute = ({ children }) => {
     // purchase_all এ Edit থাকলে purchase_add এর View ছাড়াই /add-purchase (edit / receive) এ ঢুকতে দেবে
     const canEditPurchase =
         location.pathname.startsWith('/add-purchase') &&
-        hasAction(clientUser.permissions, 'purchase_all', 'put');
+        (hasAction(clientUser.permissions, 'purchase_all', 'put') ||
+            (location.state?.mode === 'receive' && hasAction(clientUser.permissions, 'purchase_receive', 'put')));
     // /create-order কে edit / delivery / damage / bulkReturn mode এ খুলতে নিজ নিজ module এর Edit permission লাগবে
     const st = location.state;
     const perms = clientUser.permissions;
@@ -54,7 +55,8 @@ const ClientRoute = ({ children }) => {
         !!st?.order &&
         ((st.mode === 'damage' && hasAction(perms, 'damage_stock_invoice', 'put')) ||
             (st.mode === 'bulkReturn' && hasAction(perms, 'sales_bulk_return', 'put')) ||
-            ((!st.mode || st.mode === 'delivery') && hasAction(perms, 'wholesale', 'put')));
+            (st.mode === 'delivery' && hasAction(perms, 'sales_delivery', 'put')) ||
+            (!st.mode && hasAction(perms, 'wholesale', 'put')));
     if (clientUser.isStaff && !canEditPurchase && !canOpenOrderMode && !canAccessPath(clientUser.permissions, location.pathname)) {
         return <Navigate to={firstAllowedPath(clientUser.permissions)} replace />;
     }

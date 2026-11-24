@@ -22,7 +22,7 @@ const dayOnly = (ts) => {
     return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
 };
 
-const EMPTY_FILTERS = { startDate: '', endDate: '', invoice: '', category: '', name: '', accountType: '' };
+const EMPTY_FILTERS = { startDate: '', endDate: '', invoice: '', category: '', accountType: '' };
 
 const TYPE_TONE = {
     'Mobile Banking': 'bg-amber-50 text-amber-700',
@@ -89,13 +89,11 @@ const ProfitIncome = () => {
         const st = filters.startDate ? dayOnly(parseDate(filters.startDate)) : 0;
         const en = filters.endDate ? dayOnly(parseDate(filters.endDate)) : 0;
         const inv = filters.invoice.trim().toLowerCase();
-        const nm = filters.name.trim().toLowerCase();
         return insideIncomes.filter((i) => {
             const day = dayOnly(i.ts);
             if (st && day < st) return false;
             if (en && day > en) return false;
             if (inv && !String(i.invoiceNumber || '').toLowerCase().includes(inv)) return false;
-            if (nm && !String(i.name || '').toLowerCase().includes(nm)) return false;
             if (filters.category && i.incomeCategory !== filters.category) return false;
             if (filters.accountType && i.accountType !== filters.accountType) return false;
             return true;
@@ -174,11 +172,6 @@ const ProfitIncome = () => {
         setBreakdownVisible(false);
         setTimeout(() => setShowBreakdown(false), 250);
     };
-
-    const summary = [
-        { label: 'Total Income (Inside)', value: `৳${fmt(totalAmount)}`, cls: 'text-emerald-600', bar: 'bg-emerald-500' },
-        { label: 'Total Records', value: fmt(filtered.length), cls: 'text-brand-700', bar: 'bg-brand-500' },
-    ];
 
     const noteBtn = (income, full = false) => (
         <button
@@ -275,17 +268,6 @@ const ProfitIncome = () => {
                     </button>
                 </div>
 
-                {/* Summary */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                    {summary.map((c) => (
-                        <div key={c.label} className="relative bg-white rounded-2xl border border-slate-200 pl-4 pr-3 py-3 sm:py-4 overflow-hidden">
-                            <span className={`absolute left-0 top-0 bottom-0 w-1 ${c.bar}`} />
-                            <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wide">{c.label}</p>
-                            <p className={`text-base sm:text-2xl font-extrabold mt-1 break-words leading-tight ${c.cls}`}>{c.value}</p>
-                        </div>
-                    ))}
-                </div>
-
                 {/* Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
@@ -311,7 +293,7 @@ const ProfitIncome = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -341,17 +323,6 @@ const ProfitIncome = () => {
                             </select>
                         </div>
                         <div>
-                            <label className={labelCls}>Name</label>
-                            <input
-                                type="text"
-                                name="name"
-                                placeholder="Search name..."
-                                value={filters.name}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div>
                             <label className={labelCls}>Account Type</label>
                             <select name="accountType" value={filters.accountType} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
                                 <option value="">All</option>
@@ -366,17 +337,24 @@ const ProfitIncome = () => {
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
-                        <h2 className="text-base font-semibold text-slate-800">Income Records</h2>
-                        <span className="bg-brand-50 text-brand-700 px-3 py-0.5 rounded-full text-xs font-semibold">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Incomes</span>
+                            <span className="hidden sm:inline">Income Records</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {insideIncomes.length}
                         </span>
-                        <span className="bg-emerald-50 text-emerald-700 px-3 py-0.5 rounded-full text-xs font-bold">
-                            Total: ৳{fmt(totalAmount)}
-                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="bg-emerald-50 text-emerald-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Income: </span>
+                                <span className="hidden sm:inline">Total Income (Inside): </span>
+                                ৳{fmt(totalAmount)}
+                            </span>
+                        </div>
                         <button
                             type="button"
                             onClick={openBreakdown}
-                            className="ml-auto h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
                         >
                             <FiPieChart className="w-3.5 h-3.5" />
                             Breakdown
@@ -415,13 +393,9 @@ const ProfitIncome = () => {
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <p className="text-[10px] text-slate-500 leading-tight truncate">
+                                                    <p className="text-[10px] text-slate-500 leading-tight whitespace-nowrap">
                                                         <span className="uppercase text-slate-400 font-bold">Date: </span>
                                                         {income.date || 'N/A'}
-                                                    </p>
-                                                    <p className="text-[10px] text-slate-500 leading-tight truncate">
-                                                        <span className="uppercase text-slate-400 font-bold">Name: </span>
-                                                        {income.name || 'N/A'}
                                                     </p>
                                                     <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                                         <TypePill type={income.accountType} />
@@ -444,10 +418,9 @@ const ProfitIncome = () => {
                                                         </p>
                                                     )}
                                                 </div>
-                                                <div className="shrink-0 w-[100px] flex flex-col gap-1">
+                                                <div className="shrink-0 w-[108px] flex flex-col gap-1">
                                                     <div className="rounded-md bg-emerald-50 px-1.5 py-1 text-right">
-                                                        <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">Amount</p>
-                                                        <p className="text-[12px] font-extrabold text-emerald-600 whitespace-nowrap leading-tight mt-0.5">
+                                                        <p className="text-[12px] font-extrabold text-emerald-600 whitespace-nowrap leading-tight">
                                                             ৳{fmt(income.amount)}
                                                         </p>
                                                     </div>
@@ -457,24 +430,17 @@ const ProfitIncome = () => {
                                         </div>
                                     );
                                 })}
-
-                                {/* Mobile total */}
-                                <div className="rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-2 flex items-center justify-between">
-                                    <p className="text-[10px] font-bold uppercase text-brand-700">Total ({filtered.length} records)</p>
-                                    <p className="text-sm font-extrabold text-emerald-700 whitespace-nowrap">৳{fmt(totalAmount)}</p>
-                                </div>
                             </div>
 
                             {/* Desktop table */}
                             <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                                <table className="w-full min-w-[900px] text-left text-sm">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Category</th>
-                                            <th className="px-3 py-3">Name</th>
                                             <th className="px-3 py-3">Account</th>
                                             <th className="px-3 py-3">Details</th>
                                             <th className="px-3 py-3 text-center">Note</th>
@@ -492,7 +458,6 @@ const ProfitIncome = () => {
                                                         {income.invoiceNumber || 'N/A'}
                                                     </td>
                                                     <td className="px-3 py-3 font-bold text-slate-800">{income.incomeCategory || 'N/A'}</td>
-                                                    <td className="px-3 py-3 text-slate-600">{income.name || 'N/A'}</td>
                                                     <td className="px-3 py-3">
                                                         <div className="flex flex-col items-start gap-1">
                                                             {title && <span className="font-semibold text-slate-700 text-xs">{title}</span>}
@@ -519,12 +484,6 @@ const ProfitIncome = () => {
                                             );
                                         })}
                                     </tbody>
-                                    <tfoot>
-                                        <tr className="bg-brand-50/60 font-extrabold text-[13px] border-t-2 border-brand-100">
-                                            <td className="px-3 py-3 text-slate-700" colSpan={8}>Total ({filtered.length} records)</td>
-                                            <td className="px-3 py-3 text-right text-emerald-700 whitespace-nowrap">৳{fmt(totalAmount)}</td>
-                                        </tr>
-                                    </tfoot>
                                 </table>
                             </div>
 

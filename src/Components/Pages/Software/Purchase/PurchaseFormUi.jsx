@@ -15,7 +15,7 @@ const accLabel = (inv) =>
             : 'Cash';
 
 export const Card = ({ title, subtitle, right, children, className = '' }) => (
-    <div className={`bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 ${className}`}>
+    <div className={`bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 ${className}`}>
         {(title || right) && (
             <div className="flex flex-wrap items-start justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
                 <div>
@@ -31,7 +31,7 @@ export const Card = ({ title, subtitle, right, children, className = '' }) => (
 
 export const QtyField = ({ label, value, onChange, disabled }) => (
     <label className="block min-w-0">
-        <span className="block text-[11px] font-medium text-slate-500 mb-1 truncate">{label}</span>
+        <span className="block text-[10px] sm:text-[11px] font-medium text-slate-500 mb-0.5 sm:mb-1 truncate">{label}</span>
         <input
             type="number"
             inputMode="numeric"
@@ -41,7 +41,7 @@ export const QtyField = ({ label, value, onChange, disabled }) => (
             value={value}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
-            className={`${inputCls} text-center`}
+            className={`${inputCls} text-center !py-1.5 sm:!py-2.5 !px-2`}
         />
     </label>
 );
@@ -72,7 +72,7 @@ export const PaymentSection = ({
     const accounts = [...map.values()];
 
     return (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-5">
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-bold text-emerald-800">Return Payment</h3>

@@ -272,6 +272,7 @@ const StockAlert = () => {
                 origFreeQty: origFree,
                 availPaidQty: availPaid,
                 availFreeQty: availFree,
+                companyContact: (b.companyContact || purchase?.phone || purchase?.companyContact || '').toString().trim(),
             };
         });
     }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]);
@@ -282,12 +283,14 @@ const StockAlert = () => {
         stockRows.forEach((b, idx) => {
             const name = (b.productName || '').toString().trim();
             const company = (b.company || '').toString().trim();
-            const key = keyOf(name, company);
+            const phone = (b.companyContact || '').toString().trim();
+            const key = `${keyOf(name, company)}|${phone.toLowerCase()}`;
             if (!map.has(key)) {
                 map.set(key, {
                     key,
                     productName: name || 'N/A',
                     company: company || 'N/A',
+                    companyContact: phone,
                     main: 0,
                     free: 0,
                     value: 0,
@@ -323,7 +326,7 @@ const StockAlert = () => {
     // Alert qty (product master theke) er sathe milano
     const alertRows = useMemo(() => {
         const byId = new Map(productMaster.map((p) => [String(p._id), p]));
-        const byKey = new Map(productMaster.map((p) => [keyOf(p.productName, p.company), p]));
+        const byKey = new Map(productMaster.map((p) => [`${keyOf(p.productName, p.company)}|${(p.companyContact || '').toString().trim().toLowerCase()}`, p]));
 
         const out = [];
         products.forEach((p) => {
@@ -347,7 +350,7 @@ const StockAlert = () => {
             if (total <= 0) status = 'out';
             else if (total === alertQty) status = 'level';
 
-            out.push({ ...p, alertQty, status, phone: phoneByName.get(p.company.trim().toLowerCase()) || '' });
+            out.push({ ...p, alertQty, status, phone: p.companyContact || phoneByName.get(p.company.trim().toLowerCase()) || '' });
         });
 
         return out.sort(
@@ -365,7 +368,7 @@ const StockAlert = () => {
         const q = filters.company.trim().toLowerCase();
         const seen = new Map();
         alertRows.forEach((r) => {
-            if (!seen.has(r.company)) seen.set(r.company, { name: r.company, phone: r.phone });
+            if (!seen.has(`${r.company}|${r.phone}`)) seen.set(`${r.company}|${r.phone}`, { name: r.company, phone: r.phone });
         });
         return Array.from(seen.values()).filter(
             (c) => c.name.toLowerCase().includes(q) || (c.phone || '').toLowerCase().includes(q)
@@ -440,22 +443,10 @@ const StockAlert = () => {
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Alert</h1>
                     <p className="text-sm text-slate-500 mt-0.5">Products at or below their alert quantity</p>
-                    <div className="grid grid-cols-4 gap-1.5 sm:gap-3 mt-3 sm:mt-4">
-                        <div className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-violet-50 border border-violet-100 min-w-0">
-                            <div className="text-[9px] sm:text-[10px] font-bold uppercase text-violet-400 truncate">Alert</div>
-                            <div className="text-lg font-extrabold text-violet-700">{fmt(alertRows.length)}</div>
-                        </div>
-                        {['low', 'level', 'out'].map((k) => (
-                            <div key={k} className={`px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl border min-w-0 ${STATUS[k].card}`}>
-                                <div className={`text-[9px] sm:text-[10px] font-bold uppercase truncate ${STATUS[k].cardLbl}`}>{STATUS[k].short}</div>
-                                <div className={`text-lg font-extrabold ${STATUS[k].cardVal}`}>{fmt(counts[k])}</div>
-                            </div>
-                        ))}
-                    </div>
                 </div>
 
                 {/* Filter */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-3">
+                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-2">
                     <ComboField
                         label="Product"
                         value={filters.product}
@@ -492,15 +483,20 @@ const StockAlert = () => {
                             setCurrentPage(1);
                         }}
                     />
-                    <div className="col-span-2 lg:col-span-1">
-                        <span className={labelCls}>Status</span>
-                        <div className="grid grid-cols-3 gap-2">
+                </FilterPanel>
+
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1 sm:p-0">
+                        <h3 className="text-base font-bold text-slate-800">Alert List</h3>
+                        <Pill tone="brand">{filtered.length} products</Pill>
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                             {tabs.map((t) => (
                                 <button
                                     key={t.key}
                                     type="button"
                                     onClick={() => handleTab(t.key)}
-                                    className={`h-10 min-w-0 px-1 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl border text-xs font-bold cursor-pointer ${tab === t.key ? t.tabActive : t.tab}`}
+                                    className={`h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer ${tab === t.key ? t.tabActive : t.tab}`}
                                 >
                                     <span>{t.icon}</span>
                                     {t.short}
@@ -508,14 +504,6 @@ const StockAlert = () => {
                                 </button>
                             ))}
                         </div>
-                    </div>
-                </FilterPanel>
-
-                {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex items-center gap-2 px-1.5 pt-1 sm:p-0">
-                        <h3 className="text-base font-bold text-slate-800">Alert List</h3>
-                        <Pill tone="brand">{filtered.length} products</Pill>
                     </div>
 
                     {loading ? (

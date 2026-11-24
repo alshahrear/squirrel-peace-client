@@ -1,10 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaTimes, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUsers } from 'react-icons/fa';
+import { FiPhone, FiMapPin } from 'react-icons/fi';
 import { calcCustomerBalance } from '../../../Software/Contact/Customer/CustomerAccountAc';
+import { inputCls, labelCls, Pager, ComboBox } from '../../../Software/Product/ProductUi';
+
+const API = 'http://localhost:5000';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-const fmt = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const fmt = (n) => Number(n || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
+
+const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const EMPTY_FILTERS = { customer: '', phone: '', address: '' };
+
+const NA = () => <span className="text-slate-400 italic text-xs">N/A</span>;
 
 const SaleCustomerDueRepo = () => {
     const location = useLocation();
@@ -15,356 +25,350 @@ const SaleCustomerDueRepo = () => {
     const [damageReturns, setDamageReturns] = useState([]);
     const [duePayments, setDuePayments] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
-    // Pagination
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    // Filters
-    const [filters, setFilters] = useState({ customer: '', phone: '', address: '' });
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
 
-    // Customer searchable-select state
-    const [isCustomerOpen, setIsCustomerOpen] = useState(false);
-    const customerDropdownRef = useRef(null);
-
-    useEffect(() => {
-        const load = async () => {
-            try {
-                const [sRes, cRes, bRes, dRes, dpRes] = await Promise.all([
-                    fetch('http://localhost:5000/sales'),
-                    fetch('http://localhost:5000/customer'),
-                    fetch('http://localhost:5000/sales-bulk-return'),
-                    fetch('http://localhost:5000/sales-damage'),
-                    fetch('http://localhost:5000/sales-due-payment'),
-                ]);
-                const sData = await sRes.json();
-                const cData = await cRes.json();
-                const bData = await bRes.json();
-                const dData = await dRes.json();
-                const dpData = await dpRes.json();
-                setSales(Array.isArray(sData) ? sData : []);
-                setCustomers(Array.isArray(cData) ? cData : []);
-                setBulkReturns(Array.isArray(bData) ? bData : []);
-                setDamageReturns(Array.isArray(dData) ? dData : []);
-                setDuePayments(Array.isArray(dpData) ? dpData : []);
-            } catch (error) {
-                console.error('Error fetching customer due data:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        load();
-    }, [location.pathname]);
-
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target)) {
-                setIsCustomerOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+    const load = useCallback(async (manual = false) => {
+        try {
+            if (manual) setRefreshing(true);
+            const [sRes, cRes, bRes, dRes, dpRes] = await Promise.all([
+                fetch(`${API}/sales`),
+                fetch(`${API}/customer`),
+                fetch(`${API}/sales-bulk-return`),
+                fetch(`${API}/sales-damage`),
+                fetch(`${API}/sales-due-payment`),
+            ]);
+            const sData = await sRes.json().catch(() => []);
+            const cData = await cRes.json().catch(() => []);
+            const bData = await bRes.json().catch(() => []);
+            const dData = await dRes.json().catch(() => []);
+            const dpData = await dpRes.json().catch(() => []);
+            setSales(Array.isArray(sData) ? sData : []);
+            setCustomers(Array.isArray(cData) ? cData : []);
+            setBulkReturns(Array.isArray(bData) ? bData : []);
+            setDamageReturns(Array.isArray(dData) ? dData : []);
+            setDuePayments(Array.isArray(dpData) ? dpData : []);
+        } catch (error) {
+            console.error('Error fetching customer due data:', error);
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
     }, []);
 
-    const handleFilterChange = (e) => {
-        setFilters({ ...filters, [e.target.name]: e.target.value });
+    useEffect(() => {
+        load();
+    }, [load, location.pathname]);
+
+    // ---------- Filters ----------
+    const setFilter = (name, value) => {
+        setFilters((prev) => ({ ...prev, [name]: value }));
         setCurrentPage(1);
     };
-
+    const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
-        setFilters({ customer: '', phone: '', address: '' });
+        setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
+    const activeCount = Object.values(filters).filter(Boolean).length;
 
-    const filteredCustomerOptions = customers.filter((c) => {
+    const customerOptions = useMemo(() => {
         const s = filters.customer.toLowerCase();
-        return (
-            c.businessName?.toLowerCase().includes(s) ||
-            c.contactNumber?.toLowerCase().includes(s)
-        );
-    });
-
-    const handleSelectCustomer = (c) => {
-        setFilters({ ...filters, customer: c.businessName, phone: c.contactNumber || '' });
-        setCurrentPage(1);
-        setIsCustomerOpen(false);
-    };
-
-    const handleClearCustomer = (e) => {
-        e.stopPropagation();
-        setFilters({ ...filters, customer: '', phone: '' });
-        setCurrentPage(1);
-        setIsCustomerOpen(false);
-    };
-
-    // ---------- Customer Account er moto Pay / Get hisab ----------
-    // net > 0 => ami customer ke dibo (Pay), net < 0 => customer amake dibe (Get)
-    const getCustomerBalance = (c) => {
-        const bal = calcCustomerBalance(
-            { sales, bulkReturns, damageReturns, duePayments, customers },
-            c.businessName
-        );
-        return { pay: bal.net > 0 ? bal.net : 0, get: bal.net < 0 ? -bal.net : 0 };
-    };
-
-    // ---------- Rows: /customer API theke, notun add kora customer age ----------
-    const allRows = customers
-        .map((c) => {
-            const bal = getCustomerBalance(c);
-            return {
+        return customers
+            .filter((c) => c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s))
+            .map((c) => ({
                 key: c._id,
-                customer: c.businessName || '',
+                title: c.businessName,
+                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                value: c.businessName,
                 phone: c.contactNumber || '',
-                address: c.address || '',
-                pay: bal.pay,
-                get: bal.get,
-            };
-        })
-        .reverse();
+            }));
+    }, [customers, filters.customer]);
+
+    // ---------- Rows: Customer Account er moto Pay / Get hisab ----------
+    // net > 0 => ami customer ke dibo (Pay), net < 0 => customer amake dibe (Get)
+    const allRows = useMemo(
+        () =>
+            customers
+                .map((c) => {
+                                        const bal = calcCustomerBalance(
+                        { sales, bulkReturns, damageReturns, duePayments, customers: [c] },
+                        c.businessName,
+                        null,
+                        c.contactNumber || ''
+                    );
+                    return {
+                        key: c._id,
+                        customer: c.businessName || '',
+                        phone: c.contactNumber || '',
+                        address: c.address || '',
+                        pay: bal.net > 0 ? bal.net : 0,
+                        get: bal.net < 0 ? -bal.net : 0,
+                    };
+                })
+                .reverse(),
+        [customers, sales, bulkReturns, damageReturns, duePayments]
+    );
 
     // ---------- Filtering ----------
-    const filteredRows = allRows.filter((r) => {
-        if (filters.customer && !r.customer.toLowerCase().includes(filters.customer.toLowerCase())) return false;
-        if (filters.phone && !String(r.phone || '').toLowerCase().includes(filters.phone.toLowerCase())) return false;
-        if (filters.address && !String(r.address || '').toLowerCase().includes(filters.address.toLowerCase())) return false;
-        return true;
-    });
+    const filteredRows = useMemo(
+        () =>
+            allRows.filter((r) => {
+                if (filters.customer && !r.customer.toLowerCase().includes(filters.customer.toLowerCase())) return false;
+                if (filters.phone && !String(r.phone || '').toLowerCase().includes(filters.phone.toLowerCase())) return false;
+                if (filters.address && !String(r.address || '').toLowerCase().includes(filters.address.toLowerCase())) return false;
+                return true;
+            }),
+        [allRows, filters]
+    );
+
+    // ---------- Summary ----------
+    const sPay = useMemo(() => r2(filteredRows.reduce((s, r) => s + r.pay, 0)), [filteredRows]);
+    const sGet = useMemo(() => r2(filteredRows.reduce((s, r) => s + r.get, 0)), [filteredRows]);
 
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
-    const indexOfLastItem = currentPage * itemsPerPage;
-    const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-    const currentRows = filteredRows.slice(indexOfFirstItem, indexOfLastItem);
-
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
+    const current = filteredRows.slice(start, start + itemsPerPage);
     const handlePageChange = (p) => {
         if (p >= 1 && p <= totalPages) setCurrentPage(p);
     };
 
-    // ---------- Summary ----------
-    const sPay = r2(filteredRows.reduce((s, r) => s + r.pay, 0));
-    const sGet = r2(filteredRows.reduce((s, r) => s + r.get, 0));
-
     return (
-        <div className="p-4 md:p-6">
-            <div className="max-w-[1700px] mx-auto space-y-6">
-
-                {/* Title */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white">
-                    <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                        Sales Customer Due Report
-                    </h2>
-                    <p className="text-gray-500 text-sm mt-1">প্রতিটি customer এর Pay / Get amount — এক customer এক row</p>
+        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <div className="max-w-[1600px] mx-auto space-y-4">
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <FaUsers size={15} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Sales Customer Due</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                                প্রতিটি customer এর Pay / Get amount — এক customer এক row
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => load(true)}
+                            aria-label="Refresh"
+                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                            <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                    </div>
                 </div>
 
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-4 md:p-5 border border-white space-y-4">
-
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-xl font-bold text-gray-800">Customer Due</h3>
-                        <span className="px-3 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs rounded-full shadow-sm">
-                            Showing: {filteredRows.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredRows.length)}` : 0} of {filteredRows.length} ({allRows.length} total)
-                        </span>
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear
+                        </button>
                     </div>
 
-                    {/* Filter Panel */}
-                    <div className="bg-white shadow-lg rounded-2xl p-5 border border-indigo-100">
-                        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
-                            <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                                <FaFilter className="text-indigo-600" /> Filter & Search Panel
-                            </h3>
-                            <button
-                                onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs bg-gray-100 hover:bg-red-50 hover:text-red-600 text-gray-600 px-3 py-1.5 rounded-lg transition-all font-semibold cursor-pointer"
-                            >
-                                <FaRedo size={11} /> Clear All Filters
-                            </button>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-3 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div className="col-span-2 lg:col-span-1">
+                            <label className={labelCls}>Customer</label>
+                            <ComboBox
+                                value={filters.customer}
+                                placeholder="Search customer..."
+                                options={customerOptions}
+                                onType={(v) => setFilters((prev) => ({ ...prev, customer: v, phone: '' }))}
+                                onPick={(o) => {
+                                    setFilters((prev) => ({ ...prev, customer: o.value, phone: o.phone || '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, customer: '', phone: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                emptyText="No customer found"
+                            />
                         </div>
+                        <div>
+                            <label className={labelCls}>Phone</label>
+                            <input
+                                type="text"
+                                name="phone"
+                                placeholder="Search phone..."
+                                value={filters.phone}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Address</label>
+                            <input
+                                type="text"
+                                name="address"
+                                placeholder="Search address..."
+                                value={filters.address}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
+                        </div>
+                    </div>
+                </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {/* Customer Searchable Dropdown */}
-                            <div className="relative" ref={customerDropdownRef}>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Customer</label>
-                                <div
-                                    onClick={() => setIsCustomerOpen(true)}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer flex items-center justify-between"
-                                >
-                                    <input
-                                        type="text"
-                                        placeholder="Search or select customer..."
-                                        value={filters.customer}
-                                        onChange={(e) => {
-                                            setFilters({ ...filters, customer: e.target.value, phone: '' });
-                                            setCurrentPage(1);
-                                            setIsCustomerOpen(true);
-                                        }}
-                                        className="bg-transparent outline-none w-full text-xs text-gray-700"
-                                    />
-                                    {filters.customer && (
-                                        <button type="button" onClick={handleClearCustomer} className="text-gray-400 hover:text-red-500 pl-1">
-                                            <FaTimes size={10} />
-                                        </button>
-                                    )}
-                                </div>
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Due</span>
+                            <span className="hidden sm:inline">Customer Due</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filteredRows.length} of {allRows.length}
+                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                <span className="sm:hidden">Pay: </span>
+                                <span className="hidden sm:inline">Pay Amount: </span>
+                                ৳{fmt(sPay)}
+                            </span>
+                            <span className={`${chip} bg-sky-50 text-sky-700`}>
+                                <span className="sm:hidden">Get: </span>
+                                <span className="hidden sm:inline">Get Amount: </span>
+                                ৳{fmt(sGet)}
+                            </span>
+                        </div>
+                    </div>
 
-                                {isCustomerOpen && (
-                                    <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-lg shadow-2xl border border-indigo-100 max-h-48 overflow-y-auto">
-                                        {filteredCustomerOptions.length > 0 ? (
-                                            filteredCustomerOptions.map((c) => (
-                                                <div
-                                                    key={c._id}
-                                                    onClick={() => handleSelectCustomer(c)}
-                                                    className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-50 last:border-none transition duration-150"
-                                                >
-                                                    <p className="text-xs font-semibold text-gray-800">{c.businessName}</p>
-                                                    {c.contactNumber && (
-                                                        <p className="text-[11px] text-gray-500 mt-0.5">📞 {c.contactNumber}</p>
+                    {loading ? (
+                        <div className="space-y-3">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
+                    ) : filteredRows.length === 0 ? (
+                        <div className="text-center py-16 text-slate-400 text-sm">No customers found!</div>
+                    ) : (
+                        <>
+                            {/* Mobile cards */}
+                            <div className="md:hidden space-y-1.5">
+                                {current.map((r) => {
+                                    const isPay = r.pay > 0;
+                                    const isGet = r.get > 0;
+                                    const barTone = isPay ? 'bg-rose-500' : isGet ? 'bg-sky-500' : 'bg-slate-300';
+                                    return (
+                                        <div key={r.key} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
+                                            <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${barTone}`} />
+                                            <div className="flex items-start gap-1.5">
+                                                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                                                    <p className="font-bold text-[12.5px] text-slate-800 truncate leading-tight">{r.customer}</p>
+                                                    {r.phone && (
+                                                        <p className="text-[10px] text-slate-500 leading-tight flex items-center gap-1">
+                                                            <FiPhone className="w-3 h-3 text-slate-400 shrink-0" /> {r.phone}
+                                                        </p>
+                                                    )}
+                                                    {r.address && (
+                                                        <p className="text-[10px] text-slate-500 leading-tight flex items-start gap-1 min-w-0">
+                                                            <FiMapPin className="w-3 h-3 mt-px text-slate-400 shrink-0" />
+                                                            <span className="truncate">{r.address}</span>
+                                                        </p>
                                                     )}
                                                 </div>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-xs text-gray-400 text-center">No customer found</div>
-                                        )}
-                                    </div>
-                                )}
+                                                <div className="shrink-0 w-[100px] flex flex-col gap-1">
+                                                    <div className={`rounded-md px-1.5 py-1 text-right ${isPay ? 'bg-rose-50' : 'bg-slate-50'}`}>
+                                                        <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">Pay</p>
+                                                        <p className={`text-[12px] font-extrabold whitespace-nowrap leading-tight mt-0.5 ${isPay ? 'text-rose-600' : 'text-slate-400'}`}>
+                                                            ৳{fmt(r.pay)}
+                                                        </p>
+                                                    </div>
+                                                    <div className={`rounded-md px-1.5 py-1 text-right ${isGet ? 'bg-sky-50' : 'bg-slate-50'}`}>
+                                                        <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">Get</p>
+                                                        <p className={`text-[12px] font-extrabold whitespace-nowrap leading-tight mt-0.5 ${isGet ? 'text-sky-600' : 'text-slate-400'}`}>
+                                                            ৳{fmt(r.get)}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
 
-                            {/* Phone */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Phone</label>
-                                <input
-                                    type="text"
-                                    name="phone"
-                                    placeholder="Search phone..."
-                                    value={filters.phone}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                                />
-                            </div>
-
-                            {/* Address */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Address</label>
-                                <input
-                                    type="text"
-                                    name="address"
-                                    placeholder="Search address..."
-                                    value={filters.address}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                                />
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Summary */}
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs bg-indigo-50/60 border border-indigo-100 rounded-xl px-4 py-3">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full font-bold bg-indigo-100 text-indigo-700">
-                            Showing
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Customers: <b className="text-gray-800">{filteredRows.length}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Pay Amount: <b className="text-rose-600">৳{fmt(sPay)}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Get Amount: <b className="text-sky-600">৳{fmt(sGet)}</b>
-                        </span>
-                    </div>
-
-                    {/* Table */}
-                    {loading ? (
-                        <div className="text-center py-20 text-gray-500 font-medium">Loading customer due...</div>
-                    ) : filteredRows.length === 0 ? (
-                        <div className="text-center py-20 text-gray-400 font-medium">No customers found!</div>
-                    ) : (
-                        <div className="overflow-x-auto rounded-2xl border border-gray-100 shadow-sm">
-                            <table className="w-full text-left border-collapse [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-[11px] [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-xs [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:align-top">
-                                <thead>
-                                    <tr className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white uppercase tracking-wide">
-                                        <th>Customer</th>
-                                        <th>Phone</th>
-                                        <th>Address</th>
-                                        <th>Pay Amount</th>
-                                        <th>Get Amount</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 text-gray-700">
-                                    {currentRows.map((r) => (
-                                        <tr key={r.key} className="hover:bg-indigo-50/40 transition duration-150">
-                                            <td className="font-bold text-gray-800">{r.customer}</td>
-                                            <td className="text-gray-600">
-                                                {r.phone || <span className="text-gray-400 italic">N/A</span>}
-                                            </td>
-                                            <td className="text-gray-600">
-                                                {r.address || <span className="text-gray-400 italic">N/A</span>}
-                                            </td>
-                                            <td className={`font-bold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>৳{fmt(r.pay)}</td>
-                                            <td className={`font-bold ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>৳{fmt(r.get)}</td>
+                            {/* Desktop table */}
+                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full min-w-[800px] text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3">Customer</th>
+                                            <th className="px-3 py-3">Phone</th>
+                                            <th className="px-3 py-3">Address</th>
+                                            <th className="px-3 py-3 text-right">Pay Amount</th>
+                                            <th className="px-3 py-3 text-right">Get Amount</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-
-                    {/* Pagination */}
-                    {!loading && filteredRows.length > 0 && (
-                        <div className="px-2 py-2 flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <span className="text-xs text-gray-500 font-medium">
-                                Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
-                            </span>
-
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    <FaChevronLeft size={10} /> Previous
-                                </button>
-
-                                <div className="hidden sm:flex items-center gap-1">
-                                    {[...Array(totalPages)].map((_, index) => {
-                                        const pageNum = index + 1;
-                                        if (
-                                            pageNum === 1 ||
-                                            pageNum === totalPages ||
-                                            (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                        ) {
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                        : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
-                                            return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                        }
-                                        return null;
-                                    })}
-                                </div>
-
-                                <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    Next <FaChevronRight size={10} />
-                                </button>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {current.map((r, i) => (
+                                            <tr key={r.key} className="hover:bg-slate-50">
+                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.customer}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
+                                                    {r.phone ? (
+                                                        <span className="inline-flex items-center gap-1">
+                                                            <FiPhone className="w-3 h-3 text-slate-400" /> {r.phone}
+                                                        </span>
+                                                    ) : (
+                                                        <NA />
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-3 text-xs text-slate-600 min-w-[180px]">
+                                                    {r.address ? (
+                                                        <span className="flex items-start gap-1">
+                                                            <FiMapPin className="w-3 h-3 mt-0.5 shrink-0 text-slate-400" />
+                                                            <span>{r.address}</span>
+                                                        </span>
+                                                    ) : (
+                                                        <NA />
+                                                    )}
+                                                </td>
+                                                <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                                                    ৳{fmt(r.pay)}
+                                                </td>
+                                                <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>
+                                                    ৳{fmt(r.get)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
                             </div>
-                        </div>
+
+                            <div className="px-1 py-1">
+                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

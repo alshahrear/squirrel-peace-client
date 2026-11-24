@@ -29,8 +29,8 @@ const matchesSearch = (searchText, fields) => {
     return fields.some((f) => String(f || '').toLowerCase().includes(q));
 };
 
-const damageKey = (name, company) =>
-    `${(name || '').toString().trim().toLowerCase()}|${(company || '').toString().trim().toLowerCase()}`;
+const damageKey = (name, company, phone) =>
+    `${(name || '').toString().trim().toLowerCase()}|${(company || '').toString().trim().toLowerCase()}|${(phone || '').toString().trim().toLowerCase()}`;
 
 const QTY_FIELDS = ['unitQty', 'subQty', 'pcsQty', 'freeUnitQty', 'freeSubQty', 'freePcsQty'];
 
@@ -151,7 +151,7 @@ const DamageReturnAdd = () => {
                 invs.forEach((inv) => {
                     const m = new Map();
                     inv.items.forEach((it) => {
-                        const key = damageKey(it.productName, it.company);
+                        const key = damageKey(it.productName, it.company, it.companyContact);
                         if (!m.has(key)) m.set(key, { ts: inv.ts, main: 0, free: 0, retMain: 0, retFree: 0, lots: [] });
                         const l = m.get(key);
                         const q = num(it.totalQty);
@@ -169,6 +169,7 @@ const DamageReturnAdd = () => {
                                 key,
                                 productName: it.productName || '',
                                 company: it.company || '',
+                                companyContact: it.companyContact || '',
                                 productId: it.productId,
                                 pcsPerUnit: 1,
                                 parentMode: false,
@@ -206,7 +207,7 @@ const DamageReturnAdd = () => {
                     ev.items.forEach((it) => {
                         let m = num(it.totalQty) - num(it.mainFromFree) + num(it.freeFromMain);
                         let f = num(it.freeQty) - num(it.freeFromMain) + num(it.mainFromFree);
-                        for (const l of lineMap.get(damageKey(it.productName, it.company)) || []) {
+                        for (const l of lineMap.get(damageKey(it.productName, it.company, it.companyContact)) || []) {
                             if (m <= 0 && f <= 0) break;
                             if (ev.ts && l.ts > ev.ts) continue;
                             const tm = Math.max(Math.min(m, l.main - l.retMain), 0);
@@ -256,13 +257,13 @@ const DamageReturnAdd = () => {
     );
 
     const handleSelectCompany = (c) => {
-        if (formData.company !== c.businessName) setItems([]);
+        if (formData.company !== c.businessName || formData.companyContact !== (c.contactNumber || '')) setItems([]);
         updateForm({
             company: c.businessName,
             companyContact: c.contactNumber || '',
             companyAddress: c.address || '',
         });
-        updateSearch('company', c.businessName);
+        updateSearch('company', `${c.businessName}${c.contactNumber ? ` (${c.contactNumber})` : ''}`);
         updateSearch('product', '');
     };
 
@@ -301,11 +302,11 @@ const DamageReturnAdd = () => {
     };
 
     // ---------- Product ----------
-    const findMaster = (s) => products.find((p) => damageKey(p.productName, p.company) === s.key);
+    const findMaster = (s) => products.find((p) => damageKey(p.productName, p.company, p.companyContact) === s.key);
 
     const getStock = (item) => {
         if (!stockList) return null;
-        const f = stockList.find((d) => d.key === damageKey(item.productName, item.company));
+        const f = stockList.find((d) => d.key === damageKey(item.productName, item.company, item.companyContact));
         return f ? { paid: f.paid, free: f.free } : { paid: 0, free: 0 };
     };
 
@@ -352,11 +353,12 @@ const DamageReturnAdd = () => {
 
     const filteredProducts = (stockList || []).filter((s) => {
         if (!formData.company) return false;
-        if (damageKey('', s.company) !== damageKey('', formData.company)) return false;
+        if (damageKey('', s.company, s.companyContact) !== damageKey('', formData.company, formData.companyContact)) return false;
+        if (formData.companyContact && s.companyContact && s.companyContact !== formData.companyContact) return false;
         if (s.paid <= 0 && s.free <= 0) return false;
         const master = findMaster(s);
         if (formData.category && master?.category !== formData.category) return false;
-        if (items.some((i) => damageKey(i.productName, i.company) === s.key)) return false;
+        if (items.some((i) => damageKey(i.productName, i.company, i.companyContact) === s.key)) return false;
         return matchesSearch(search.product, [s.productName, master?.sku]);
     });
 
@@ -368,6 +370,7 @@ const DamageReturnAdd = () => {
             _id: master?._id || s.productId,
             productName: s.productName || '',
             company: s.company || '',
+            companyContact: s.companyContact || '',
             buyPrice: Number(master?.purchasePrice) || 0,
             unit: s.unit || master?.unit || 'Pcs',
             parentMode: isParent,
@@ -414,9 +417,9 @@ const DamageReturnAdd = () => {
 
     // ---------- Stock cost (FIFO, damage stock er source onujayi) ----------
     const getCostBreakdown = (item) => {
-        const key = damageKey(item.productName, item.company);
+        const key = damageKey(item.productName, item.company, item.companyContact);
         const lots = stockList?.find((d) => d.key === key)?.lots || [];
-        const master = products.find((p) => damageKey(p.productName, p.company) === key);
+        const master = products.find((p) => damageKey(p.productName, p.company, p.companyContact) === key);
         const fallback = Number(master?.purchasePrice) || 0;
         let remaining = Math.max((Number(item.totalQty) || 0) - calcBorrow(item).mainFromFree, 0);
         const lines = [];
@@ -535,6 +538,7 @@ const DamageReturnAdd = () => {
             productId: i._id,
             productName: i.productName,
             company: i.company,
+            companyContact: i.companyContact || '',
             buyPrice: roundTo2(i.buyPrice),
             unit: i.unit || 'Pcs',
             parentMode: i.parentMode === true,
@@ -581,7 +585,11 @@ const DamageReturnAdd = () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
             });
-            if (!res.ok) throw new Error('Failed');
+            if (!res.ok) {
+                const eb = await res.json().catch(() => ({}));
+                setIsSaving(false);
+                return showToast(eb.message || 'Failed to save damage return. Try again.', true);
+            }
             await res.json();
             showToast(isEditMode ? 'Damage return updated successfully!' : 'Damage return added successfully!');
             setTimeout(
@@ -601,7 +609,7 @@ const DamageReturnAdd = () => {
         <button
             type="button"
             onClick={onClick}
-            className={`h-8 px-3 rounded-full text-[11px] font-extrabold cursor-pointer border transition ${active
+            className={`h-6 sm:h-8 px-2.5 sm:px-3 rounded-full text-[10px] sm:text-[11px] font-extrabold cursor-pointer border transition ${active
                 ? 'bg-amber-500 border-amber-500 text-white'
                 : `bg-white ${tone}`
                 }`}
@@ -670,7 +678,7 @@ const DamageReturnAdd = () => {
                                 options={filteredProducts.map((s) => ({
                                     key: s.key,
                                     title: s.productName,
-                                    sub: `Company: ${s.company} | Main: ${s.paid} | Free: ${s.free}`,
+                                    sub: `Company: ${s.company}${s.companyContact ? ` (${s.companyContact})` : ''} | Main: ${s.paid} | Free: ${s.free}`,
                                     raw: s,
                                 }))}
                                 onType={(text) => updateSearch('product', text)}
@@ -695,11 +703,11 @@ const DamageReturnAdd = () => {
                             const borrow = calcBorrow(item);
                             const rowTotal = getRowTotal(item);
                             return (
-                                <div key={id} className="bg-white rounded-2xl border border-slate-200 p-4">
-                                    <div className="flex items-start justify-between gap-3 mb-3">
+                                <div key={id} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                                    <div className="flex items-start justify-between gap-3 mb-2">
                                         <div className="min-w-0">
                                             <p className="font-bold text-slate-800 truncate">{item.productName}</p>
-                                            <p className="text-xs text-slate-500">{item.company}</p>
+                                            <p className="text-xs text-slate-500">{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</p>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             <div className="text-right">
@@ -710,18 +718,18 @@ const DamageReturnAdd = () => {
                                                 type="button"
                                                 aria-label="Remove product"
                                                 onClick={() => handleRemoveItem(id)}
-                                                className="w-10 h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
                                             >
                                                 ✕
                                             </button>
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-2 gap-2 sm:gap-3">
                                         {/* Main */}
-                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                                <p className="text-xs font-bold text-brand-700">
+                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                                                <p className="text-[11px] sm:text-xs font-bold text-brand-700">
                                                     Main · Total {item.totalQty}
                                                     <span className="ml-1 text-slate-500 font-semibold">
                                                         · Stock {st ? st.paid - borrow.freeFromMain : '...'}
@@ -732,7 +740,7 @@ const DamageReturnAdd = () => {
                                                 </p>
                                                 {borrowBtn(item.borrowMain, () => handleToggleBorrow(id, 'borrowMain'), 'Free', 'border-brand-300 text-brand-700 hover:bg-brand-600 hover:text-white')}
                                             </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                                 <QtyField label={unitLabel} value={item.unitQty} onChange={num(id, 'unitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num(id, 'subQty')} />}
                                                 <QtyField label="Pcs" value={item.pcsQty} onChange={num(id, 'pcsQty')} />
@@ -740,9 +748,9 @@ const DamageReturnAdd = () => {
                                         </div>
 
                                         {/* Free */}
-                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                                <p className="text-xs font-bold text-emerald-700">
+                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                                                <p className="text-[11px] sm:text-xs font-bold text-emerald-700">
                                                     Free · Total {item.freeQty}
                                                     <span className="ml-1 text-slate-500 font-semibold">
                                                         · Stock {st ? st.free - borrow.mainFromFree : '...'}
@@ -753,7 +761,7 @@ const DamageReturnAdd = () => {
                                                 </p>
                                                 {borrowBtn(item.borrowFree, () => handleToggleBorrow(id, 'borrowFree'), 'Main', 'border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white')}
                                             </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                                 <QtyField label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
                                                 <QtyField label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
@@ -762,9 +770,9 @@ const DamageReturnAdd = () => {
                                     </div>
 
                                     {/* Buy price */}
-                                    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:max-w-xs">
-                                        <label className="block">
-                                            <span className="block text-[11px] font-medium text-slate-500 mb-1">Buy Price (PCS)</span>
+                                    <div className="mt-2 sm:mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-2 sm:p-3 sm:max-w-xs">
+                                        <label className="flex items-center justify-between gap-2 sm:block">
+                                            <span className="block text-[10px] sm:text-[11px] font-medium text-slate-500 sm:mb-1">Buy Price (PCS)</span>
                                             <input
                                                 type="number"
                                                 inputMode="decimal"
@@ -772,7 +780,7 @@ const DamageReturnAdd = () => {
                                                 step="0.01"
                                                 value={item.buyPrice}
                                                 onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && handleItemChange(id, 'buyPrice', e.target.value)}
-                                                className={inputCls}
+                                                className={`${inputCls} text-center !py-1 !px-2 !text-xs !rounded-lg !w-24 sm:!w-full sm:!py-2.5 sm:!text-sm sm:!rounded-xl`}
                                             />
                                         </label>
                                     </div>
@@ -790,7 +798,7 @@ const DamageReturnAdd = () => {
                     </Card>
 
                     {/* Return Payment (optional, default disabled) */}
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-5">
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="text-base font-bold text-emerald-800">Return Payment</h3>

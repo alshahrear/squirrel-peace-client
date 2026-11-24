@@ -86,7 +86,7 @@ const StockAdjustment = () => {
 
     const getPhoneByName = (name) =>
         companies.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
-    const getRowPhone = (r) => r.companyContact || getPhoneByName(r.company);
+    const getRowPhone = (r) => r.companyContact || r.phone || getPhoneByName(r.company);
 
     const handleDelete = async (id) => {
         if (!canDelete) return showToast('আপনার Delete করার অনুমতি নেই!', 'error');
@@ -178,18 +178,6 @@ const StockAdjustment = () => {
                     </button>
                 </div>
 
-                {/* Summary */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                    <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-3 sm:px-4 py-2.5 sm:py-3">
-                        <div className="text-[10px] font-bold uppercase text-emerald-500">Total In (+)</div>
-                        <div className="text-base sm:text-lg font-extrabold text-emerald-700">{fmt(grand.inn)} pcs</div>
-                    </div>
-                    <div className="rounded-2xl border border-rose-100 bg-rose-50 px-3 sm:px-4 py-2.5 sm:py-3">
-                        <div className="text-[10px] font-bold uppercase text-rose-400">Total Out (−)</div>
-                        <div className="text-base sm:text-lg font-extrabold text-rose-700">{fmt(grand.out)} pcs</div>
-                    </div>
-                </div>
-
                 {/* Filter */}
                 <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-4">
                     <div>
@@ -226,9 +214,21 @@ const StockAdjustment = () => {
 
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex items-center gap-2 px-1.5 pt-1 sm:p-0">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1 sm:p-0">
                         <h3 className="text-base font-bold text-slate-800">Adjustment Directory</h3>
                         <Pill tone="brand">{filtered.length} of {rows.length}</Pill>
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Total In (+)
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grand.inn)} pcs</span>
+                            </span>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Total Out (−)
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grand.out)} pcs</span>
+                            </span>
+                        </div>
                     </div>
 
                     {loading ? (
@@ -248,7 +248,7 @@ const StockAdjustment = () => {
                                                 {/* Left: info */}
                                                 <div className="min-w-0 flex-1 flex flex-col justify-between gap-1">
                                                     <div className="flex items-center gap-1.5 min-w-0">
-                                                        <p className="font-bold text-[13px] text-brand-700 truncate leading-tight min-w-0">{r.company}</p>
+                                                        <p className="font-bold text-[13px] text-brand-700 truncate leading-tight min-w-0">{r.company}{getRowPhone(r) ? ` (${getRowPhone(r)})` : ''}</p>
                                                         <span className="shrink-0 text-[10px] font-semibold text-slate-600 bg-slate-100 rounded-full px-1.5 py-px leading-tight">#{r.invoiceNo}</span>
                                                     </div>
                                                     <p className="text-[10.5px] text-slate-500 leading-snug truncate">

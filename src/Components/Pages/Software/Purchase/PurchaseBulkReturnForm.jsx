@@ -4,7 +4,8 @@ import useCan from '../../../../hooks/useCan';
 import toast from 'react-hot-toast';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from './PurchaseUi';
-import { Card, QtyField, PaymentSection } from './PurchaseFormUi';
+import { FaChevronDown } from 'react-icons/fa';
+import { Card, QtyField } from './PurchaseFormUi';
 import { labelToISO } from './purchaseDate';
 
 const roundTo2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
@@ -21,6 +22,55 @@ const generateInvoiceNo = () => {
     const min = String(now.getMinutes()).padStart(2, '0');
     const ss = String(now.getSeconds()).padStart(2, '0');
     return `${yy}${mm}${dd}${hh}${min}${ss}`;
+};
+
+const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled = false }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    useEffect(() => {
+        if (disabled) setOpen(false);
+    }, [disabled]);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400 text-center">No option found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
 };
 
 const PurchaseBulkReturnForm = () => {
@@ -119,7 +169,8 @@ const PurchaseBulkReturnForm = () => {
                 uniqueId: `${it.productId || 'item'}-${index}-${Date.now()}`,
                 _id: it.productId,
                 productName: it.productName,
-                company: editingReturn.company || '',
+                company: it.company || editingReturn.company || '',
+                companyContact: it.companyContact || editingReturn.phone || '',
                 buyPrice: Number(it.buyPrice) || 0,
                 sellPrice: Number(it.sellPrice) || 0,
                 unit: it.unit || 'Pcs',
@@ -218,14 +269,15 @@ const PurchaseBulkReturnForm = () => {
     };
 
     // ---------- Product ----------
-    const addedNames = items.map((i) => i.productName);
+    const addedIds = items.map((i) => String(i._id));
     const filteredProducts = products.filter((prod) => {
         if (!formData.company) return false;
         if (!prod.productName || !prod.company) return false;
         if (prod.isActive === false) return false;
         if (prod.company !== formData.company) return false;
+        if (formData.companyContact && prod.companyContact && String(prod.companyContact).trim() !== String(formData.companyContact).trim()) return false;
         if (formData.category && prod.category !== formData.category) return false;
-        if (addedNames.includes(prod.productName)) return false;
+        if (addedIds.includes(String(prod._id))) return false;
         const q = productSearch.toLowerCase();
         return prod.productName?.toLowerCase().includes(q) || prod.sku?.toLowerCase().includes(q);
     });
@@ -237,6 +289,7 @@ const PurchaseBulkReturnForm = () => {
             _id: product._id,
             productName: product.productName || '',
             company: product.company || '',
+            companyContact: product.companyContact || formData.companyContact || '',
             buyPrice: Number(product.purchasePrice) || 0,
             sellPrice: Number(product.sellingPrice) || 0,
             unit: isParent ? product.parentUnit : (product.unit || 'Pcs'),
@@ -429,6 +482,8 @@ const PurchaseBulkReturnForm = () => {
         const itemsPayload = items.map((i) => ({
             productId: i._id,
             productName: i.productName,
+            company: i.company || formData.company,
+            companyContact: i.companyContact || formData.companyContact || '',
             buyPrice: roundTo2(i.buyPrice),
             sellPrice: roundTo2(i.sellPrice),
             unit: i.unit || 'Pcs',
@@ -520,7 +575,7 @@ const PurchaseBulkReturnForm = () => {
                             {isEditMode ? (
                                 <div>
                                     <span className={labelCls}>Company *</span>
-                                    <input readOnly disabled value={companySearch} className={inputCls} />
+                                    <input readOnly disabled value={`${companySearch}${formData.companyContact ? ` (${formData.companyContact})` : ''}`} className={inputCls} />
                                 </div>
                             ) : (
                                 <ComboField
@@ -567,7 +622,7 @@ const PurchaseBulkReturnForm = () => {
                                     options={filteredProducts.map((p) => ({
                                         key: p._id,
                                         title: p.productName,
-                                        sub: `Company: ${p.company}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
+                                        sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
                                         raw: p,
                                     }))}
                                     onType={(v) => setProductSearch(v)}
@@ -597,11 +652,11 @@ const PurchaseBulkReturnForm = () => {
                             const rowSubtotal = roundTo2((Number(item.buyPrice) || 0) * (Number(item.totalQty) || 0));
                             const num = (field) => (v) => /^\d*$/.test(v) && handleItemChange(item.uniqueId, field, v);
                             return (
-                                <div key={item.uniqueId} className="bg-white rounded-2xl border border-slate-200 p-4">
-                                    <div className="flex items-start justify-between gap-3 mb-3">
+                                <div key={item.uniqueId} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                                    <div className="flex items-start justify-between gap-3 mb-2">
                                         <div className="min-w-0">
                                             <p className="font-bold text-slate-800 truncate">{item.productName}</p>
-                                            <p className="text-xs text-slate-500">{item.company}</p>
+                                            <p className="text-xs text-slate-500">{item.company}{formData.companyContact ? ` (${formData.companyContact})` : ''}</p>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             <div className="text-right">
@@ -612,16 +667,16 @@ const PurchaseBulkReturnForm = () => {
                                                 type="button"
                                                 aria-label="Remove product"
                                                 onClick={() => handleRemoveItem(item.uniqueId)}
-                                                className="w-10 h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
                                             >
                                                 ✕
                                             </button>
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 lg:grid-cols-[160px_1fr_1fr] gap-3">
-                                        <div>
-                                            <label className={labelCls}>Buy Price</label>
+                                    <div className="grid grid-cols-2 lg:grid-cols-[160px_1fr_1fr] gap-2 sm:gap-3">
+                                        <div className="col-span-2 lg:col-span-1 flex items-center gap-2 lg:block">
+                                            <label className={`${labelCls} !mb-0 lg:!mb-1.5 shrink-0`}>Buy Price</label>
                                             <input
                                                 type="number"
                                                 inputMode="decimal"
@@ -629,26 +684,26 @@ const PurchaseBulkReturnForm = () => {
                                                 step="0.01"
                                                 value={item.buyPrice}
                                                 onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && handleItemChange(item.uniqueId, 'buyPrice', e.target.value)}
-                                                className={inputCls}
+                                                className={`${inputCls} text-center !py-1 !px-2 !text-xs !rounded-lg !w-20 lg:!w-full lg:!py-2.5 lg:!text-sm lg:!rounded-xl`}
                                             />
                                         </div>
 
                                         {/* Main */}
-                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                                <span className="text-xs font-bold text-brand-700">
+                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                                                <span className="text-[11px] sm:text-xs font-bold text-brand-700">
                                                     Main · Total {item.totalQty} · Stock {st ? st.paid - b.freeFromMain : '...'}
                                                     {b.mainFromFree > 0 && <span className="ml-1 text-amber-600">(Free theke: {b.mainFromFree})</span>}
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleToggleBorrow(item.uniqueId, 'borrowMain')}
-                                                    className={`h-8 px-3 rounded-full text-[11px] font-bold cursor-pointer ${item.borrowMain ? 'bg-amber-500 text-white' : 'bg-white border border-brand-300 text-brand-700'}`}
+                                                    className={`h-6 sm:h-8 px-2.5 sm:px-3 rounded-full text-[10px] sm:text-[11px] font-bold cursor-pointer ${item.borrowMain ? 'bg-amber-500 text-white' : 'bg-white border border-brand-300 text-brand-700'}`}
                                                 >
                                                     Free {item.borrowMain ? '✓' : '+'}
                                                 </button>
                                             </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                                 <QtyField label={item.unit || 'Pcs'} value={item.unitQty} onChange={num('unitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num('subQty')} />}
                                                 <QtyField label="Pcs" value={item.pcsQty} onChange={num('pcsQty')} />
@@ -656,21 +711,21 @@ const PurchaseBulkReturnForm = () => {
                                         </div>
 
                                         {/* Free */}
-                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                                <span className="text-xs font-bold text-emerald-700">
+                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                                                <span className="text-[11px] sm:text-xs font-bold text-emerald-700">
                                                     Free · Total {item.freeQty} · Stock {st ? st.free - b.mainFromFree : '...'}
                                                     {b.freeFromMain > 0 && <span className="ml-1 text-amber-600">(Main theke: {b.freeFromMain})</span>}
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleToggleBorrow(item.uniqueId, 'borrowFree')}
-                                                    className={`h-8 px-3 rounded-full text-[11px] font-bold cursor-pointer ${item.borrowFree ? 'bg-amber-500 text-white' : 'bg-white border border-emerald-300 text-emerald-700'}`}
+                                                    className={`h-6 sm:h-8 px-2.5 sm:px-3 rounded-full text-[10px] sm:text-[11px] font-bold cursor-pointer ${item.borrowFree ? 'bg-amber-500 text-white' : 'bg-white border border-emerald-300 text-emerald-700'}`}
                                                 >
                                                     Main {item.borrowFree ? '✓' : '+'}
                                                 </button>
                                             </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                                 <QtyField label={item.unit || 'Pcs'} value={item.freeUnitQty} onChange={num('freeUnitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num('freeSubQty')} />}
                                                 <QtyField label="Pcs" value={item.freePcsQty} onChange={num('freePcsQty')} />
@@ -690,21 +745,85 @@ const PurchaseBulkReturnForm = () => {
                         </div>
                     </Card>
 
-                    <PaymentSection
-                        returnAmount={returnAmount}
-                        open={paymentOpen}
-                        setOpen={setPaymentOpen}
-                        amount={paymentAmount}
-                        setAmount={setPaymentAmount}
-                        setTouched={setPaymentAmountTouched}
-                        accountType={paymentAccountType}
-                        setAccountType={setPaymentAccountType}
-                        accountKey={selectedAccountKey}
-                        setAccountKey={setSelectedAccountKey}
-                        note={paymentNote}
-                        setNote={setPaymentNote}
-                        investments={investments}
-                    />
+                    <Card>
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-sm sm:text-base font-bold text-slate-800">Payment (Optional)</p>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Return Amount: <b className="text-orange-600">৳{returnAmount.toFixed(2)}</b>
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setPaymentOpen((p) => !p)}
+                                aria-expanded={paymentOpen}
+                                className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
+                            >
+                                {paymentOpen ? 'Close Payment' : 'Add Payment'}
+                            </button>
+                        </div>
+
+                        {paymentOpen && (
+                            <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                <div>
+                                    <span className={labelCls}>Payment Amount</span>
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="0.00"
+                                        value={paymentAmount}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            if (val !== '' && !/^\d*\.?\d{0,2}$/.test(val)) return;
+                                            setPaymentAmountTouched(true);
+                                            setPaymentAmount(val);
+                                        }}
+                                        className={inputCls}
+                                    />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Payment Method</span>
+                                    <SelectBox
+                                        value={paymentAccountType}
+                                        options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                        placeholder="Select method"
+                                        onChange={(val) => {
+                                            setPaymentAccountType(val);
+                                            setSelectedAccountKey(val === 'Cash' ? 'cash' : '');
+                                        }}
+                                    />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Account</span>
+                                    <SelectBox
+                                        value={selectedAccountKey}
+                                        disabled={!paymentAccountType}
+                                        placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
+                                        options={uniqueAccounts.map((inv) => ({
+                                            value: getAccountKey(inv),
+                                            label:
+                                                inv.accountType === 'Bank'
+                                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
+                                                    : inv.accountType === 'Mobile Banking'
+                                                        ? `${inv.accountName} (${inv.accountNumber})`
+                                                        : 'Cash',
+                                        }))}
+                                        onChange={(val) => setSelectedAccountKey(val)}
+                                    />
+                                </div>
+                                <div className="sm:col-span-2 lg:col-span-3">
+                                    <span className={labelCls}>Payment Note</span>
+                                    <input
+                                        type="text"
+                                        placeholder="Optional note..."
+                                        value={paymentNote}
+                                        onChange={(e) => setPaymentNote(e.target.value)}
+                                        className={inputCls}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </Card>
 
                     <Card>
                         <label className={labelCls}>Note</label>

@@ -1,14 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { FileText, PackageX, User, Truck, AlertTriangle, Undo2 } from 'lucide-react';
+import { FileText, PackageX, User, Truck, AlertTriangle, Undo2, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
 // NOTE: PurchasePrintUi er path tomar folder structure onujayi thik kore nio
 import {
     PrintPage,
     ActionBar,
     Paper,
-    BusinessHeader,
-    InfoLine,
-    InvTag,
     Toggle,
     TableBox,
     headCls,
@@ -49,56 +46,80 @@ const getSubTotal = (item) => (Number(item.subQty) || 0) * (Number(item.sellPric
 const getPcsTotal = (item) => (Number(item.pcsQty) || 0) * (Number(item.sellPricePcs) || 0);
 const getRowGross = (item) => getUnitTotal(item) + getSubTotal(item) + getPcsTotal(item);
 const money = (v) => `৳${(Number(v) || 0).toFixed(2)}`;
+const compTxt = (it) => (it.companyContact ? `${it.company} (${it.companyContact})` : it.company);
 
 // ---------- small UI pieces ----------
 const Tag = ({ children }) => (
-    <span className="inline-block text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-2.5 py-1 rounded-md mb-2 uppercase">
+    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">
         {children}
     </span>
 );
 
 const InfoBox = ({ icon, iconCls, label, value }) => (
-    <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-200 flex items-center gap-3 print:border-none print:p-0">
-        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 print:hidden ${iconCls}`}>{icon}</div>
+    <div className="min-w-0 bg-white p-2 sm:p-4 rounded-lg sm:rounded-xl border border-slate-200 flex items-center gap-2 sm:gap-3 print:border-none print:p-0">
+        <div className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 print:hidden ${iconCls}`}>{icon}</div>
         <div className="min-w-0">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
-            <p className="text-sm font-semibold text-slate-800 truncate">{value || 'N/A'}</p>
+            <p className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
+            <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">{value || 'N/A'}</p>
         </div>
     </div>
 );
 
 const PartyBlock = ({ order }) => (
-    <div className="p-4 sm:p-6 bg-slate-50/60 border-b border-slate-200 print:bg-white">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-            <div className="bg-white p-4 rounded-xl border border-slate-200 print:border-none print:p-0">
-                <Tag>Bill From</Tag>
-                <p className="font-bold text-slate-800">{BUSINESS.name}</p>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">{BUSINESS.phone}</p>
-                <p className="text-xs sm:text-sm text-slate-600">{BUSINESS.address}</p>
+    <div className="p-3 sm:p-5 border-b border-slate-200 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0 print:hidden">
+                    <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
+                </div>
+                <div className="min-w-0">
+                    <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">{BUSINESS.name}</h1>
+                    <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
+                        <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px print:hidden" /> {BUSINESS.address}
+                    </p>
+                </div>
             </div>
-            <div className="bg-white p-4 rounded-xl border border-slate-200 print:border-none print:p-0">
-                <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
-                    <div>
+            <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
+                <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> {BUSINESS.phone}</p>
+                <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> jakoberjak2017@gmail.com</p>
+            </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
+            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
+                <Tag>Bill From</Tag>
+                <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{BUSINESS.name}</p>
+                <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">{BUSINESS.phone}</p>
+                <p className="text-[10px] sm:text-xs text-slate-600 break-words">{BUSINESS.address}</p>
+            </div>
+            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
+                    <div className="min-w-0">
                         <Tag>Bill To</Tag>
-                        <p className="font-bold text-slate-800 text-lg leading-tight">{order.customer}</p>
-                        <p className="text-xs text-slate-500 mt-1">{order.phone}</p>
-                        <p className="text-xs text-slate-500">{order.shippingAddress || order.address || 'N/A'}</p>
+                        <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{order.customer}</p>
+                        <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">{order.phone}</p>
+                        <p className="text-[10px] sm:text-xs text-slate-500 break-words">{order.shippingAddress || order.address || 'N/A'}</p>
                         {order.route && (
-                            <span className="inline-block mt-1.5 text-[10px] font-semibold bg-teal-50 text-teal-700 px-2 py-0.5 rounded-md border border-teal-100">
+                            <span className="inline-block mt-1 text-[9px] sm:text-[10px] font-semibold bg-teal-50 text-teal-700 px-1.5 sm:px-2 py-0.5 rounded-md border border-teal-100">
                                 Route: {order.route}
                             </span>
                         )}
                     </div>
-                    <div className="sm:text-right shrink-0 space-y-1.5">
-                        <InfoLine>Order Date: {order.orderDate}</InfoLine>
-                        <InvTag no={order.orderNo || order.invoiceNo} />
+                    <div className="sm:text-right space-y-1">
+                        <p className="text-[10px] sm:text-xs text-slate-500 flex items-center sm:justify-end gap-1">
+                            <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0" /> Order Date: {order.orderDate}
+                        </p>
+                        <p className="text-[10px] sm:text-xs font-semibold text-slate-700 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
+                            Inv: <span className="text-brand-700">{order.orderNo || order.invoiceNo}</span>
+                        </p>
                     </div>
                 </div>
             </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mt-3 sm:mt-4">
-            <InfoBox icon={<User className="w-4 h-4 text-brand-600" />} iconCls="bg-brand-50" label="SR" value={order.sr} />
-            <InfoBox icon={<Truck className="w-4 h-4 text-emerald-600" />} iconCls="bg-emerald-50" label="Delivery Man" value={order.deliveredBy} />
+
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-2 sm:mt-3">
+            <InfoBox icon={<User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-600" />} iconCls="bg-brand-50" label="SR" value={order.sr} />
+            <InfoBox icon={<Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600" />} iconCls="bg-emerald-50" label="Delivery Man" value={order.deliveredBy} />
         </div>
     </div>
 );
@@ -132,7 +153,7 @@ const SellItemCards = ({ items }) => (
                     key={i}
                     index={i + 1}
                     title={item.productName}
-                    sub={item.company}
+                    sub={compTxt(item)}
                     total={money(item.itemTotal ?? item.subtotal ?? 0)}
                     boxes={boxes}
                 />
@@ -161,7 +182,7 @@ const SellItemTable = ({ items, tone, divide, hover }) => (
                 <tr key={index} className={`${hover} transition-colors`}>
                     <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                     <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                    <td className={`${td} text-slate-600`}>{item.company}</td>
+                    <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
                     <td className={`${td} font-semibold text-orange-600`}>
                         {item.unitQty || 0} {item.unit} {item.parentMode && <>{item.subQty || 0} {item.subUnit} </>}{item.pcsQty || 0} Pcs
                         <span className="text-xs text-brand-700 ml-1 font-bold">(Total: {item.totalQty || 0})</span>
@@ -198,6 +219,17 @@ const SalesDetails = () => {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
+    const [users, setUsers] = useState([]);
+    useEffect(() => {
+        fetch('http://localhost:5000/user')
+            .then((r) => r.json())
+            .then((d) => setUsers(Array.isArray(d) ? d : []))
+            .catch(() => { });
+    }, []);
+    const withPh = (name, uid) => {
+        const ph = users.find((u) => String(u._id) === String(uid))?.phone;
+        return name && ph ? `${name} (${ph})` : name;
+    };
     const [rawOrder, setSelectedOrder] = useState(null);
     const [showOrder, setShowOrder] = useState(false);
     const [showRemainingToggle, setShowRemaining] = useState(true); // default ON
@@ -525,9 +557,7 @@ const SalesDetails = () => {
             <ActionBar backLabel="Back to Wholesale" onBack={() => navigate('/wholesale')} onPrint={handlePrint} printLabel="Print Invoice" />
 
             <Paper>
-                <BusinessHeader />
-
-                <PartyBlock order={selectedOrder} />
+                <PartyBlock order={{ ...selectedOrder, sr: withPh(selectedOrder.sr, selectedOrder.srId), deliveredBy: withPh(selectedOrder.deliveredBy, selectedOrder.deliveredById) }} />
 
                 {/* Toggles */}
                 {(hasReturn || hasOrderSnapshot) && (
@@ -569,7 +599,7 @@ const SalesDetails = () => {
                                     key={index}
                                     index={index + 1}
                                     title={item.productName}
-                                    sub={item.company}
+                                    sub={compTxt(item)}
                                     total={money(r.rowSubtotal)}
                                     boxes={boxes}
                                 />
@@ -599,7 +629,7 @@ const SalesDetails = () => {
                                     <tr key={index} className="hover:bg-slate-50/70 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                         <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                        <td className={`${td} text-slate-600`}>{item.company}</td>
+                                        <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
                                         <td className={td}>
                                             <div className="space-y-0.5">
                                                 <div className="font-semibold text-orange-600">
@@ -664,7 +694,7 @@ const SalesDetails = () => {
                                         key={index}
                                         index={index + 1}
                                         title={item.productName}
-                                        sub={item.company}
+                                        sub={compTxt(item)}
                                         boxes={[
                                             {
                                                 label: 'Quantity',
@@ -706,7 +736,7 @@ const SalesDetails = () => {
                                         <tr key={index} className="hover:bg-amber-50/40 transition-colors">
                                             <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                             <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                            <td className={`${td} text-slate-600`}>{item.company}</td>
+                                            <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
                                             <td className={`${td} font-semibold text-emerald-600`}>
                                                 {dUnit} {item.unit} {item.parentMode && <>{dSub} {item.subUnit} </>}{dPcs} Pcs
                                                 <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {dTotal})</span>

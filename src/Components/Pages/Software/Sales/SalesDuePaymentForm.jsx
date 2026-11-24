@@ -1,11 +1,62 @@
-import React, { useState, useEffect } from 'react';
-import { FaCalendarAlt, FaCreditCard, FaUniversity, FaMoneyBillWave, FaStickyNote } from 'react-icons/fa';
+import React, { useState, useEffect, useRef } from 'react';
+import { FaCalendarAlt, FaCreditCard, FaUniversity, FaMoneyBillWave, FaStickyNote, FaChevronDown } from 'react-icons/fa';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../Purchase/PurchaseUi';
 
 const personName = (u) => u.name || u.userName || u.fullName || u.email || '';
 
-const PersonField = ({ label, placeholder, list, value, onSelect, onClear, disabled = false }) => {
+const SelectBox = ({ value, options, onChange, placeholder = 'Select...', disabled = false }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    useEffect(() => {
+        if (disabled) setOpen(false);
+    }, [disabled]);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400">No option found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
+
+const PersonField = ({ label, placeholder, list, value, onSelect, onClear, disabled = false, required = false }) => {
     const [search, setSearch] = useState('');
 
     const options = list
@@ -24,7 +75,7 @@ const PersonField = ({ label, placeholder, list, value, onSelect, onClear, disab
     return (
         <div className={disabled ? 'pointer-events-none opacity-50' : ''}>
             <ComboField
-                label={`${label} (Optional)`}
+                label={required ? `${label} *` : `${label} (Optional)`}
                 value={search}
                 placeholder={disabled ? 'Disabled' : placeholder}
                 options={options}
@@ -37,7 +88,7 @@ const PersonField = ({ label, placeholder, list, value, onSelect, onClear, disab
                     onClear();
                 }}
                 onPick={(o) => {
-                    setSearch(personName(o.raw));
+                    setSearch(`${personName(o.raw)}${o.raw.phone || o.raw.contactNumber ? ` (${o.raw.phone || o.raw.contactNumber})` : ''}`);
                     onSelect(o.raw);
                 }}
             />
@@ -56,9 +107,24 @@ const SalesDuePaymentForm = ({
     canPay,
     isSubmitting,
     dueAmount = 0,
-    srList = [],
-    deliveryList = [],
+    roles = [],
+    users = [],
 }) => {
+    const collectedRoleOptions = (() => {
+        const out = ['Super Admin'];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const n = String(r.role || '').trim();
+            if (!n || seen.has(roleKey(n))) return;
+            seen.add(roleKey(n));
+            out.push(n);
+        });
+        return out;
+    })();
+    const isSuperAdmin = roleKey(formData.collectedRole) === 'superadmin';
+    const collectedUserList = formData.collectedRole && !isSuperAdmin
+        ? users.filter((u) => roleKey(u.role) === roleKey(formData.collectedRole))
+        : [];
     const [customerSearch, setCustomerSearch] = useState(formData.customer || '');
     const [useDue, setUseDue] = useState(false);
 
@@ -84,8 +150,18 @@ const SalesDuePaymentForm = ({
         })
         .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
 
-    const handleMethodChange = (e) => {
-        const value = e.target.value;
+    const methodOptions = accountTypes.map((t) => ({ value: t, label: t }));
+    const accountOptions = uniqueAccounts.map((inv) => ({
+        value: getAccountKey(inv),
+        label:
+            inv.accountType === 'Bank'
+                ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch})`
+                : inv.accountType === 'Mobile Banking'
+                    ? `${inv.accountName} - ${inv.accountNumber}`
+                    : 'Cash',
+    }));
+
+    const handleMethodChange = (value) => {
         setFormData((prev) => ({
             ...prev,
             paymentMethod: value,
@@ -120,27 +196,32 @@ const SalesDuePaymentForm = ({
             </div>
 
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {/* SR */}
-                <PersonField
-                    label="SR"
-                    placeholder="Search or select SR..."
-                    list={srList}
-                    disabled={!!formData.deliveredById}
-                    value={formData.srId}
-                    onSelect={(u) => setFormData((prev) => ({ ...prev, srId: u._id, sr: personName(u) }))}
-                    onClear={() => setFormData((prev) => ({ ...prev, srId: '', sr: '' }))}
-                />
+                {/* Collected By (role) */}
+                <div>
+                    <label className={lbl}>Collected By <span className="text-rose-500">*</span></label>
+                    <SelectBox
+                        value={formData.collectedRole}
+                        options={collectedRoleOptions.map((r) => ({ value: r, label: r }))}
+                        onChange={(v) =>
+                            setFormData((prev) => ({ ...prev, collectedRole: v, collectedById: '', collectedBy: '' }))
+                        }
+                        placeholder="Select role..."
+                    />
+                </div>
 
-                {/* Delivery Man */}
-                <PersonField
-                    label="Delivery Man"
-                    placeholder="Search or select delivery man..."
-                    list={deliveryList}
-                    disabled={!!formData.srId}
-                    value={formData.deliveredById}
-                    onSelect={(u) => setFormData((prev) => ({ ...prev, deliveredById: u._id, deliveredBy: personName(u) }))}
-                    onClear={() => setFormData((prev) => ({ ...prev, deliveredById: '', deliveredBy: '' }))}
-                />
+                {/* Collected By (name) */}
+                {formData.collectedRole && !isSuperAdmin && (
+                    <PersonField
+                        key={formData.collectedRole}
+                        label={`${formData.collectedRole} Name`}
+                        placeholder={`Search or select ${formData.collectedRole}...`}
+                        list={collectedUserList}
+                        required
+                        value={formData.collectedById}
+                        onSelect={(u) => setFormData((prev) => ({ ...prev, collectedById: u._id, collectedBy: personName(u) }))}
+                        onClear={() => setFormData((prev) => ({ ...prev, collectedById: '', collectedBy: '' }))}
+                    />
+                )}
 
                 {/* Customer */}
                 <div>
@@ -166,7 +247,7 @@ const SalesDuePaymentForm = ({
                                 customerId: o.raw._id,
                                 customerContact: o.raw.contactNumber || '',
                             }));
-                            setCustomerSearch(o.raw.businessName);
+                            setCustomerSearch(`${o.raw.businessName}${o.raw.contactNumber ? ` (${o.raw.contactNumber})` : ''}`);
                         }}
                     />
                     {!customerChosen && <p className="text-[11px] text-slate-400 mt-1">Select a customer first</p>}
@@ -188,35 +269,25 @@ const SalesDuePaymentForm = ({
                 {/* Method */}
                 <div>
                     <label className={lbl}><FaCreditCard className="text-brand-500" /> Payment Method <span className="text-rose-500">*</span></label>
-                    <select value={formData.paymentMethod} onChange={handleMethodChange} disabled={!customerChosen} className={`${inputCls} cursor-pointer`}>
-                        <option value="">Select method...</option>
-                        {accountTypes.map((type) => (
-                            <option key={type} value={type}>{type}</option>
-                        ))}
-                    </select>
+                    <SelectBox
+                        value={formData.paymentMethod}
+                        options={methodOptions}
+                        onChange={handleMethodChange}
+                        placeholder="Select method..."
+                        disabled={!customerChosen}
+                    />
                 </div>
 
                 {/* Account */}
                 <div>
                     <label className={lbl}><FaUniversity className="text-brand-500" /> Payment Account <span className="text-rose-500">*</span></label>
-                    <select
+                    <SelectBox
                         value={formData.accountKey}
-                        onChange={(e) => setFormData((prev) => ({ ...prev, accountKey: e.target.value }))}
+                        options={accountOptions}
+                        onChange={(v) => setFormData((prev) => ({ ...prev, accountKey: v }))}
+                        placeholder={formData.paymentMethod ? 'Select account...' : 'Select method first'}
                         disabled={!customerChosen || !formData.paymentMethod}
-                        className={`${inputCls} cursor-pointer`}
-                    >
-                        <option value="">{formData.paymentMethod ? 'Select account...' : 'Select method first'}</option>
-                        {uniqueAccounts.map((inv) => {
-                            const key = getAccountKey(inv);
-                            const label =
-                                inv.accountType === 'Bank'
-                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch})`
-                                    : inv.accountType === 'Mobile Banking'
-                                        ? `${inv.accountName} - ${inv.accountNumber}`
-                                        : 'Cash';
-                            return <option key={key} value={key}>{label}</option>;
-                        })}
-                    </select>
+                    />
                 </div>
 
                 {/* Amount */}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { FileText, PackageX } from 'lucide-react';
-import { PrintPage, ActionBar, Paper, BusinessHeader, PartySection, InfoLine, InvTag, Toggle, TableBox, headCls, SectionHeading, LoadingState, NotFoundState, CardList, ItemCard, Qty, ReturnItemCards } from './PurchasePrintUi';
+import { FileText, PackageX, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
+import { PrintPage, ActionBar, Toggle, TableBox, headCls, SectionHeading, LoadingState, NotFoundState, CardList, ItemCard, Qty, ReturnItemCards } from './PurchasePrintUi';
 
 const PurchaseDetails = () => {
     const { id } = useParams();
@@ -409,26 +409,78 @@ const PurchaseDetails = () => {
     const totals = getTotals();
     const bal = getBalanceInfo();
     const th = 'py-3 px-3.5';
+    // free / return / damage item এর নিজের phone আগে; না থাকলে (পুরনো data) invoice এর company হলে invoice এর phone
+    const itemPhone = (it) =>
+        it.companyContact || (!it.company || it.company === selectedInvoice.company ? selectedInvoice.phone || '' : '');
+    const itemCompText = (it) => {
+        const n = it.company || selectedInvoice.company;
+        const ph = itemPhone(it);
+        return ph ? `${n} (${ph})` : n;
+    };
+    const itemComp = (it) => {
+        const n = it.company || selectedInvoice.company;
+        const ph = itemPhone(it);
+        return ph ? <>{n}<div className="text-[11px] text-slate-400">{ph}</div></> : n;
+    };
     const td = 'py-4 px-3.5';
 
     return (
         <PrintPage>
             <ActionBar backLabel="Back to Purchases" onBack={() => navigate('/purchase')} onPrint={handlePrint} printLabel="Print Invoice" />
 
-            <Paper>
-                <BusinessHeader />
+            <div className="flex flex-col gap-4 print:gap-0">
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden print:border-none print:rounded-none">
+                    <div className="p-3 sm:p-5 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
+                            <div className="flex items-center gap-2.5 sm:gap-3">
+                                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0 print:hidden">
+                                    <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">ইসরাইল এন্টারপ্রাইজ</h1>
+                                    <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
+                                        <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px print:hidden" /> শাহজী পাড়া, বড় বাজার, মেহেরপুর
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
+                                <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> 01997074920</p>
+                                <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> jakoberjak2017@gmail.com</p>
+                            </div>
+                        </div>
 
-                <PartySection
-                    from={{ name: selectedInvoice.company, phone: selectedInvoice.phone, address: selectedInvoice.address }}
-                    shippingAddress={selectedInvoice.shippingAddress}
-                >
-                    <InfoLine>Purchase Date: {selectedInvoice.purchaseDate}</InfoLine>
-                    <InvTag no={selectedInvoice.invoiceNo} />
-                </PartySection>
+                        <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
+                            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
+                                <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill From</span>
+                                <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{selectedInvoice.company}</p>
+                                <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">{selectedInvoice.phone}</p>
+                                <p className="text-[10px] sm:text-xs text-slate-600 break-words">{selectedInvoice.address}</p>
+                            </div>
+                            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
+                                <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
+                                    <div className="min-w-0">
+                                        <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill To</span>
+                                        <p className="text-xs sm:text-base font-bold text-slate-800">Demo Enterprise</p>
+                                        <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">01612002913</p>
+                                        <p className="text-[10px] sm:text-xs text-slate-500 break-words">{selectedInvoice.shippingAddress || 'N/A'}</p>
+                                    </div>
+                                    <div className="sm:text-right space-y-1">
+                                        <p className="text-[10px] sm:text-xs text-slate-500 flex items-center sm:justify-end gap-1">
+                                            <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0" /> Purchase Date: {selectedInvoice.purchaseDate}
+                                        </p>
+                                        <p className="text-[10px] sm:text-xs font-semibold text-slate-700 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
+                                            Inv: <span className="text-brand-700">{selectedInvoice.invoiceNo}</span>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
                 {/* Toggles */}
                 {(hasReturn || hasOrderSnapshot) && (
-                    <div className="px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-x-6 print:hidden">
+                    <div className="px-3 sm:px-4 py-1 flex flex-wrap items-center justify-between gap-x-6 rounded-2xl border border-slate-200 bg-white print:hidden">
                         {hasReturn ? (
                             <Toggle label="Remaining After Return" on={showRemaining} onClick={() => setShowRemaining((prev) => !prev)} />
                         ) : (
@@ -447,7 +499,7 @@ const PurchaseDetails = () => {
                 )}
 
                 {/* Main products */}
-                <div className="px-2 sm:px-6 pb-3 sm:pb-5 pt-2 sm:pt-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                     <CardList>
                         {displayItems.map((item, index) => {
                             const r = getRemainingInfo(item);
@@ -470,7 +522,7 @@ const PurchaseDetails = () => {
                                     key={index}
                                     index={index + 1}
                                     title={item.productName}
-                                    sub={selectedInvoice.company}
+                                    sub={`${selectedInvoice.company}${selectedInvoice.phone ? ` (${selectedInvoice.phone})` : ''}`}
                                     total={`৳${(showRemaining ? r.remSubtotal : Number(item.itemTotal ?? item.subtotal)).toFixed(2)}`}
                                     boxes={[
                                         { label: 'Main', cls: 'text-orange-600', value: <Qty u={showRemaining ? r.remUnit : item.unitQty || 0} unit={item.unit} s={showRemaining ? r.remSub : item.subQty || 0} sub={item.subUnit} parent={item.parentMode} p={showRemaining ? r.remPcs : item.pcsQty || 0} total={showRemaining ? r.remQty : item.totalPcs || 0} /> },
@@ -529,7 +581,10 @@ const PurchaseDetails = () => {
                                     <tr key={index} className="hover:bg-slate-50/70 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                         <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                        <td className={`${td} text-slate-600`}>{selectedInvoice.company}</td>
+                                        <td className={`${td} text-slate-600`}>
+                                            {selectedInvoice.company}
+                                            {selectedInvoice.phone && <div className="text-[11px] text-slate-400">{selectedInvoice.phone}</div>}
+                                        </td>
                                         <td className={td}>
                                             <div className="space-y-0.5">
                                                 <div className="font-semibold text-orange-600">
@@ -576,7 +631,7 @@ const PurchaseDetails = () => {
 
                 {/* Others Free */}
                 {selectedInvoice.freeItems && selectedInvoice.freeItems.length > 0 && (
-                    <div className="order-2 px-2 sm:px-6 pb-3 sm:pb-5 pt-2 sm:pt-4 print:pt-4">
+                    <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0 print:pt-4">
                         <SectionHeading tone="amber">
                             <PackageX className="w-3.5 h-3.5" /> Others Free Products
                         </SectionHeading>
@@ -589,7 +644,7 @@ const PurchaseDetails = () => {
                                         key={index}
                                         index={index + 1}
                                         title={item.productName}
-                                        sub={item.company}
+                                        sub={itemCompText(item)}
                                         total={`৳${(dispTotal * (Number(item.sellPricePcs) || 0)).toFixed(2)}`}
                                         totalLabel="Sell Total"
                                         boxes={[
@@ -622,7 +677,7 @@ const PurchaseDetails = () => {
                                         <tr key={index} className="hover:bg-amber-50/40 transition-colors">
                                             <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                             <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                            <td className={`${td} text-slate-600`}>{item.company}</td>
+                                            <td className={`${td} text-slate-600`}>{itemComp(item)}</td>
                                             <td className={`${td} font-semibold text-emerald-600`}>
                                                 {dispUnit} {item.unit} {item.parentMode && <>{dispSub} {item.subUnit} </>}{dispPcs} Pcs
                                                 <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {dispTotal})</span>
@@ -643,7 +698,7 @@ const PurchaseDetails = () => {
 
                 {/* Bulk Return Products */}
                 {selectedInvoice.returnItems && selectedInvoice.returnItems.length > 0 && (
-                    <div className="order-2 px-2 sm:px-6 pb-3 sm:pb-5">
+                    <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                         <SectionHeading id="return-products-section" tone="violet">Bulk Return Products</SectionHeading>
                         <ReturnItemCards items={selectedInvoice.returnItems} />
                         <TableBox k="ret">
@@ -663,7 +718,7 @@ const PurchaseDetails = () => {
                                     <tr key={index} className="hover:bg-violet-50/40 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                         <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                        <td className={`${td} text-slate-600`}>{item.company}</td>
+                                        <td className={`${td} text-slate-600`}>{itemComp(item)}</td>
                                         <td className={`${td} font-semibold text-orange-600`}>
                                             {item.unitQty || 0} {item.unit} {item.parentMode && <>{item.subQty || 0} {item.subUnit} </>}{item.pcsQty || 0} Pcs
                                             <span className="text-xs text-brand-700 ml-1 font-bold">(Total: {item.totalQty})</span>
@@ -703,7 +758,7 @@ const PurchaseDetails = () => {
                                     <tr key={index} className="hover:bg-red-50/40 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                         <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                        <td className={`${td} text-slate-600`}>{item.company}</td>
+                                        <td className={`${td} text-slate-600`}>{itemComp(item)}</td>
                                         <td className={`${td} font-semibold text-orange-600`}>
                                             {item.unitQty || 0} {item.unit} {item.parentMode && <>{item.subQty || 0} {item.subUnit} </>}{item.pcsQty || 0} Pcs
                                             <span className="text-xs text-brand-700 ml-1 font-bold">(Total: {item.totalQty})</span>
@@ -722,10 +777,10 @@ const PurchaseDetails = () => {
                 )}
 
                 {/* Totals + Note */}
-                <div className="order-1 p-4 sm:p-6 bg-slate-50/60 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-between items-start gap-4 print:bg-white">
+                <div className="order-1 flex flex-col-reverse sm:flex-row justify-between items-start gap-4">
                     <div className="w-full sm:w-1/2">
                         {selectedInvoice.orderNote && (
-                            <div className="bg-emerald-50/60 border border-emerald-200/70 p-4 rounded-xl">
+                            <div className="bg-emerald-50/60 border border-emerald-200/70 p-4 rounded-2xl shadow-sm print:shadow-none">
                                 <h4 className="text-xs font-bold text-emerald-800 uppercase mb-1.5 flex items-center gap-1.5">
                                     <FileText className="w-3.5 h-3.5 text-emerald-600" /> Order Note:
                                 </h4>
@@ -734,7 +789,8 @@ const PurchaseDetails = () => {
                         )}
                     </div>
 
-                    <div className="w-full sm:w-80 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-2.5 text-xs sm:text-sm">
+                    <div className="w-full sm:w-96 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5 text-xs sm:text-sm print:shadow-none">
+                        <h4 className="pb-2 mb-1 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-500">Invoice Summary</h4>
                         <div className="flex justify-between py-1 text-slate-600">
                             <span>Subtotal:</span>
                             <span className="font-semibold text-slate-800">৳{(showRemaining ? totals.grand : invSubTotal).toFixed(2)}</span>
@@ -823,15 +879,15 @@ const PurchaseDetails = () => {
                                 </span>
                             </div>
                         )}
-                        <div className="flex justify-between py-2.5 text-sm sm:text-base font-bold text-slate-900 border-t border-slate-200">
+                        <div className="flex justify-between items-center px-3.5 py-3 mt-1 rounded-xl bg-brand-50 border border-brand-100 text-sm sm:text-base font-bold text-slate-900">
                             <span>{totals.payable < 0 ? 'Receivable Amount:' : 'Payable Amount:'}</span>
-                            <span className="text-brand-700">৳{Math.abs(totals.payable).toFixed(2)}</span>
+                            <span className="text-brand-700 text-base sm:text-lg font-extrabold tabular-nums">৳{Math.abs(totals.payable).toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between py-1 text-slate-500 text-sm">
                             <span>{bal.paidLabel}</span>
                             <span>৳{Number(selectedInvoice.paidAmount || 0).toFixed(2)}</span>
                         </div>
-                        <div className="flex justify-between py-2 text-sm font-bold text-slate-800 border-t border-dashed border-slate-300">
+                        <div className="flex justify-between items-center px-3.5 py-2.5 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800">
                             <span>{bal.balanceLabel}</span>
                             <span className={bal.balanceClass}>৳{bal.balance.toFixed(2)}</span>
                         </div>
@@ -844,7 +900,7 @@ const PurchaseDetails = () => {
                         )}
                     </div>
                 </div>
-            </Paper>
+            </div>
         </PrintPage>
     );
 };

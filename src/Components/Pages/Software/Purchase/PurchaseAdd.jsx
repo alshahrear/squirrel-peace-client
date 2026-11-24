@@ -56,6 +56,7 @@ const PurchaseAddInner = () => {
     // Button permission (R7 #7, #8): new = purchase_add post, edit/receive = purchase_all put
     const { canAdd: canAddPurchase } = useCan('purchase_add');
     const { canEdit: canEditPurchase } = useCan('purchase_all');
+    const { canEdit: canReceivePurchase } = useCan('purchase_receive');
     const noPurchasePermission = editingPurchase ? !canEditPurchase : !canAddPurchase;
     const denyPurchaseToast = () => toastErr('আপনার Add / Edit / Delete করার অনুমতি নেই!');
 
@@ -192,8 +193,8 @@ const PurchaseAddInner = () => {
     const [damageSearch, setDamageSearch] = useDraftState(`${draftPrefix}:damageSearch`, { category: '', product: '' });
     const [addDamageToAdjustment, setAddDamageToAdjustment] = useState(false);
 
-    const damageKey = (name, company) =>
-        `${(name || '').toString().trim().toLowerCase()}|${(company || '').toString().trim().toLowerCase()}`;
+    const damageKey = (name, company, phone) =>
+        `${(name || '').toString().trim().toLowerCase()}|${(company || '').toString().trim().toLowerCase()}|${(phone || '').toString().trim().toLowerCase()}`;
 
     // Damage stock = Sales damage + Standalone damage - Received purchase er damage return
     const [damageStockList, setDamageStockList] = useState(null);
@@ -222,7 +223,7 @@ const PurchaseAddInner = () => {
                 invs.forEach((inv) => {
                     const m = new Map();
                     inv.items.forEach((it) => {
-                        const key = damageKey(it.productName, it.company);
+                        const key = damageKey(it.productName, it.company, it.companyContact);
                         if (!m.has(key)) m.set(key, { ts: inv.ts, main: 0, free: 0, retMain: 0, retFree: 0 });
                         const l = m.get(key);
                         l.main += num(it.totalQty);
@@ -232,6 +233,7 @@ const PurchaseAddInner = () => {
                                 key,
                                 productName: it.productName || '',
                                 company: it.company || '',
+                                companyContact: it.companyContact || '',
                                 productId: it.productId,
                                 pcsPerUnit: 1,
                                 parentMode: false,
@@ -245,6 +247,7 @@ const PurchaseAddInner = () => {
                         g.parentMode = it.parentMode === true;
                         g.pcsPerSub = it.parentMode === true ? Number(it.pcsPerSub) || 0 : 0;
                         g.unit = it.unit || g.unit;
+                        g.companyContact = it.companyContact || g.companyContact || '';
                         g.subUnit = it.subUnit || g.subUnit;
                     });
                     m.forEach((l, k) => {
@@ -269,7 +272,7 @@ const PurchaseAddInner = () => {
                     ev.items.forEach((it) => {
                         let m = num(it.totalQty);
                         let f = num(it.freeQty);
-                        for (const l of lineMap.get(damageKey(it.productName, it.company)) || []) {
+                        for (const l of lineMap.get(damageKey(it.productName, it.company, it.companyContact)) || []) {
                             if (m <= 0 && f <= 0) break;
                             if (ev.ts && l.ts > ev.ts) continue;
                             const tm = Math.max(Math.min(m, l.main - l.retMain), 0);
@@ -308,7 +311,7 @@ const PurchaseAddInner = () => {
             return;
         }
         let cancelled = false;
-        fetchCompanyBalance(company, editId).then((b) => {
+        fetchCompanyBalance(company, editId, (purchaseFormData.companyContact || '').toString().trim()).then((b) => {
             if (cancelled) return;
             setPrevBalance({ amount: b.amount, type: b.type });
         });
@@ -316,7 +319,7 @@ const PurchaseAddInner = () => {
             cancelled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [purchaseFormData.company]);
+    }, [purchaseFormData.company, purchaseFormData.companyContact]);
 
     // Bulk Return stock (main / free)
     const [stockMap, setStockMap] = useState(null);
@@ -395,6 +398,7 @@ const PurchaseAddInner = () => {
                     _id: item.productId,
                     productName: item.productName,
                     company: editingPurchase.company || '',
+                    companyContact: editingPurchase.phone || '',
                     category: editingPurchase.category || '',
                     uniqueId: `${item.productId || 'item'}-${index}-${Date.now()}`,
                     buyPrice: Number(item.buyPrice) || 0,
@@ -536,6 +540,11 @@ const PurchaseAddInner = () => {
             (o) => o.productName === name
         );
     const showLimitToast = (message) => toastErr(message);
+    // দুটো product একই কিনা: id থাকলে id, না থাকলে নাম + company
+    const isSameProduct = (a, b) =>
+        a._id && b._id
+            ? String(a._id) === String(b._id)
+            : a.productName === b.productName && (a.company || '') === (b.company || '');
 
     // Others Free Product — Category / Product fetch
     useEffect(() => {
@@ -555,11 +564,7 @@ const PurchaseAddInner = () => {
         setFreeProductItems((prev) =>
             prev.filter(
                 (item) =>
-                    !purchaseItems.some(
-                        (pi) =>
-                            (pi._id && pi._id === item._id) ||
-                            (pi.productName && pi.productName === item.productName)
-                    )
+                    !purchaseItems.some((pi) => isSameProduct(pi, item))
             )
         );
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -582,6 +587,7 @@ const PurchaseAddInner = () => {
             _id: product._id,
             productName: product.productName || '',
             company: product.company || '',
+            companyContact: product.companyContact || '',
             unit: product.parentUnitUse === true ? product.parentUnit : (product.unit || 'Pcs'),
             parentMode: product.parentUnitUse === true,
             subUnit: product.parentUnitUse === true ? (product.subUnit || '') : '',
@@ -666,6 +672,7 @@ const PurchaseAddInner = () => {
             _id: product._id,
             productName: product.productName || '',
             company: product.company || '',
+            companyContact: product.companyContact || '',
             buyPrice: Number(product.purchasePrice) || 0,
             unit: isParent ? product.parentUnit : (product.unit || 'Pcs'),
             parentMode: isParent,
@@ -793,6 +800,7 @@ const PurchaseAddInner = () => {
         if (!prod.productName) return false;
         if (prod.isActive !== true) return false;
         if (prod.company !== purchaseFormData.company) return false;
+        if (purchaseFormData.companyContact && prod.companyContact && String(prod.companyContact).trim() !== String(purchaseFormData.companyContact).trim()) return false;
         const retStock = getStock(prod);
         if (!retStock || (retStock.paid <= 0 && retStock.free <= 0)) return false;
         if (returnFilter.category && prod.category !== returnFilter.category) return false;
@@ -808,6 +816,7 @@ const PurchaseAddInner = () => {
     // Return / Damage payload (same shape)
     const buildReturnLikePayload = (items, getRowTotal) =>
         items.map((item) => ({
+            companyContact: item.companyContact || '',
             productId: item._id,
             productName: item.productName,
             company: item.company,
@@ -835,7 +844,7 @@ const PurchaseAddInner = () => {
     // --------------------------------------------------
     const getDamageStock = (item) => {
         if (!damageStockList) return null;
-        const f = damageStockList.find((d) => d.key === damageKey(item.productName, item.company));
+        const f = damageStockList.find((d) => d.key === damageKey(item.productName, item.company, item.companyContact));
         return f ? { paid: f.paid, free: f.free } : { paid: 0, free: 0 };
     };
 
@@ -843,7 +852,7 @@ const PurchaseAddInner = () => {
         (Number(item.buyPrice) || 0) * (Number(item.totalQty) || 0);
 
     const findMasterProduct = (s) =>
-        freeProducts.find((p) => damageKey(p.productName, p.company) === s.key);
+        freeProducts.find((p) => damageKey(p.productName, p.company, p.companyContact) === s.key);
 
     const handleAddDamageProduct = (s) => {
         const master = findMasterProduct(s);
@@ -853,6 +862,7 @@ const PurchaseAddInner = () => {
             _id: master?._id || s.productId,
             productName: s.productName || '',
             company: s.company || '',
+            companyContact: s.companyContact || master?.companyContact || '',
             buyPrice: Number(master?.purchasePrice) || 0,
             unit: s.unit || master?.unit || 'Pcs',
             parentMode: isParent,
@@ -932,11 +942,11 @@ const PurchaseAddInner = () => {
 
     const filteredDamageProducts = (damageStockList || []).filter((s) => {
         if (!purchaseFormData.company) return false;
-        if (damageKey('', s.company) !== damageKey('', purchaseFormData.company)) return false;
+        if (damageKey('', s.company, s.companyContact) !== damageKey('', purchaseFormData.company, purchaseFormData.companyContact)) return false;
         if (s.paid <= 0 && s.free <= 0) return false;
         const master = findMasterProduct(s);
         if (damageFilter.category && master?.category !== damageFilter.category) return false;
-        if (damageItems.some((i) => damageKey(i.productName, i.company) === s.key)) return false;
+        if (damageItems.some((i) => damageKey(i.productName, i.company, i.companyContact) === s.key)) return false;
         return matchesSearch(damageSearch.product, [s.productName, master?.sku]);
     });
 
@@ -945,9 +955,6 @@ const PurchaseAddInner = () => {
     const damageTotalValue = roundTo2(
         damageItems.reduce((total, item) => total + getDamageRowTotal(item), 0)
     );
-
-    const addedMainProductIds = purchaseItems.map((item) => item.productName || item._id);
-    const addedFreeProductIds = freeProductItems.map((item) => item.productName || item._id);
 
     const filteredFreeCategories = freeCategories
         .filter((cat) => cat.isActive === true)
@@ -958,17 +965,13 @@ const PurchaseAddInner = () => {
         if (prod.isActive !== true) return false;
         if (freeFilter.category && prod.category !== freeFilter.category) return false;
 
-        const isAlreadyAdded =
-            addedMainProductIds.includes(prod._id) ||
-            addedMainProductIds.includes(prod.productName) ||
-            addedFreeProductIds.includes(prod._id) ||
-            addedFreeProductIds.includes(prod.productName);
-        if (isAlreadyAdded) return false;
+        if ([...purchaseItems, ...freeProductItems].some((item) => isSameProduct(item, prod))) return false;
 
         return matchesSearch(freeSearch.product, [prod.productName, prod.sku]);
     });
 
     const freeItemsPayload = freeProductItems.map((item) => ({
+        companyContact: item.companyContact || '',
         productId: item._id,
         productName: item.productName,
         company: item.company,
@@ -1182,6 +1185,17 @@ const PurchaseAddInner = () => {
         (inv) => getAccountKey(inv) === selectedAccountKey
     );
 
+    // Receive e payment amount 0 dile Method + Account auto Cash hoye jabe
+    useEffect(() => {
+        if (!isReceiveMode) return;
+        if (paymentAmount === '' || paymentAmount === null || Number(paymentAmount) !== 0) return;
+        const cashType = accountTypes.find((t) => t !== 'Bank' && t !== 'Mobile Banking');
+        if (!cashType) return;
+        if (paymentAccountType !== cashType) setPaymentAccountType(cashType);
+        if (selectedAccountKey !== 'cash') setSelectedAccountKey('cash');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [paymentAmount, investments, isReceiveMode]);
+
     // Payment Method অনুযায়ী Account Info সাজানো
     const buildAccountInfo = () => {
         if (paymentAccountType === 'Bank') {
@@ -1280,7 +1294,7 @@ const PurchaseAddInner = () => {
                     : roundTo2(Number(item.discount) || 0);
 
             return {
-                productId: item.uniqueId,
+                productId: item._id || item.uniqueId,
                 productName: item.productName,
                 buyPrice: roundTo2(item.buyPrice),
                 sellPrice: roundTo2(item.sellPrice),
@@ -1571,7 +1585,7 @@ const PurchaseAddInner = () => {
     };
 
     const handleReceiveSubmitInner = async () => {
-        if (!canEditPurchase) {
+        if (!canReceivePurchase) {
             denyPurchaseToast();
             return;
         }
@@ -1759,7 +1773,7 @@ const PurchaseAddInner = () => {
                             ) : (
                                 <button
                                     type="submit"
-                                    className="w-full sm:w-auto px-10 py-3 bg-brand-600 hover:bg-brand-700 text-sm font-semibold text-white transition cursor-pointer"
+                                    className="w-full sm:w-auto px-10 py-2.5 sm:py-3 bg-brand-600 hover:bg-brand-700 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
                                 >
                                     {isReturnOnly ? 'Update Return' : isOrderEdit ? 'Update & Go to Receive' : isEditMode ? 'Update Purchase' : 'Purchase'}
                                 </button>

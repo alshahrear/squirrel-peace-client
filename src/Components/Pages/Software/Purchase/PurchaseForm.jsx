@@ -189,6 +189,7 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
         if (!prod.productName || !prod.company) return false;
         if (prod.isActive === false) return false;
         if (prod.company !== formData.company) return false;
+        if (formData.companyContact && prod.companyContact && String(prod.companyContact).trim() !== String(formData.companyContact).trim()) return false;
         if (formData.category && prod.category !== formData.category) return false;
 
         // টেবিলে অলরেডি অ্যাড করা থাকলে ড্রপডাউন থেকে বাদ দেবে
@@ -224,29 +225,29 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
             onClick={() => navigate(path)}
             className="inline-flex items-center h-6 px-1.5 -my-1 -mr-1.5 rounded-md text-[11px] font-semibold text-brand-700 hover:bg-brand-50 cursor-pointer whitespace-nowrap"
         >
-            + {label}
+            + <span className="hidden sm:inline">Add&nbsp;</span>{label}
         </button>
     );
 
     const companyInfo = [formData.companyContact, formData.companyAddress].filter(Boolean).join(' | ');
 
     return (
-        <div className="relative z-20">
+        <div className="relative z-20 max-sm:[&_input]:!text-xs max-sm:[&_input]:!py-2 max-sm:[&_label]:!text-xs max-sm:[&_span.block]:!text-xs">
             <Card title="Purchase Information" subtitle="Select company, category and products for this purchase">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     {/* Company */}
                     <div className="min-w-0">
                         {isCompanyLocked ? (
                             <div>
                                 <span className={labelCls}>Company *</span>
-                                <input readOnly disabled value={companySearch} className={inputCls} />
+                                <input readOnly disabled value={`${companySearch}${formData.companyContact ? ` (${formData.companyContact})` : ''}`} className={inputCls} />
                                 <p className="text-[11px] text-slate-400 mt-1">Company can't be changed while editing</p>
                             </div>
                         ) : (
                             <ComboField
-                                label={<FieldLabel text="Company *" action={quickAdd('Add Company', '/company')} />}
+                                label={<FieldLabel text="Company *" action={quickAdd('Company', '/company')} />}
                                 value={companySearch}
-                                placeholder="Search or select company..."
+                                placeholder="Search company..."
                                 options={filteredCompanies.map((c) => ({
                                     key: c._id,
                                     title: c.businessName,
@@ -271,7 +272,7 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                             name="shippingAddress"
                             value={formData.shippingAddress}
                             onChange={handleChange}
-                            placeholder="Enter shipping address"
+                            placeholder="Shipping address"
                             className={inputCls}
                         />
                     </div>
@@ -279,9 +280,9 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                     {/* Category */}
                     <div className="min-w-0">
                         <ComboField
-                            label={<FieldLabel text="Category" action={quickAdd('Add Category', '/category')} />}
+                            label={<FieldLabel text="Category" action={quickAdd('Category', '/category')} />}
                             value={categorySearch}
-                            placeholder="Search or select category..."
+                            placeholder="Search category..."
                             options={filteredCategories.map((c) => ({ key: c._id, title: c.name, raw: c }))}
                             onType={(val) => {
                                 setCategorySearch(val);
@@ -304,13 +305,13 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                     {formData.company ? (
                         <>
                             <ComboField
-                                label={<FieldLabel text="Select Product *" action={quickAdd('Add Product', '/product')} />}
+                                label={<FieldLabel text="Select Product *" action={quickAdd('Product', '/product')} />}
                                 value={productSearch}
-                                placeholder="Search by product name or SKU..."
+                                placeholder="Search name or SKU..."
                                 options={filteredProducts.map((p) => ({
                                     key: p._id,
                                     title: p.productName,
-                                    sub: `Company: ${p.company}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
+                                    sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
                                     raw: p,
                                 }))}
                                 onType={(val) => {
@@ -321,13 +322,13 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                                 onPick={(o) => handleSelectProduct(o.raw)}
                             />
                             <p className="text-[11px] text-slate-500 mt-1.5">
-                                Only active products of {formData.company} are listed. Products already added are hidden.
+                                Only active products of {formData.company}{formData.companyContact ? ` (${formData.companyContact})` : ''} are listed. Products already added are hidden.
                             </p>
                         </>
                     ) : (
                         <div>
                             <span className={labelCls}>
-                                <FieldLabel text="Select Product *" action={quickAdd('Add Product', '/product')} />
+                                <FieldLabel text="Select Product *" action={quickAdd('Product', '/product')} />
                             </span>
                             <input disabled placeholder="Select a company first..." className={inputCls} />
                         </div>

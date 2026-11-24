@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Swal from 'sweetalert2';
 import { useNavigate } from 'react-router-dom';
 import { FaTimes, FaUserPlus, FaUserEdit, FaEye, FaEyeSlash, FaPlus } from 'react-icons/fa';
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
@@ -49,6 +50,10 @@ const UserForm = ({
         isActive: editingUser?.isActive ?? true,
     }));
     const [password, setPassword] = useState('');
+    // একই নামের আরেকজন user থাকলে Phone দিতেই হবে
+    const needPhone =
+        !!formData.name.trim() &&
+        users.some((u) => u.name?.trim().toLowerCase() === formData.name.trim().toLowerCase() && u._id !== editingUser?._id);
 
     const [roles, setRoles] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -101,6 +106,11 @@ const UserForm = ({
             return;
         }
 
+        if (!phoneInput && needPhone) {
+            showToast('একই নামের user আগে থেকেই আছে, তাই Phone number দিতে হবে!', 'error');
+            return;
+        }
+
         if (phoneInput) {
             const phoneExists = users.some(
                 (u) => u.phone?.trim() === phoneInput && u._id !== editingUser?._id
@@ -114,6 +124,21 @@ const UserForm = ({
         if ((!isEditing || password.trim()) && !PASSWORD_RULE.test(password)) {
             showToast('Password must be 8-128 characters and include letters and numbers', 'error');
             return;
+        }
+
+        if (isEditing && formData.name.trim() !== (editingUser.name || '').trim()) {
+            const r = await Swal.fire({
+                title: 'User এর নাম বদলাবেন?',
+                text: 'পুরনো সব order, due payment, SR target, route expense এও নতুন নাম বসে যাবে।',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#4a58e6',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'হ্যাঁ, চালিয়ে যাই',
+                cancelButtonText: 'বাতিল',
+                customClass: { popup: 'rounded-2xl' },
+            });
+            if (!r.isConfirmed) return;
         }
 
         setLoading(true);
@@ -210,8 +235,8 @@ const UserForm = ({
                         <input type="email" name="email" value={formData.email} onChange={handleChange} required placeholder="example@email.com" className={inputCls} />
                     </div>
                     <div>
-                        <label className={labelCls}>Phone</label>
-                        <input type="tel" name="phone" value={formData.phone} onChange={handleChange} placeholder="Enter phone number" className={inputCls} />
+                        <label className={labelCls}>Phone {needPhone && <span className="text-rose-500">*</span>}</label>
+                        <input type="tel" name="phone" value={formData.phone} onChange={handleChange} required={needPhone} placeholder="Enter phone number" className={inputCls} />
                     </div>
 
                     <div>

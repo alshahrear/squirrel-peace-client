@@ -1,7 +1,10 @@
 // AcIncomeStatementRepo.jsx  (full file)
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { FaPrint, FaFilter, FaRedo, FaSyncAlt } from 'react-icons/fa';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaFileInvoiceDollar } from 'react-icons/fa';
+import { inputCls, labelCls, DateInput } from '../../../Software/Product/ProductUi';
+
+const API = 'http://localhost:5000';
 
 const num = (v) => Number(v) || 0;
 const r2 = (n) => Math.round(num(n) * 100) / 100;
@@ -22,12 +25,6 @@ const dayOnly = (ts) => {
     if (!ts) return 0;
     const dt = new Date(ts);
     return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
-};
-const displayFormattedDate = (dateString) => {
-    if (!dateString) return '';
-    const [y, m, d] = dateString.split('-');
-    if (!y || !m || !d) return dateString;
-    return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 // ===== Cost / price helpers (Profit page er moto same) =====
@@ -72,9 +69,7 @@ const getPool = (a) => a.pool || ((a.kind || 'main') === 'main' ? 'paid' : 'free
 const isInside = (v) => (v || 'Inside') === 'Inside';
 
 // ===== UI parts =====
-const SectionTitle = ({ children }) => (
-    <div className="text-sm font-bold text-gray-700 mt-6 mb-2 px-1">{children}</div>
-);
+const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
 const COLORS = {
     indigo: 'text-indigo-600',
@@ -82,40 +77,46 @@ const COLORS = {
     emerald: 'text-emerald-600',
     rose: 'text-rose-600',
     amber: 'text-amber-600',
-    gray: 'text-gray-800',
+    gray: 'text-slate-800',
 };
 
+const SectionTitle = ({ children }) => (
+    <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500 mt-4 mb-1.5 px-1">{children}</p>
+);
+
+const Card = ({ children, className = '' }) => (
+    <div className={`rounded-xl border border-slate-200 overflow-hidden bg-white ${className}`}>{children}</div>
+);
+
 // inner = ভিতরের column (ছোট amount), outer = ডান পাশের মূল column
-const Row = ({ label, labelClass = 'text-gray-800', inner, outer, innerColor = 'gray', outerColor = 'gray', highlight = '' }) => (
-    <div className={`flex items-stretch border-b border-gray-100 last:border-b-0 text-sm font-bold hover:bg-indigo-50/40 transition ${highlight}`}>
-        <div className={`flex-1 py-3.5 px-5 ${labelClass}`}>{label}</div>
-        <div className={`w-40 md:w-56 py-3.5 px-5 text-right tabular-nums ${COLORS[innerColor]}`}>
+const Row = ({ label, labelClass = 'text-slate-800', inner, outer, innerColor = 'gray', outerColor = 'gray', highlight = '' }) => (
+    <div className={`flex items-stretch border-b border-slate-100 last:border-b-0 text-[12.5px] sm:text-sm font-bold hover:bg-slate-50 ${highlight}`}>
+        <div className={`flex-1 min-w-0 py-3 px-3 sm:px-5 ${labelClass}`}>{label}</div>
+        <div className={`w-[92px] sm:w-40 md:w-56 py-3 px-2 sm:px-5 text-right tabular-nums whitespace-nowrap ${COLORS[innerColor]}`}>
             {inner !== undefined ? inner : ''}
         </div>
-        <div className={`w-40 md:w-56 py-3.5 px-5 text-right tabular-nums border-l border-gray-100 ${COLORS[outerColor]}`}>
+        <div className={`w-[92px] sm:w-40 md:w-56 py-3 px-2 sm:px-5 text-right tabular-nums whitespace-nowrap border-l border-slate-100 ${COLORS[outerColor]}`}>
             {outer !== undefined ? outer : ''}
         </div>
     </div>
 );
 
-const Card = ({ children }) => (
-    <div className="bg-white rounded-2xl shadow-lg border border-indigo-100 overflow-hidden">{children}</div>
-);
+const EMPTY_FILTERS = { startDate: '', endDate: '' };
 
 const AcIncomeStatementRepo = () => {
     const [data, setData] = useState({
         sales: [], batches: [], purchases: [], incomes: [], expenses: [], routeExpenses: [], damages: [],
     });
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
-    const [filters, setFilters] = useState({ startDate: '', endDate: '' });
-    const startDateRef = useRef(null);
-    const endDateRef = useRef(null);
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
 
-    const fetchAll = useCallback(async () => {
-        setLoading(true);
+    const fetchAll = useCallback(async (manual = false) => {
+        if (manual) setRefreshing(true);
         const get = (u) =>
-            fetch(`http://localhost:5000/${u}`)
+            fetch(`${API}/${u}`)
                 .then((r) => r.json())
                 .then((d) => (Array.isArray(d) ? d : []))
                 .catch(() => []);
@@ -124,6 +125,7 @@ const AcIncomeStatementRepo = () => {
         ]);
         setData({ sales, batches, purchases, incomes, expenses, routeExpenses, damages });
         setLoading(false);
+        setRefreshing(false);
     }, []);
 
     useEffect(() => {
@@ -251,13 +253,14 @@ const AcIncomeStatementRepo = () => {
     }, [data, filters]);
 
     const handleFilterChange = (e) => setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-    const handleClearFilters = () => setFilters({ startDate: '', endDate: '' });
+    const handleClearFilters = () => setFilters(EMPTY_FILTERS);
+    const activeCount = Object.values(filters).filter(Boolean).length;
 
     const isGrossPositive = report.grossProfit >= 0;
     const isNetPositive = report.netProfit >= 0;
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 p-6 md:p-8">
+        <div className="min-h-screen p-3 sm:p-5 md:p-8">
             <style>{`
                 @media print {
                     .no-print { display: none !important; }
@@ -265,132 +268,116 @@ const AcIncomeStatementRepo = () => {
                 }
             `}</style>
 
-            <div className="max-w-5xl mx-auto space-y-6">
-
+            <div className="max-w-5xl mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white flex flex-col md:flex-row justify-between items-center gap-4">
-                    <div>
-                        <div className="flex items-center gap-3">
-                            <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                                Income Statement
-                            </h2>
-                            <button
-                                type="button"
-                                onClick={() => window.print()}
-                                title="Print"
-                                className="no-print w-9 h-9 flex items-center justify-center rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 hover:bg-indigo-100 transition-all cursor-pointer"
-                            >
-                                <FaPrint size={14} />
-                            </button>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <FaFileInvoiceDollar size={15} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Income Statement</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Sales, cost, income ও expense এর পূর্ণ হিসাব</p>
                         </div>
-                        <p className="text-gray-500 text-sm mt-1">Sales, cost, income ও expense এর পূর্ণ হিসাব</p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={fetchAll}
-                        className="no-print flex items-center gap-2 px-4 py-2 bg-indigo-50 border border-indigo-100 text-indigo-600 hover:bg-indigo-600 hover:text-white font-semibold text-xs rounded-full transition cursor-pointer"
-                    >
-                        <FaSyncAlt size={11} className={loading ? 'animate-spin' : ''} /> Refresh
-                    </button>
-                </div>
-
-                {/* Summary Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-indigo-500 to-blue-600">
-                        <p className="text-sm text-white/80">Total Sell</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(report.totalSell)}</p>
-                    </div>
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-violet-500 to-purple-600">
-                        <p className="text-sm text-white/80">Total Cost</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(report.totalCost)}</p>
-                    </div>
-                    <div className={`rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br ${isGrossPositive ? 'from-emerald-500 to-teal-600' : 'from-rose-500 to-red-600'}`}>
-                        <p className="text-sm text-white/80">{isGrossPositive ? 'Gross Profit' : 'Gross Loss'}</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(Math.abs(report.grossProfit))}</p>
-                    </div>
-                    <div className={`rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br ${isNetPositive ? 'from-emerald-500 via-teal-500 to-cyan-600' : 'from-rose-500 via-red-500 to-orange-600'}`}>
-                        <p className="text-sm text-white/80">{isNetPositive ? 'Net Profit' : 'Net Loss'}</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(Math.abs(report.netProfit))}</p>
+                    <div className="no-print flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => fetchAll(true)}
+                            aria-label="Refresh"
+                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                            <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            aria-label="Print"
+                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 cursor-pointer"
+                        >
+                            <FaPrint size={12} />
+                            <span className="hidden sm:inline">Print</span>
+                        </button>
                     </div>
                 </div>
 
-                {/* Statement Card */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 border border-white space-y-4">
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-xl font-bold text-gray-800">Statement</h3>
-                        <span className="px-3 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs rounded-full">
+                {/* Filter */}
+                <div className="no-print bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear
+                        </button>
+                    </div>
+
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                        </div>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                        </div>
+                    </div>
+                </div>
+
+                {/* Statement */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-2 sm:p-4 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">Statement</h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {report.orderCount} sales order(s)
                         </span>
-                    </div>
-
-                    {/* Filter Panel */}
-                    <div className="no-print bg-white shadow-lg rounded-2xl p-5 border border-indigo-100">
-                        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
-                            <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                                <FaFilter className="text-indigo-600" /> Filter & Search Panel
-                            </h3>
-                            <button
-                                onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs bg-gray-100 hover:bg-red-50 hover:text-red-600 text-gray-600 px-3 py-1.5 rounded-lg transition-all font-semibold cursor-pointer"
-                            >
-                                <FaRedo size={11} /> Clear All Filters
-                            </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Start Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => startDateRef.current?.showPicker?.() || startDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={startDateRef}
-                                        type="date"
-                                        name="startDate"
-                                        value={filters.startDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select start date"
-                                        value={displayFormattedDate(filters.startDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">End Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => endDateRef.current?.showPicker?.() || endDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={endDateRef}
-                                        type="date"
-                                        name="endDate"
-                                        value={filters.endDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select end date"
-                                        value={displayFormattedDate(filters.endDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} bg-indigo-50 text-indigo-700`}>
+                                <span className="sm:hidden">Sell: </span>
+                                <span className="hidden sm:inline">Total Sell: </span>
+                                ৳{fmt(report.totalSell)}
+                            </span>
+                            <span className={`${chip} bg-violet-50 text-violet-700`}>
+                                <span className="sm:hidden">Cost: </span>
+                                <span className="hidden sm:inline">Total Cost: </span>
+                                ৳{fmt(report.totalCost)}
+                            </span>
+                            <span className={`${chip} ${isGrossPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                                <span className="sm:hidden">{isGrossPositive ? 'Gross: ' : 'G.Loss: '}</span>
+                                <span className="hidden sm:inline">{isGrossPositive ? 'Gross Profit: ' : 'Gross Loss: '}</span>
+                                ৳{fmt(Math.abs(report.grossProfit))}
+                            </span>
+                            <span className={`${chip} ${isNetPositive ? 'bg-sky-50 text-sky-700' : 'bg-rose-50 text-rose-700'}`}>
+                                <span className="sm:hidden">{isNetPositive ? 'Net: ' : 'N.Loss: '}</span>
+                                <span className="hidden sm:inline">{isNetPositive ? 'Net Profit: ' : 'Net Loss: '}</span>
+                                ৳{fmt(Math.abs(report.netProfit))}
+                            </span>
                         </div>
                     </div>
 
                     {loading ? (
-                        <div className="text-center py-16 text-gray-500 font-medium">Loading...</div>
+                        <div className="space-y-3">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
                     ) : (
-                        <div>
+                        <div className="px-0.5 pb-1">
                             {/* Sales */}
                             <SectionTitle>Sales</SectionTitle>
                             <Card>
@@ -404,8 +391,8 @@ const AcIncomeStatementRepo = () => {
                             </Card>
 
                             {/* Gross Profit */}
-                            <div className="mt-6">
-                                <Card>
+                            <div className="mt-4">
+                                <Card className={isGrossPositive ? 'border-emerald-200' : 'border-rose-200'}>
                                     <Row
                                         label={isGrossPositive ? 'Gross Profit' : 'Gross Loss'}
                                         labelClass={isGrossPositive ? 'text-emerald-700' : 'text-rose-700'}
@@ -431,8 +418,8 @@ const AcIncomeStatementRepo = () => {
                             </Card>
 
                             {/* Net Profit */}
-                            <div className="mt-6">
-                                <Card>
+                            <div className="mt-4">
+                                <Card className={isNetPositive ? 'border-emerald-200' : 'border-rose-200'}>
                                     <Row
                                         label={isNetPositive ? 'Net Profit' : 'Net Loss'}
                                         labelClass={isNetPositive ? 'text-emerald-700' : 'text-rose-700'}

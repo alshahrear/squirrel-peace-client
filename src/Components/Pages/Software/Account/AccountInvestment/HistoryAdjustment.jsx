@@ -1,3 +1,4 @@
+// HistoryAdjustment.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import {
@@ -8,12 +9,133 @@ import {
     FiEdit3,
     FiX,
     FiChevronLeft,
-    FiChevronRight
+    FiChevronRight,
+    FiArrowDownLeft,
+    FiArrowUpRight,
+    FiCheckCircle,
+    FiAlertCircle,
+    FiMoreVertical,
+    FiChevronDown,
 } from 'react-icons/fi';
-import useAuth from '../../../../../hooks/useAuth';
-import useAdmin from '../../../../../hooks/useAdmin';
 import AdjustmentForm from './Adjustment';
 import useCan from '../../../../../hooks/useCan';
+
+const inputCls =
+    'w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition';
+const labelCls = 'block text-xs font-medium text-slate-600 mb-1.5';
+
+const fmt = (n) => Number(n || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
+const money = (n) => `${Number(n) < 0 ? '-' : ''}৳${fmt(Math.abs(Number(n) || 0))}`;
+
+const PopStyle = () => (
+    <style>{`@keyframes pdpop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}.pd-pop{animation:pdpop .18s ease-out}@media (prefers-reduced-motion:reduce){.pd-pop{animation:none}}`}</style>
+);
+
+const ModePill = ({ mode }) => (
+    <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${mode === 'Deposit' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+            }`}
+    >
+        {mode}
+    </span>
+);
+
+const pgBtn =
+    'inline-flex items-center gap-1 px-3 h-9 rounded-xl text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-700 hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer';
+
+const MENU_TONES = {
+    brand: 'text-slate-700 hover:bg-brand-50 hover:text-brand-700',
+    rose: 'text-rose-600 hover:bg-rose-50',
+};
+
+// Row action menu: position:fixed, table/modal scroll এ কাটা পড়ে না
+const RowMenu = ({ items, compact = false }) => {
+    const [pos, setPos] = useState(null);
+    const btnRef = useRef(null);
+
+    useEffect(() => {
+        if (!pos) return undefined;
+        const close = () => setPos(null);
+        const down = (e) => {
+            if (!e.target.closest('.row-menu-panel') && !btnRef.current?.contains(e.target)) setPos(null);
+        };
+        document.addEventListener('mousedown', down);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            document.removeEventListener('mousedown', down);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [pos]);
+
+    const toggle = () => {
+        if (pos) return setPos(null);
+        const r = btnRef.current.getBoundingClientRect();
+        const h = items.length * 40 + 12;
+        const top = r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4;
+        const left = Math.max(8, Math.min(r.right - 160, window.innerWidth - 168));
+        setPos({ top, left });
+    };
+
+    return (
+        <>
+            <button
+                ref={btnRef}
+                type="button"
+                onClick={toggle}
+                aria-haspopup="menu"
+                aria-expanded={!!pos}
+                aria-label="Actions"
+                className={
+                    compact
+                        ? 'inline-flex items-center justify-center w-7 h-7 shrink-0 bg-slate-50 border border-slate-300 text-slate-600 hover:bg-brand-50 hover:text-brand-700 rounded-lg cursor-pointer'
+                        : 'inline-flex items-center gap-1.5 px-3 h-8 bg-slate-50 border border-slate-300 text-slate-700 hover:bg-brand-50 hover:text-brand-700 rounded-xl text-xs font-semibold cursor-pointer'
+                }
+            >
+                {compact ? (
+                    <FiMoreVertical size={13} />
+                ) : (
+                    <>
+                        Select
+                        <FiChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${pos ? 'rotate-180' : ''}`} />
+                    </>
+                )}
+            </button>
+            {pos && (
+                <div
+                    role="menu"
+                    style={{ top: pos.top, left: pos.left }}
+                    className="row-menu-panel pd-pop fixed z-[9999] w-40 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5"
+                >
+                    {items.map((it) => (
+                        <button
+                            key={it.label}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setPos(null);
+                                it.onClick();
+                            }}
+                            className={`w-full px-4 min-h-[40px] text-xs font-semibold flex items-center gap-2 cursor-pointer ${MENU_TONES[it.tone || 'brand']}`}
+                        >
+                            {it.icon} {it.label}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </>
+    );
+};
+
+const formatPicked = (raw) => {
+    const [year, month, day] = raw.split('-');
+    return new Date(year, month - 1, day).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    });
+};
 
 const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
     const [historyData, setHistoryData] = useState([]);
@@ -35,12 +157,17 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
 
-    const { user } = useAuth();
     const { canEdit, canDelete } = useCan('account_investment');
-    const [isAdmin] = useAdmin();
 
     const startDateInputRef = useRef(null);
     const endDateInputRef = useRef(null);
+
+    const showToast = (message, type = 'success') => {
+        setToast({ show: true, message, type });
+        setTimeout(() => {
+            setToast({ show: false, message: '', type: '' });
+        }, 3500);
+    };
 
     const fetchAdjustmentHistory = async () => {
         try {
@@ -49,7 +176,7 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
 
             // শুধুমাত্র selectedInvestment এর _id এর সাথে match করা adjustmentID এর ডেটা রাখা হচ্ছে
             const filtered = selectedInvestment
-                ? data.filter(item => item.adjustmentID === selectedInvestment._id)
+                ? data.filter((item) => item.adjustmentID === selectedInvestment._id)
                 : data;
 
             setHistoryData(filtered);
@@ -63,13 +190,15 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
 
     useEffect(() => {
         fetchAdjustmentHistory();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedInvestment]);
 
-    const showToast = (message, type = 'success') => {
-        setToast({ show: true, message, type });
-        setTimeout(() => {
-            setToast({ show: false, message: '', type: '' });
-        }, 3500);
+    const openPicker = (ref) => {
+        try {
+            ref.current?.showPicker?.();
+        } catch (e) {
+            /* পুরনো browser এ native click ই কাজ করে */
+        }
     };
 
     // ফিল্টার রিসেট করার ফাংশন
@@ -127,16 +256,17 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
     });
 
     const totalDeposit = filteredHistory
-        .filter(item => item.mode === 'Deposit')
+        .filter((item) => item.mode === 'Deposit')
         .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
     const totalWithdraw = filteredHistory
-        .filter(item => item.mode === 'Withdraw')
+        .filter((item) => item.mode === 'Withdraw')
         .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
     // Pagination Calculations
     const totalPages = Math.ceil(filteredHistory.length / itemsPerPage) || 1;
-    const indexOfLastItem = currentPage * itemsPerPage;
+    const safePage = Math.min(currentPage, totalPages);
+    const indexOfLastItem = safePage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentHistory = filteredHistory.slice(indexOfFirstItem, indexOfLastItem);
 
@@ -152,35 +282,54 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
     }, [searchMode, startDateRaw, endDateRaw]);
 
     const initialAmount = Number(selectedInvestment?.amount || 0);
-    const totalRemaining = initialAmount + totalDeposit - totalWithdraw;
+    const allDeposit = historyData
+        .filter((item) => item.mode === 'Deposit')
+        .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const allWithdraw = historyData
+        .filter((item) => item.mode === 'Withdraw')
+        .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const totalRemaining = initialAmount + allDeposit - allWithdraw;
 
     // SweetAlert নোট প্রিভিউ
     const handleViewNote = (note) => {
+        const safe = String(note || 'No note available for this record.')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
         Swal.fire({
-            title: '<span class="text-lg font-bold text-gray-800">Adjustment Note</span>',
-            html: `<div class="p-2 text-gray-600 bg-gray-50 rounded-lg border border-gray-100 max-h-48 overflow-y-auto text-left text-xs leading-relaxed">${note || 'No note available for this record.'}</div>`,
+            title: '<span style="font-size:18px;font-weight:700;color:#1e293b">Adjustment Note</span>',
+            html: `<div style="padding:12px;color:#475569;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;max-height:240px;overflow-y:auto;text-align:left;line-height:1.6;font-size:14px;word-break:break-word">${safe}</div>`,
             confirmButtonText: 'Close',
-            confirmButtonColor: '#4f46e5',
-            customClass: {
-                popup: 'rounded-2xl shadow-xl border border-white text-sm'
-            }
+            confirmButtonColor: '#4a58e6',
+            width: 420,
+            customClass: { popup: 'rounded-2xl' },
         });
+    };
+
+    const handleEdit = (item) => {
+        if (!canEdit) {
+            showToast('আপনার Edit করার অনুমতি নেই!', 'error');
+            return;
+        }
+        setEditingAdjustment(item);
+        setShowEditModal(true);
     };
 
     // ডিলিট করার হ্যান্ডলার
     const handleDelete = async (id) => {
-        if (!canDelete) { showToast('আপনার Delete করার অনুমতি নেই!', 'error'); return; }
+        if (!canDelete) {
+            showToast('আপনার Delete করার অনুমতি নেই!', 'error');
+            return;
+        }
         const result = await Swal.fire({
             title: 'Are you sure?',
             text: "You won't be able to revert this!",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
-            cancelButtonColor: '#6b7280',
+            cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
-            customClass: {
-                popup: 'rounded-2xl shadow-xl border border-white text-sm'
-            }
+            customClass: { popup: 'rounded-2xl' },
         });
 
         if (result.isConfirmed) {
@@ -191,7 +340,7 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
                 const data = await response.json();
 
                 if (data.deletedCount > 0 || data.acknowledged) {
-                    setHistoryData(prev => prev.filter(item => item._id !== id));
+                    setHistoryData((prev) => prev.filter((item) => item._id !== id));
                     showToast('Record deleted successfully!', 'success');
                     refreshInvestments?.();
                 } else {
@@ -204,313 +353,314 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
         }
     };
 
+    const summary = [
+        { label: 'Deposit', value: money(totalDeposit), cls: 'text-emerald-600', bar: 'bg-emerald-500' },
+        { label: 'Remaining', value: money(totalRemaining), cls: totalRemaining < 0 ? 'text-rose-600' : 'text-brand-700', bar: 'bg-brand-500' },
+        { label: 'Withdraw', value: money(totalWithdraw), cls: 'text-rose-600', bar: 'bg-rose-500' },
+    ];
+
+    const noteBtn = (item, full = false) => (
+        <button
+            type="button"
+            onClick={() => handleViewNote(item.note)}
+            title="View Note"
+            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-8 px-3 text-xs' : 'h-7 px-2.5 text-[10px] flex-1'
+                }`}
+        >
+            <FiEye className="w-3.5 h-3.5" />
+            Note
+        </button>
+    );
+
+    const menuItems = (item) => [
+        { label: 'Edit', icon: <FiEdit3 className="w-3.5 h-3.5 text-brand-600" />, onClick: () => handleEdit(item) },
+        { label: 'Delete', icon: <FiTrash2 className="w-3.5 h-3.5" />, tone: 'rose', onClick: () => handleDelete(item._id) },
+    ];
+
+    const dateField = (label, display, ref, placeholder, onPick) => (
+        <div>
+            <label className={labelCls}>{label}</label>
+            <div className="relative">
+                <div className={`${inputCls} flex items-center justify-between gap-2 ${display ? '' : 'text-slate-400'}`}>
+                    <span className="truncate">{display || placeholder}</span>
+                    <FiCalendar className="text-slate-400 shrink-0" size={13} />
+                </div>
+                <input
+                    ref={ref}
+                    type="date"
+                    onChange={onPick}
+                    onClick={() => openPicker(ref)}
+                    aria-label={placeholder}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+            </div>
+        </div>
+    );
+
     return (
-        <div className="relative w-full flex flex-col gap-3">
+        <div className="relative w-full flex flex-col gap-3 sm:gap-4">
+            <PopStyle />
 
             {/* টোস্ট নোটিফিকেশন */}
             {toast.show && (
-                <div className={`absolute top-2 right-2 z-50 flex items-center gap-2 px-3 py-2 rounded-xl shadow-lg text-white text-xs font-medium transition-all duration-300 ${toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'}`}>
-                    <span>{toast.message}</span>
+                <div
+                    className={`pd-pop fixed top-4 left-3 right-3 sm:left-auto sm:right-6 sm:top-6 z-[9999] sm:max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-xl text-white text-sm font-semibold shadow-lg ${toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
+                        }`}
+                >
+                    {toast.type === 'success' ? <FiCheckCircle className="w-4 h-4 shrink-0" /> : <FiAlertCircle className="w-4 h-4 shrink-0" />}
+                    <span className="break-words min-w-0">{toast.message}</span>
                 </div>
             )}
 
+            {/* সামারি */}
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+                {summary.map((c) => (
+                    <div
+                        key={c.label}
+                        className="relative bg-white rounded-xl sm:rounded-2xl border border-slate-200 pl-2.5 sm:pl-4 pr-1.5 sm:pr-3 py-2 sm:py-3 overflow-hidden min-w-0"
+                    >
+                        <span className={`absolute left-0 top-0 bottom-0 w-1 ${c.bar}`} />
+                        <p className="text-[8.5px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wide leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
+                            {c.label}
+                        </p>
+                        <p className={`text-[12px] sm:text-xl font-extrabold mt-0.5 leading-tight whitespace-nowrap overflow-hidden text-ellipsis ${c.cls}`}>
+                            {c.value}
+                        </p>
+                    </div>
+                ))}
+            </div>
+
             {/* ফিল্টার সেকশন */}
-            <div className="bg-indigo-50/40 p-3 rounded-2xl border border-indigo-100 flex flex-col gap-2">
-                <div className="flex justify-between items-center">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
                     <div className="flex items-center gap-2">
-                        <h3 className="text-xs font-bold text-gray-700">Filter Records</h3>
-                        <span className="px-2 py-0.5 bg-white border border-indigo-100 text-indigo-700 font-semibold text-[10px] rounded-full shadow-2xs">
+                        <h3 className="text-sm font-bold text-slate-700">Filter Records</h3>
+                        <span className="px-2 py-0.5 bg-white border border-slate-200 text-brand-700 font-semibold text-[10px] rounded-full">
                             {filteredHistory.length} / {historyData.length}
                         </span>
                     </div>
-
                     <button
+                        type="button"
                         onClick={handleClearFilters}
-                        className="px-2.5 py-1 bg-white hover:bg-gray-50 text-gray-600 font-semibold text-[10px] rounded-lg transition duration-200 flex items-center gap-1 cursor-pointer shadow-2xs border border-gray-200"
+                        className="h-8 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                     >
-                        <FiRotateCcw className="w-2.5 h-2.5" />
-                        Clear Filters
+                        <FiRotateCcw size={12} /> Clear
                     </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <div>
-                        <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Mode</label>
-                        <select
-                            value={searchMode}
-                            onChange={(e) => setSearchMode(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-xl border border-gray-200 focus:border-indigo-500 outline-none bg-white text-xs text-gray-700 cursor-pointer shadow-2xs"
-                        >
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-2.5 gap-y-3 sm:gap-3">
+                    <div className="col-span-2 sm:col-span-1">
+                        <label className={labelCls}>Mode</label>
+                        <select value={searchMode} onChange={(e) => setSearchMode(e.target.value)} className={`${inputCls} cursor-pointer`}>
                             <option value="">All Modes</option>
                             <option value="Deposit">Deposit</option>
                             <option value="Withdraw">Withdraw</option>
                         </select>
                     </div>
 
-                    <div>
-                        <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Start Date</label>
-                        <div
-                            className="relative w-full cursor-pointer"
-                            onClick={() => startDateInputRef.current?.showPicker?.() || startDateInputRef.current?.click()}
-                        >
-                            <input
-                                ref={startDateInputRef}
-                                type="date"
-                                onChange={(e) => {
-                                    const raw = e.target.value;
-                                    setStartDateRaw(raw);
-                                    if (raw) {
-                                        const [year, month, day] = raw.split('-');
-                                        const formatted = new Date(year, month - 1, day).toLocaleDateString('en-GB', {
-                                            day: '2-digit', month: 'short', year: 'numeric',
-                                        });
-                                        setStartDateDisplay(formatted);
-                                    } else {
-                                        setStartDateDisplay('');
-                                    }
-                                }}
-                                className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                            />
-                            <div className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-700 shadow-2xs">
-                                <span className={startDateDisplay ? 'text-gray-800' : 'text-gray-400'}>{startDateDisplay || 'Start date'}</span>
-                                <FiCalendar className="text-gray-400 text-xs" />
-                            </div>
-                        </div>
-                    </div>
+                    {dateField('Start Date', startDateDisplay, startDateInputRef, 'Start date', (e) => {
+                        const raw = e.target.value;
+                        setStartDateRaw(raw);
+                        setStartDateDisplay(raw ? formatPicked(raw) : '');
+                    })}
 
-                    <div>
-                        <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">End Date</label>
-                        <div
-                            className="relative w-full cursor-pointer"
-                            onClick={() => endDateInputRef.current?.showPicker?.() || endDateInputRef.current?.click()}
-                        >
-                            <input
-                                ref={endDateInputRef}
-                                type="date"
-                                onChange={(e) => {
-                                    const raw = e.target.value;
-                                    setEndDateRaw(raw);
-                                    if (raw) {
-                                        const [year, month, day] = raw.split('-');
-                                        const formatted = new Date(year, month - 1, day).toLocaleDateString('en-GB', {
-                                            day: '2-digit', month: 'short', year: 'numeric',
-                                        });
-                                        setEndDateDisplay(formatted);
-                                    } else {
-                                        setEndDateDisplay('');
-                                    }
-                                }}
-                                className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                            />
-                            <div className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-700 shadow-2xs">
-                                <span className={endDateDisplay ? 'text-gray-800' : 'text-gray-400'}>{endDateDisplay || 'End date'}</span>
-                                <FiCalendar className="text-gray-400 text-xs" />
-                            </div>
-                        </div>
-                    </div>
+                    {dateField('End Date', endDateDisplay, endDateInputRef, 'End date', (e) => {
+                        const raw = e.target.value;
+                        setEndDateRaw(raw);
+                        setEndDateDisplay(raw ? formatPicked(raw) : '');
+                    })}
                 </div>
             </div>
 
-            {/* সামারি কার্ড */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3 flex items-center gap-3 shadow-2xs">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center text-xs font-bold">↓</div>
-                    <div>
-                        <p className="text-[10px] font-semibold text-emerald-700 uppercase">Total Deposit</p>
-                        <h3 className="text-sm font-extrabold text-emerald-800">৳ {totalDeposit}</h3>
-                    </div>
-                </div>
-
-                <div className="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 flex items-center gap-3 shadow-2xs">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-500 text-white flex items-center justify-center text-xs font-bold">৳</div>
-                    <div>
-                        <p className="text-[10px] font-semibold text-indigo-700 uppercase">Total Remaining</p>
-                        <h3 className="text-sm font-extrabold text-indigo-800">৳ {totalRemaining}</h3>
-                    </div>
-                </div>
-
-                <div className="bg-rose-50/60 border border-rose-100 rounded-xl p-3 flex items-center gap-3 shadow-2xs">
-                    <div className="w-8 h-8 rounded-lg bg-rose-500 text-white flex items-center justify-center text-xs font-bold">↑</div>
-                    <div>
-                        <p className="text-[10px] font-semibold text-rose-700 uppercase">Total Withdraw</p>
-                        <h3 className="text-sm font-extrabold text-rose-800">৳ {totalWithdraw}</h3>
-                    </div>
-                </div>
-            </div>
-
-            {/* রেকর্ডস টেবিল সেকশন */}
-            <div className="flex flex-col gap-1.5 mt-1">
-                <h3 className="text-xs font-bold text-gray-700">Adjustment Records</h3>
+            {/* রেকর্ডস */}
+            <div className="flex flex-col gap-2">
+                <h3 className="text-sm font-bold text-slate-700 px-0.5">Adjustment Records</h3>
 
                 {loading ? (
-                    <div className="text-center py-8 text-gray-400 text-xs font-medium">Loading records...</div>
+                    <div className="space-y-2" aria-busy="true">
+                        {Array.from({ length: 4 }).map((_, i) => (
+                            <div key={i} className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                        ))}
+                    </div>
                 ) : filteredHistory.length === 0 ? (
-                    <div className="text-center py-8 text-gray-400 text-xs font-medium">No records found!</div>
+                    <div className="text-center py-10 text-slate-400 text-sm">No records found!</div>
                 ) : (
-                    <div className="max-h-[55vh] overflow-y-auto rounded-xl border border-gray-100 shadow-2xs">
-                        <table className="w-full text-left border-collapse text-xs">
-                            <thead className="sticky top-0 bg-gradient-to-r from-indigo-600 to-purple-600 text-white uppercase text-[10px] z-10">
-                                <tr>
-                                    <th className="py-2.5 px-3">#</th>
-                                    <th className="py-2.5 px-3">Date</th>
-                                    <th className="py-2.5 px-3">Mode</th>
-                                    <th className="py-2.5 px-3">Amount</th>
-                                    <th className="py-2.5 px-3 text-center">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100 text-gray-700">
-                                {currentHistory.map((item, index) => (
-                                    <tr key={item._id || index} className="hover:bg-indigo-50/30 transition duration-150">
-                                        <td className="py-2.5 px-3 text-gray-400">{indexOfFirstItem + index + 1}</td>
-                                        <td className="py-2.5 px-3 text-gray-600">{item.date}</td>
-                                        <td className="py-2.5 px-3">
-                                            <span className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] ${item.mode === 'Deposit' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-                                                }`}>
-                                                {item.mode}
-                                            </span>
-                                        </td>
-                                        <td className={`py-2.5 px-3 font-bold ${item.mode === 'Deposit' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                            {item.mode === 'Deposit' ? '+' : '-'} ৳ {item.amount}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <div className="flex items-center justify-center gap-1.5">
-                                                <button
-                                                    onClick={() => handleViewNote(item.note)}
-                                                    className="inline-flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white rounded-lg transition duration-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
-                                                    title="View Note"
-                                                >
-                                                    <FiEye className="w-3 h-3" />
-                                                    View
-                                                </button>
-                                                <button
-                                                    onClick={() => {
-                                                        if (!canEdit) { showToast('আপনার Edit করার অনুমতি নেই!', 'error'); return; }
-                                                        setEditingAdjustment(item);
-                                                        setShowEditModal(true);
-                                                    }}
-                                                    className="inline-flex items-center justify-center p-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white rounded-lg transition duration-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
-                                                    title="Edit Record"
-                                                >
-                                                    <FiEdit3 className="w-3 h-3" />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(item._id)}
-                                                    className="inline-flex items-center justify-center p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition duration-200 text-[10px] font-semibold cursor-pointer shadow-2xs"
-                                                    title="Delete Record"
-                                                >
-                                                    <FiTrash2 className="w-3 h-3" />
-                                                </button>
+                    <>
+                        {/* Mobile cards */}
+                        <div className="md:hidden space-y-1.5">
+                            {currentHistory.map((item, index) => {
+                                const isDep = item.mode === 'Deposit';
+                                return (
+                                    <div key={item._id || index} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
+                                        <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${isDep ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                                        <div className="flex items-start gap-1.5">
+                                            <div className="min-w-0 flex-1 flex flex-col gap-1">
+                                                <div className="flex items-center gap-1.5">
+                                                    <ModePill mode={item.mode} />
+                                                    <span className="text-[10px] text-slate-400 font-bold">#{indexOfFirstItem + index + 1}</span>
+                                                </div>
+                                                <p className="text-[10px] text-slate-500 leading-tight">
+                                                    <span className="uppercase text-slate-400 font-bold">Date: </span>
+                                                    {item.date || 'N/A'}
+                                                </p>
+                                                <div className="flex">{noteBtn(item)}</div>
                                             </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-
-                {/* Pagination Footer */}
-                {!loading && filteredHistory.length > 0 && (
-                    <div className="px-1 py-1 flex flex-col sm:flex-row justify-between items-center gap-3">
-                        <span className="text-[11px] text-gray-500 font-medium">
-                            Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
-                            {' '}({filteredHistory.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredHistory.length)}` : 0} of {filteredHistory.length})
-                        </span>
-
-                        <div className="flex items-center gap-1.5">
-                            <button
-                                type="button"
-                                onClick={() => handlePageChange(currentPage - 1)}
-                                disabled={currentPage === 1}
-                                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                    : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                    }`}
-                            >
-                                <FiChevronLeft size={12} /> Previous
-                            </button>
-
-                            <div className="hidden sm:flex items-center gap-1">
-                                {[...Array(totalPages)].map((_, index) => {
-                                    const pageNum = index + 1;
-                                    if (
-                                        pageNum === 1 ||
-                                        pageNum === totalPages ||
-                                        (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                    ) {
-                                        return (
-                                            <button
-                                                type="button"
-                                                key={pageNum}
-                                                onClick={() => handlePageChange(pageNum)}
-                                                className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                    : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                    }`}
-                                            >
-                                                {pageNum}
-                                            </button>
-                                        );
-                                    } else if (
-                                        pageNum === currentPage - 2 ||
-                                        pageNum === currentPage + 2
-                                    ) {
-                                        return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                    }
-                                    return null;
-                                })}
-                            </div>
-
-                            <button
-                                type="button"
-                                onClick={() => handlePageChange(currentPage + 1)}
-                                disabled={currentPage === totalPages}
-                                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                    : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                    }`}
-                            >
-                                Next <FiChevronRight size={12} />
-                            </button>
+                                            <div className="shrink-0 w-[108px] flex flex-col items-end gap-1">
+                                                <RowMenu compact items={menuItems(item)} />
+                                                <div className={`w-full rounded-md px-1.5 py-1 text-right ${isDep ? 'bg-emerald-50' : 'bg-rose-50'}`}>
+                                                    <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">{isDep ? 'Deposit' : 'Withdraw'}</p>
+                                                    <p className={`text-[12px] font-extrabold whitespace-nowrap leading-tight mt-0.5 ${isDep ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                        {isDep ? '+' : '-'}৳{fmt(item.amount)}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
-                    </div>
+
+                        {/* Desktop table */}
+                        <div className="hidden md:block max-h-[50vh] overflow-auto rounded-xl border border-slate-200">
+                            <table className="w-full text-left text-sm">
+                                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                    <tr>
+                                        <th className="px-3 py-3">#</th>
+                                        <th className="px-3 py-3">Date</th>
+                                        <th className="px-3 py-3">Mode</th>
+                                        <th className="px-3 py-3 text-right">Amount</th>
+                                        <th className="px-3 py-3 text-center">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 text-slate-700">
+                                    {currentHistory.map((item, index) => {
+                                        const isDep = item.mode === 'Deposit';
+                                        return (
+                                            <tr key={item._id || index} className="hover:bg-slate-50">
+                                                <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{item.date}</td>
+                                                <td className="px-3 py-3">
+                                                    <ModePill mode={item.mode} />
+                                                </td>
+                                                <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${isDep ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                    <span className="inline-flex items-center gap-1">
+                                                        {isDep ? <FiArrowDownLeft /> : <FiArrowUpRight />}
+                                                        {isDep ? '+' : '-'}৳{fmt(item.amount)}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-3">
+                                                    <div className="flex items-center justify-center gap-1.5">
+                                                        {noteBtn(item, true)}
+                                                        <RowMenu items={menuItems(item)} />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {/* Pagination */}
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1 py-1">
+                            <span className="text-xs text-slate-500">
+                                Page <b className="text-slate-700">{safePage}</b> of <b className="text-slate-700">{totalPages}</b> (
+                                {`${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredHistory.length)}`} of {filteredHistory.length})
+                            </span>
+
+                            <div className="flex items-center gap-1.5">
+                                <button type="button" onClick={() => handlePageChange(safePage - 1)} disabled={safePage === 1} className={pgBtn}>
+                                    <FiChevronLeft size={12} /> Prev
+                                </button>
+
+                                <div className="hidden sm:flex items-center gap-1">
+                                    {[...Array(totalPages)].map((_, index) => {
+                                        const pageNum = index + 1;
+                                        if (pageNum === 1 || pageNum === totalPages || (pageNum >= safePage - 1 && pageNum <= safePage + 1)) {
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    key={pageNum}
+                                                    onClick={() => handlePageChange(pageNum)}
+                                                    className={`w-9 h-9 rounded-xl text-xs font-bold cursor-pointer ${safePage === pageNum
+                                                        ? 'bg-brand-600 text-white'
+                                                        : 'bg-slate-50 text-slate-700 border border-slate-300 hover:bg-brand-50'
+                                                        }`}
+                                                >
+                                                    {pageNum}
+                                                </button>
+                                            );
+                                        }
+                                        if (pageNum === safePage - 2 || pageNum === safePage + 2) {
+                                            return (
+                                                <span key={pageNum} className="text-slate-400 px-1">
+                                                    ...
+                                                </span>
+                                            );
+                                        }
+                                        return null;
+                                    })}
+                                </div>
+
+                                <button type="button" onClick={() => handlePageChange(safePage + 1)} disabled={safePage === totalPages} className={pgBtn}>
+                                    Next <FiChevronRight size={12} />
+                                </button>
+                            </div>
+                        </div>
+                    </>
                 )}
             </div>
 
             {/* Edit Adjustment Modal */}
             {showEditModal && (
-                <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm transition-all duration-300 ease-out animate-in fade-in">
-                    <div className="relative w-full max-w-2xl bg-white p-6 sm:p-7 rounded-3xl shadow-2xl border border-gray-100 transform transition-all duration-300 ease-out animate-in zoom-in-95 slide-in-from-bottom-4">
-                        <div className="flex items-center justify-between mb-5 pb-3.5 border-b border-gray-100">
-                            <h3 className="text-base font-bold text-gray-800">Edit Adjustment</h3>
+                <div
+                    className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center sm:p-4 bg-black/40"
+                    onClick={() => {
+                        setShowEditModal(false);
+                        setEditingAdjustment(null);
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="pd-pop bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+                    >
+                        <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-b border-slate-200 bg-brand-50/60">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-9 h-9 shrink-0 rounded-xl bg-amber-500 text-white flex items-center justify-center">
+                                    <FiEdit3 className="w-4 h-4" />
+                                </span>
+                                <h3 className="text-sm sm:text-base font-bold text-slate-800 truncate">Edit Adjustment</h3>
+                            </div>
                             <button
+                                type="button"
+                                aria-label="Close"
                                 onClick={() => {
                                     setShowEditModal(false);
                                     setEditingAdjustment(null);
                                 }}
-                                className="text-gray-400 hover:text-gray-600 cursor-pointer text-lg p-1 rounded-xl hover:bg-gray-100 transition"
-                                type="button"
+                                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-600 cursor-pointer"
                             >
-                                <FiX />
+                                <FiX className="w-4 h-4" />
                             </button>
                         </div>
 
-                        <AdjustmentForm
-                            onClose={() => {
-                                setShowEditModal(false);
-                                setEditingAdjustment(null);
-                                fetchAdjustmentHistory();
-                                refreshInvestments?.();
-                            }}
-                            showToast={showToast}
-                            selectedInvestment={selectedInvestment}
-                            editingAdjustment={editingAdjustment}
-                            availableAmount={totalRemaining}
-                        />
+                        <div className="p-3 sm:p-5 overflow-y-auto">
+                            <AdjustmentForm
+                                onClose={() => {
+                                    setShowEditModal(false);
+                                    setEditingAdjustment(null);
+                                    fetchAdjustmentHistory();
+                                    refreshInvestments?.();
+                                }}
+                                showToast={showToast}
+                                selectedInvestment={selectedInvestment}
+                                editingAdjustment={editingAdjustment}
+                                availableAmount={totalRemaining}
+                            />
+                        </div>
                     </div>
                 </div>
             )}
-
         </div>
     );
 };

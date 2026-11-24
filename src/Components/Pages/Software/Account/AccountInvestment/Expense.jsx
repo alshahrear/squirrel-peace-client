@@ -1,37 +1,110 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Swal from 'sweetalert2';
-import ExpenseForm from './ExpenseForm';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
-import { FiEye, FiPieChart, FiX, FiChevronLeft, FiChevronRight, FiChevronDown, FiEdit3, FiTrash2 } from 'react-icons/fi';
+import Swal from 'sweetalert2';
+import toast from 'react-hot-toast';
+import ExpenseForm from './ExpenseForm';
+import {
+    FiEye,
+    FiPieChart,
+    FiX,
+    FiPlus,
+    FiEdit3,
+    FiTrash2,
+    FiRotateCcw,
+    FiChevronDown,
+    FiTrendingDown,
+} from 'react-icons/fi';
+import { FaFilter } from 'react-icons/fa';
+import { inputCls, labelCls, DateInput, Pager, RowMenu, PopStyle } from '../../Product/ProductUi';
+
+const EMPTY_FILTERS = {
+    startDate: '',
+    endDate: '',
+    invoice: '',
+    expenseType: '',
+    category: '',
+    accountType: '',
+};
+
+const parseToLocalDate = (dateStr) => {
+    if (!dateStr) return null;
+    const datePart = String(dateStr).split(',')[0].trim();
+    if (datePart.includes('/')) {
+        const [d, m, y] = datePart.split('/');
+        if (!d || !m || !y) return null;
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
+        const [y, m, d] = datePart.split('-');
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    const parsed = new Date(datePart);
+    return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+};
+
+const fmt = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+const TYPE_TONE = {
+    'Mobile Banking': 'bg-amber-50 text-amber-700',
+    Bank: 'bg-indigo-50 text-indigo-700',
+    Cash: 'bg-emerald-50 text-emerald-700',
+};
+
+const TypePill = ({ type }) => (
+    <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${TYPE_TONE[type] || 'bg-slate-100 text-slate-600'}`}
+    >
+        {type || 'N/A'}
+    </span>
+);
+
+const ExpenseTypePill = ({ type }) => {
+    const outside = (type || 'Inside') === 'Outside';
+    return (
+        <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${outside ? 'bg-orange-50 text-orange-700' : 'bg-teal-50 text-teal-700'
+                }`}
+        >
+            <span className={`w-1.5 h-1.5 rounded-full ${outside ? 'bg-orange-500' : 'bg-teal-500'}`} />
+            {type || 'Inside'}
+        </span>
+    );
+};
+
+const accountTitle = (i) =>
+    i.accountType === 'Mobile Banking' ? i.accountName : i.accountType === 'Bank' ? i.bankName : '';
 
 const Expense = () => {
     const [expenses, setExpenses] = useState([]);
     const { canAdd, canEdit, canDelete } = useCan('account_expense');
     const [loading, setLoading] = useState(true);
-    const [toast, setToast] = useState({ show: false, message: '', type: '' });
 
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    // Search, Form & Edit Modal States
-    const [searchTerm, setSearchTerm] = useState('');
+    // Filters, Form & Edit States
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
     const [showForm, setShowForm] = useDraftState('expenseFormOpen', false);
     const [editingExpenseId, setEditingExpenseId] = useDraftState('expenseEditingId', null);
     const editingExpense = expenses.find((exp) => exp._id === editingExpenseId) || null;
     const setEditingExpense = (exp) => setEditingExpenseId(exp ? exp._id : null);
 
-    // Action Dropdown state
-    const [openDropdownId, setOpenDropdownId] = useState(null);
-
     // Breakdown Modal States
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [breakdownVisible, setBreakdownVisible] = useState(false);
 
-    // Table section ref for auto scrolling
+    // Refs for auto scrolling
     const tableSectionRef = useRef(null);
     const formSectionRef = useRef(null);
+
+    // Toast: Main.jsx এর Toaster
+    const showToast = (message, type = 'success') => {
+        if (type === 'error') toast.error(message);
+        else toast.success(message);
+    };
 
     // Fetch Expenses
     const fetchExpenses = async () => {
@@ -49,51 +122,40 @@ const Expense = () => {
 
     useEffect(() => {
         fetchExpenses();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Action dropdown er baire click korle close hobe
-    useEffect(() => {
-        const handleClickOutsideAction = (event) => {
-            if (!event.target.closest('.action-dropdown-container')) {
-                setOpenDropdownId(null);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutsideAction);
-        return () => document.removeEventListener('mousedown', handleClickOutsideAction);
-    }, []);
-
-    const showToast = (message, type = 'success') => {
-        setToast({ show: true, message, type });
-        setTimeout(() => {
-            setToast({ show: false, message: '', type: '' });
-        }, 3500);
-    };
-
-    // View Note Handler with SweetAlert2
+    // View Note Handler
     const handleViewNote = (note) => {
+        const safe = String(note || 'No note available for this record.')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
         Swal.fire({
-            title: '<span class="text-xl font-bold text-gray-800">Expense Note</span>',
-            html: `<div class="p-2 text-gray-600 bg-gray-50 rounded-xl border border-gray-100 max-h-60 overflow-y-auto text-left leading-relaxed">${note || 'No note available for this record.'}</div>`,
+            title: '<span style="font-size:18px;font-weight:700;color:#1e293b">Expense Note</span>',
+            html: `<div style="padding:12px;color:#475569;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;max-height:240px;overflow-y:auto;text-align:left;line-height:1.6;font-size:14px;word-break:break-word">${safe}</div>`,
             confirmButtonText: 'Close',
-            confirmButtonColor: '#e11d48',
-            customClass: {
-                popup: 'rounded-3xl shadow-2xl border border-white'
-            }
+            confirmButtonColor: '#4a58e6',
+            width: 420,
+            customClass: { popup: 'rounded-2xl' },
         });
     };
 
-    // Delete Expense Handler with SweetAlert2
+    // Delete Handler
     const handleDelete = async (id) => {
-        if (!canDelete) { showToast('আপনার Delete করার অনুমতি নেই!', 'error'); return; }
-        setOpenDropdownId(null);
+        if (!canDelete) {
+            showToast('আপনার Delete করার অনুমতি নেই!', 'error');
+            return;
+        }
         Swal.fire({
             title: 'Are you sure?',
             text: "You won't be able to revert this!",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
-            cancelButtonColor: '#f43f5e',
-            confirmButtonText: 'Yes, delete it!'
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Yes, delete it!',
+            customClass: { popup: 'rounded-2xl' },
         }).then(async (result) => {
             if (result.isConfirmed) {
                 try {
@@ -103,7 +165,7 @@ const Expense = () => {
 
                     if (response.ok) {
                         showToast('Expense deleted successfully!', 'success');
-                        setExpenses(prevExpenses => prevExpenses.filter(expense => expense._id !== id));
+                        setExpenses((prev) => prev.filter((expense) => expense._id !== id));
                     } else {
                         showToast('Failed to delete expense!', 'error');
                     }
@@ -115,39 +177,83 @@ const Expense = () => {
         });
     };
 
-    // Filtered Expenses based on Search
+    const handleEditClick = (expense) => {
+        if (!canEdit) {
+            showToast('আপনার Edit করার অনুমতি নেই!', 'error');
+            return;
+        }
+        setEditingExpense(expense);
+        setShowForm(true);
+        setTimeout(() => {
+            formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 100);
+    };
+
+    const handleToggleForm = () => {
+        if (!showForm && !canAdd) {
+            showToast('আপনার Add করার অনুমতি নেই!', 'error');
+            return;
+        }
+        setEditingExpense(null);
+        setShowForm(!showForm);
+    };
+
+    const menuItems = (expense) => [
+        { label: 'Edit', icon: <FiEdit3 className="w-3.5 h-3.5 text-brand-600" />, onClick: () => handleEditClick(expense) },
+        { label: 'Delete', icon: <FiTrash2 className="w-3.5 h-3.5" />, tone: 'rose', onClick: () => handleDelete(expense._id) },
+    ];
+
+    // Filter handlers
+    const handleFilterChange = (e) => {
+        setFilters((f) => ({ ...f, [e.target.name]: e.target.value }));
+        setCurrentPage(1);
+    };
+
+    const handleClearFilters = () => {
+        setFilters(EMPTY_FILTERS);
+        setCurrentPage(1);
+    };
+
+    const activeFilterCount = Object.values(filters).filter(Boolean).length;
+
+    // Filtered Expenses
     const filteredExpenses = [...expenses].reverse().filter((expense) => {
-        const search = searchTerm.toLowerCase();
-        const categoryMatch = expense.expenseCategory?.toLowerCase().includes(search);
-        const accountMatch = expense.accountType?.toLowerCase().includes(search);
-        const noteMatch = expense.note?.toLowerCase().includes(search);
-        const invoiceMatch = expense.invoiceNumber?.toLowerCase().includes(search);
-        const bankMatch = expense.bankName?.toLowerCase().includes(search);
-        const accNoMatch = expense.accountNumber?.toLowerCase().includes(search);
-        const accNameMatch = expense.accountName?.toLowerCase().includes(search);
-        const branchMatch = expense.accountBranch?.toLowerCase().includes(search);
-        const typeMatch = expense.expenseType?.toLowerCase().includes(search);
-        return typeMatch || categoryMatch || accountMatch || noteMatch || invoiceMatch || bankMatch || accNoMatch || accNameMatch || branchMatch;
+        if (filters.startDate || filters.endDate) {
+            const expDate = parseToLocalDate(expense.date);
+            if (!expDate) return false;
+            if (filters.startDate) {
+                const s = parseToLocalDate(filters.startDate);
+                if (s && expDate < s) return false;
+            }
+            if (filters.endDate) {
+                const e = parseToLocalDate(filters.endDate);
+                if (e && expDate > e) return false;
+            }
+        }
+        if (filters.invoice && !(expense.invoiceNumber || '').toLowerCase().includes(filters.invoice.toLowerCase())) return false;
+        if (filters.expenseType && (expense.expenseType || 'Inside') !== filters.expenseType) return false;
+        if (filters.category && !(expense.expenseCategory || '').toLowerCase().includes(filters.category.toLowerCase())) return false;
+        if (filters.accountType && (expense.accountType || '') !== filters.accountType) return false;
+        return true;
     });
 
     // Pagination Calculations
     const totalPages = Math.ceil(filteredExpenses.length / itemsPerPage) || 1;
-    const indexOfLastItem = currentPage * itemsPerPage;
+    const safePage = Math.min(currentPage, totalPages);
+    const indexOfLastItem = safePage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentExpenses = filteredExpenses.slice(indexOfFirstItem, indexOfLastItem);
 
-    // Handle page change
     const handlePageChange = (pageNumber) => {
         if (pageNumber >= 1 && pageNumber <= totalPages) {
             setCurrentPage(pageNumber);
         }
     };
 
-    // কোনো account detail field আছে কিনা চেক করার হেল্পার (bankName না থাকলেও accountNumber/accountName/accountBranch থাকতে পারে)
     const hasAccountDetails = (expense) =>
         Boolean(expense.bankName || expense.accountNumber || expense.accountBranch || expense.accountName);
 
-    // Open/close breakdown modal with smooth animation
+    // Breakdown modal
     const openBreakdown = () => {
         setShowBreakdown(true);
         setTimeout(() => setBreakdownVisible(true), 10);
@@ -158,10 +264,6 @@ const Expense = () => {
         setTimeout(() => setShowBreakdown(false), 250);
     };
 
-    // Expense Breakdown Calculation
-    // - accountType wise total (Cash, Mobile Banking, Bank ...)
-    // - Mobile Banking er khetre accountName (Bkash/Nagad) + accountNumber onujayi sub-group (same provider er multiple number alada dekhabe)
-    // - Bank er khetre bankName + accountNumber onujayi sub-group (same bank er multiple account alada dekhabe)
     const getExpenseBreakdown = () => {
         const groups = {};
 
@@ -177,42 +279,18 @@ const Expense = () => {
 
             const normalizedType = type.toLowerCase();
             let subKey = '';
+            const number = expense.accountNumber?.trim();
 
             if (normalizedType === 'mobile banking') {
-                // Provider (Bkash/Nagad) + Number diye alada alada dekhabe
                 const provider = expense.accountName?.trim();
-                const number = expense.accountNumber?.trim();
-                if (provider && number) {
-                    subKey = `${provider} (${number})`;
-                } else if (provider) {
-                    subKey = provider;
-                } else if (number) {
-                    subKey = number;
-                }
+                subKey = provider && number ? `${provider} (${number})` : provider || number || '';
             } else if (normalizedType === 'bank') {
-                // Bank Name + Account Number diye alada alada dekhabe
                 const bank = expense.bankName?.trim();
-                const number = expense.accountNumber?.trim();
-                if (bank && number) {
-                    subKey = `${bank} (${number})`;
-                } else if (bank) {
-                    subKey = bank;
-                } else if (number) {
-                    subKey = number;
-                }
+                subKey = bank && number ? `${bank} (${number})` : bank || number || '';
             } else if (normalizedType !== 'cash') {
-                // Onno kono accountType hole fallback: jekono available field
                 const fallbackName = expense.bankName?.trim() || expense.accountName?.trim();
-                const number = expense.accountNumber?.trim();
-                if (fallbackName && number) {
-                    subKey = `${fallbackName} (${number})`;
-                } else if (fallbackName) {
-                    subKey = fallbackName;
-                } else if (number) {
-                    subKey = number;
-                }
+                subKey = fallbackName && number ? `${fallbackName} (${number})` : fallbackName || number || '';
             }
-            // Cash hole subKey empty thakbe, tai sub-breakdown dekhabe na
 
             if (subKey) {
                 groups[type].subGroups[subKey] = (groups[type].subGroups[subKey] || 0) + amount;
@@ -225,58 +303,66 @@ const Expense = () => {
     const breakdown = getExpenseBreakdown();
     const grandTotal = filteredExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
+    const noteBtn = (expense, full = false) => (
+        <button
+            type="button"
+            onClick={() => handleViewNote(expense.note)}
+            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-9 px-3 text-xs' : 'h-6 px-2 text-[10px] flex-1'
+                }`}
+        >
+            <FiEye className={full ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+            Note
+        </button>
+    );
+
     return (
-        <div className="p-4 md:p-6 relative">
+        <div className="min-h-screen p-3 sm:p-5 md:p-8 relative">
+            <PopStyle />
 
-            {/* Top Right Toast Notification */}
-            {toast.show && (
-                <div className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-5 py-4 rounded-2xl shadow-2xl text-white font-medium transition-all duration-300 transform translate-y-0 ${toast.type === 'success' ? 'bg-gradient-to-r from-emerald-500 to-teal-600' : 'bg-gradient-to-r from-rose-500 to-red-600'}`}>
-                    <span>{toast.message}</span>
-                </div>
-            )}
-
-            {/* Expense Breakdown Modal */}
+            {/* Breakdown Modal */}
             {showBreakdown && (
                 <div
-                    className={`fixed inset-0 z-[60] flex items-center justify-center p-4 transition-all duration-300 ${breakdownVisible ? 'bg-black/40 backdrop-blur-sm opacity-100' : 'bg-black/0 opacity-0'}`}
+                    className={`fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 transition-all duration-300 ${breakdownVisible ? 'bg-black/40 opacity-100' : 'bg-black/0 opacity-0'
+                        }`}
                     onClick={closeBreakdown}
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className={`bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-white overflow-hidden transform transition-all duration-300 ${breakdownVisible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-4'}`}
+                        className={`bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] transform transition-all duration-300 ${breakdownVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
+                            }`}
                     >
-                        {/* Modal Header */}
-                        <div className="bg-gradient-to-r from-rose-600 to-orange-500 px-6 py-5 flex items-center justify-between">
-                            <div>
-                                <h3 className="text-lg font-bold text-white">Expense Breakdown</h3>
-                                <p className="text-rose-100 text-xs mt-0.5">Source wise total expense</p>
+                        <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-slate-200 bg-brand-50/60">
+                            <div className="min-w-0">
+                                <h3 className="text-base font-bold text-slate-800">Expense Breakdown</h3>
+                                <p className="text-xs text-slate-500">Source wise total expense</p>
                             </div>
                             <button
+                                type="button"
+                                aria-label="Close"
                                 onClick={closeBreakdown}
-                                className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-xl transition duration-200 cursor-pointer"
+                                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-600 cursor-pointer"
                             >
                                 <FiX className="w-4 h-4" />
                             </button>
                         </div>
 
-                        {/* Modal Body */}
-                        <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+                        <div className="p-3 sm:p-4 space-y-2.5 overflow-y-auto">
                             {Object.keys(breakdown).length === 0 ? (
-                                <div className="text-center py-10 text-gray-400 font-medium">No data to show!</div>
+                                <div className="text-center py-10 text-slate-400 text-sm">No data to show!</div>
                             ) : (
                                 Object.entries(breakdown).map(([type, data]) => (
-                                    <div key={type} className="bg-gray-50/70 rounded-2xl border border-gray-100 p-4">
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-bold text-gray-800 text-sm">{type}</span>
-                                            <span className="font-bold text-rose-600 text-sm">৳ {data.total.toLocaleString()}</span>
+                                    <div key={type} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <TypePill type={type} />
+                                            <span className="font-extrabold text-sm text-rose-600 whitespace-nowrap">৳{fmt(data.total)}</span>
                                         </div>
 
                                         {Object.keys(data.subGroups).length > 0 && (
-                                            <div className="mt-3 space-y-1.5 pl-3 border-l-2 border-rose-100">
+                                            <div className="mt-2.5 space-y-1">
                                                 {Object.entries(data.subGroups).map(([subKey, subAmount]) => (
-                                                    <div key={subKey} className="flex items-center justify-between text-xs text-gray-600">
-                                                        <span className="font-medium">{subKey}</span>
-                                                        <span className="font-semibold text-gray-700">৳ {subAmount.toLocaleString()}</span>
+                                                    <div key={subKey} className="flex items-center justify-between gap-3 p-2 rounded-lg bg-white border border-slate-100 text-xs">
+                                                        <span className="font-semibold text-slate-700 break-words min-w-0">{subKey}</span>
+                                                        <span className="font-bold text-slate-700 whitespace-nowrap">৳{fmt(subAmount)}</span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -286,54 +372,47 @@ const Expense = () => {
                             )}
                         </div>
 
-                        {/* Modal Footer */}
-                        <div className="px-6 py-4 bg-rose-50/60 border-t border-rose-100 flex items-center justify-between">
-                            <span className="text-sm font-bold text-gray-700">Grand Total</span>
-                            <span className="text-lg font-extrabold text-rose-700">৳ {grandTotal.toLocaleString()}</span>
+                        <div className="px-4 sm:px-5 py-3 bg-brand-50/60 border-t border-slate-200 flex items-center justify-between">
+                            <span className="text-sm font-bold text-slate-700">Grand Total</span>
+                            <span className="text-base sm:text-lg font-extrabold text-rose-700">৳{fmt(grandTotal)}</span>
                         </div>
                     </div>
                 </div>
             )}
 
-            <div className="max-w-7xl mx-auto space-y-8">
-
-                {/* Top Section: Title & Add Button */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white flex flex-col md:flex-row justify-between items-center gap-4">
-                    <div>
-                        <h2 className="text-3xl font-extrabold bg-gradient-to-r from-rose-600 to-orange-500 bg-clip-text text-transparent">
-                            Expense Management
-                        </h2>
+            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                            <FiTrendingDown size={20} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Expense Management</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage and track all expense records</p>
+                        </div>
                     </div>
-
                     <button
-                        onClick={() => {
-                            if (!showForm && !canAdd) { showToast('আপনার Add করার অনুমতি নেই!', 'error'); return; }
-                            setEditingExpense(null);
-                            setShowForm(!showForm);
-                        }}
-                        className="px-6 py-3.5 bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 text-white font-bold rounded-2xl shadow-lg shadow-rose-200 transition duration-300 cursor-pointer whitespace-nowrap flex items-center justify-center gap-2"
+                        type="button"
+                        onClick={handleToggleForm}
+                        className={`inline-flex items-center justify-center gap-2 px-5 min-h-[44px] w-full sm:w-auto whitespace-nowrap text-sm font-semibold rounded-xl cursor-pointer text-white ${showForm ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-600 hover:bg-brand-700'
+                            }`}
                     >
                         {showForm ? (
                             <>
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                                Close Form
+                                <FiX className="w-4 h-4" /> Close Form
                             </>
                         ) : (
                             <>
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                                </svg>
-                                Add New Expense
+                                <FiPlus className="w-4 h-4" /> Add New Expense
                             </>
                         )}
                     </button>
                 </div>
 
-                {/* Collapsible Form Component */}
+                {/* Form */}
                 {showForm && !loading && (
-                    <div ref={formSectionRef} className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white">
+                    <div ref={formSectionRef} className="pd-pop bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 scroll-mt-20">
                         <ExpenseForm
                             key={editingExpense?._id || 'new'}
                             fetchExpenses={fetchExpenses}
@@ -350,237 +429,272 @@ const Expense = () => {
                     </div>
                 )}
 
-                {/* Table Card Section */}
-                <div ref={tableSectionRef} className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white space-y-6">
-
-                    <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <h3 className="text-xl font-bold text-gray-800">Expense Records</h3>
-                            <span className="px-3 py-1 bg-rose-50 border border-rose-100 text-rose-700 font-semibold text-xs rounded-full shadow-sm">
-                                Showing: {filteredExpenses.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredExpenses.length)}` : 0} of {filteredExpenses.length} ({expenses.length} total)
-                            </span>
-                            <span className="px-3 py-3  bg-amber-50 border border-amber-100 text-amber-700 font-bold text-xs rounded-full shadow-sm">
-                                Total Expense: ৳ {grandTotal.toLocaleString()}
-                            </span>
-                            <button
-                                onClick={openBreakdown}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-3 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-full shadow-sm transition duration-200 cursor-pointer"
-                                title="View Expense Breakdown"
-                            >
-                                <FiPieChart className="w-3.5 h-3.5" />
-                                Breakdown
-                            </button>
-                        </div>
-
-                        <div className="relative w-full md:w-80">
-                            <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                                </svg>
-                            </span>
-                            <input
-                                type="text"
-                                placeholder="Search by category, account, invoice..."
-                                value={searchTerm}
-                                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                                className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700"
-                            />
-                        </div>
+                {/* Filters */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeFilterCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeFilterCount}</span>
+                            )}
+                            <FiChevronDown className={`lg:hidden w-4 h-4 text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FiRotateCcw size={13} /> Clear
+                        </button>
                     </div>
 
-                    {/* Table Container */}
-                    {loading ? (
-                        <div className="text-center py-20 text-gray-500 font-medium">Loading expenses...</div>
-                    ) : filteredExpenses.length === 0 ? (
-                        <div className="text-center py-20 text-gray-400 font-medium">No expense records found!</div>
-                    ) : (
-                        <div className="overflow-visible rounded-2xl border border-gray-100 shadow-sm p-1">
-                            <table className="w-full text-left border-collapse min-w-[1100px]">
-                                <thead>
-                                    <tr className="bg-gradient-to-r from-rose-600 to-orange-500 text-white text-sm uppercase tracking-wider">
-                                        <th className="py-4 px-4">#</th>
-                                        <th className="py-4 px-4">Date</th>
-                                        <th className="py-4 px-4">Invoice</th>
-                                        <th className="py-4 px-4">Expense Type</th>
-                                        <th className="py-4 px-4">Category</th>
-                                        <th className="py-4 px-4">Account Type</th>
-                                        <th className="py-4 px-4">Account Details</th>
-                                        <th className="py-4 px-4">Amount</th>
-                                        <th className="py-4 px-4 text-center">Note</th>
-                                        <th className="py-4 px-4 text-center">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
-                                    {currentExpenses.map((expense, index) => (
-                                        <tr key={expense._id || index} className="hover:bg-rose-50/40 transition duration-150">
-                                            <td className="py-4 px-4 font-medium text-gray-400">{indexOfFirstItem + index + 1}</td>
-                                            <td className="py-4 px-4 text-gray-600 whitespace-nowrap">{expense.date || 'N/A'}</td>
-                                            <td className="py-4 px-4 font-mono text-xs text-rose-600 font-semibold">{expense.invoiceNumber || 'N/A'}</td>
-                                            <td className="py-4 px-4">
-                                                <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border font-semibold text-xs whitespace-nowrap ${(expense.expenseType || 'Inside') === 'Outside'
-                                                    ? 'bg-orange-50 text-orange-700 border-orange-200'
-                                                    : 'bg-teal-50 text-teal-700 border-teal-200'
-                                                    }`}>
-                                                    <span className={`w-1.5 h-1.5 rounded-full ${(expense.expenseType || 'Inside') === 'Outside' ? 'bg-orange-500' : 'bg-teal-500'}`}></span>
-                                                    {expense.expenseType || 'Inside'}
-                                                </span>
-                                            </td>
-                                            <td className="py-4 px-4 font-bold text-gray-800">{expense.expenseCategory || 'N/A'}</td>
-                                            <td className="py-4 px-4">
-                                                {expense.accountType === 'Mobile Banking' ? (
-                                                    <div className="flex flex-col gap-1.5">
-                                                        <span className="font-semibold text-amber-700 text-sm">
-                                                            {expense.accountName || 'N/A'}
-                                                        </span>
-                                                        <span className="inline-flex items-center w-fit gap-1 px-2.5 py-0.5 bg-gradient-to-r from-amber-100 to-orange-100 text-amber-700 border border-amber-200 rounded-full font-bold text-[10px] uppercase tracking-wide whitespace-nowrap">
-                                                            <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>
-                                                            Mobile Banking
-                                                        </span>
-                                                    </div>
-                                                ) : expense.accountType === 'Bank' ? (
-                                                    <div className="flex flex-col gap-1.5">
-                                                        <span className="font-semibold text-rose-700 text-sm">
-                                                            {expense.bankName || 'N/A'}
-                                                        </span>
-                                                        <span className="inline-flex items-center w-fit gap-1 px-2.5 py-0.5 bg-gradient-to-r from-rose-100 to-orange-100 text-rose-700 border border-rose-200 rounded-full font-bold text-[10px] uppercase tracking-wide whitespace-nowrap">
-                                                            <span className="w-1.5 h-1.5 bg-rose-500 rounded-full"></span>
-                                                            Bank
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <span className="inline-flex items-center gap-1 px-3 py-1 bg-gradient-to-r from-orange-100 to-amber-100 text-orange-700 border border-orange-200 rounded-full font-semibold text-xs whitespace-nowrap">
-                                                        <span className="w-1.5 h-1.5 bg-orange-500 rounded-full"></span>
-                                                        {expense.accountType || 'N/A'}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="py-4 px-4 text-xs text-gray-500">
-                                                {hasAccountDetails(expense) ? (
-                                                    <div className="space-y-0.5">
-                                                        {expense.accountNumber && <p><strong className="text-gray-700">A/C:</strong> {expense.accountNumber}</p>}
-                                                        {expense.accountBranch && <p><strong className="text-gray-700">Branch:</strong> {expense.accountBranch}</p>}
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-gray-500">Cash</span>
-                                                )}
-                                            </td>
-                                            <td className="py-4 px-4 font-bold text-rose-600 whitespace-nowrap">৳ {expense.amount ?? 'N/A'}</td>
-                                            <td className="py-4 px-4 text-center">
-                                                <button
-                                                    onClick={() => handleViewNote(expense.note)}
-                                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white rounded-xl transition duration-200 shadow-sm text-xs font-semibold cursor-pointer"
-                                                    title="View Note"
-                                                >
-                                                    <FiEye className="w-3.5 h-3.5" />
-                                                    View Note
-                                                </button>
-                                            </td>
-                                            <td className="py-4 px-4 text-center relative">
-                                                <div className="relative inline-block action-dropdown-container">
-                                                    <button
-                                                        onClick={() => setOpenDropdownId(openDropdownId === expense._id ? null : expense._id)}
-                                                        className="px-4 py-2 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white rounded-xl transition duration-200 font-semibold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-                                                    >
-                                                        <span>Select</span>
-                                                        <FiChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openDropdownId === expense._id ? 'rotate-180' : ''}`} />
-                                                    </button>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                        </div>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                        </div>
+                        <div>
+                            <label htmlFor="ex-invoice" className={labelCls}>Invoice</label>
+                            <input
+                                id="ex-invoice"
+                                type="text"
+                                name="invoice"
+                                placeholder="Search invoice..."
+                                value={filters.invoice}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="ex-type" className={labelCls}>Expense Type</label>
+                            <select
+                                id="ex-type"
+                                name="expenseType"
+                                value={filters.expenseType}
+                                onChange={handleFilterChange}
+                                className={`${inputCls} cursor-pointer`}
+                            >
+                                <option value="">All</option>
+                                <option value="Inside">Inside</option>
+                                <option value="Outside">Outside</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label htmlFor="ex-category" className={labelCls}>Category</label>
+                            <input
+                                id="ex-category"
+                                type="text"
+                                name="category"
+                                placeholder="Search category..."
+                                value={filters.category}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="ex-acc" className={labelCls}>Account Type</label>
+                            <select
+                                id="ex-acc"
+                                name="accountType"
+                                value={filters.accountType}
+                                onChange={handleFilterChange}
+                                className={`${inputCls} cursor-pointer`}
+                            >
+                                <option value="">All</option>
+                                <option value="Cash">Cash</option>
+                                <option value="Mobile Banking">Mobile Banking</option>
+                                <option value="Bank">Bank</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
 
-                                                    {openDropdownId === expense._id && (
-                                                        <div className="absolute right-0 bottom-full mb-2 w-36 bg-white rounded-2xl shadow-[0_10px_30px_rgba(0,0,0,0.2)] border border-gray-100 py-2 z-[9999] text-left animate-in fade-in zoom-in-95 duration-150">
-                                                            <button
-                                                                onClick={() => {
-                                                                    setOpenDropdownId(null);
-                                                                    if (!canEdit) { showToast('আপনার Edit করার অনুমতি নেই!', 'error'); return; }
-                                                                    setEditingExpense(expense);
-                                                                    setShowForm(true);
-                                                                    setTimeout(() => {
-                                                                        formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                                                    }, 100);
-                                                                }}
-                                                                className="w-full px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-rose-50 hover:text-rose-600 flex items-center gap-2 transition duration-150 cursor-pointer"
-                                                            >
-                                                                <FiEdit3 className="w-3.5 h-3.5 text-rose-500" />
-                                                                Edit
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleDelete(expense._id)}
-                                                                className="w-full px-4 py-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition duration-150 cursor-pointer"
-                                                            >
-                                                                <FiTrash2 className="w-3.5 h-3.5 text-rose-500" />
-                                                                Delete
-                                                            </button>
-                                                        </div>
+                {/* List */}
+                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3 scroll-mt-20">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Expenses</span>
+                            <span className="hidden sm:inline">Expense Records</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filteredExpenses.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredExpenses.length)}` : 0} of {filteredExpenses.length}
+                            <span className="hidden sm:inline"> ({expenses.length} total)</span>
+                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="bg-rose-50 text-rose-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                Total: ৳{fmt(grandTotal)}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={openBreakdown}
+                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                        >
+                            <FiPieChart className="w-3.5 h-3.5" />
+                            Breakdown
+                        </button>
+                    </div>
+
+                    {loading ? (
+                        <div className="space-y-3" aria-busy="true">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
+                    ) : filteredExpenses.length === 0 ? (
+                        <div className="text-center py-16 text-slate-400 text-sm">No expense records found!</div>
+                    ) : (
+                        <>
+                            {/* Mobile cards */}
+                            <div className="md:hidden space-y-1.5">
+                                {currentExpenses.map((expense, index) => {
+                                    const title = accountTitle(expense);
+                                    return (
+                                        <div
+                                            key={expense._id || index}
+                                            className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm"
+                                        >
+                                            <span
+                                                className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${(expense.expenseType || 'Inside') === 'Outside' ? 'bg-orange-500' : 'bg-rose-500'
+                                                    }`}
+                                            />
+                                            <div className="flex items-start gap-1.5">
+                                                {/* Left */}
+                                                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <p className="font-bold text-[12.5px] text-slate-800 truncate leading-tight min-w-0">
+                                                            {expense.expenseCategory || 'N/A'}
+                                                        </p>
+                                                        <span className="shrink-0">
+                                                            <ExpenseTypePill type={expense.expenseType} />
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                        <p className="text-[10px] text-slate-500 leading-tight whitespace-nowrap">
+                                                            <span className="uppercase text-slate-400 font-bold">Date: </span>
+                                                            {expense.date || 'N/A'}
+                                                        </p>
+                                                        {expense.invoiceNumber && (
+                                                            <span className="bg-brand-50 text-brand-700 px-1.5 py-px rounded-full text-[9.5px] font-bold leading-tight">
+                                                                #{expense.invoiceNumber}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                        <TypePill type={expense.accountType} />
+                                                        {title && <span className="text-[10px] font-semibold text-slate-600 truncate">{title}</span>}
+                                                    </div>
+                                                    {(expense.accountNumber || expense.accountBranch) && (
+                                                        <p className="text-[10px] text-slate-500 leading-tight truncate">
+                                                            {expense.accountNumber && (
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold">A/C: </span>
+                                                                    {expense.accountNumber}
+                                                                </>
+                                                            )}
+                                                            {expense.accountBranch && (
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold ml-2">Br: </span>
+                                                                    {expense.accountBranch}
+                                                                </>
+                                                            )}
+                                                        </p>
                                                     )}
                                                 </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
 
-                    {/* Pagination Footer */}
-                    {!loading && filteredExpenses.length > 0 && (
-                        <div className="px-2 py-2 flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <span className="text-xs text-gray-500 font-medium">
-                                Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
-                            </span>
-
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-rose-50 hover:text-rose-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    <FiChevronLeft size={12} /> Previous
-                                </button>
-
-                                <div className="hidden sm:flex items-center gap-1">
-                                    {[...Array(totalPages)].map((_, index) => {
-                                        const pageNum = index + 1;
-                                        if (
-                                            pageNum === 1 ||
-                                            pageNum === totalPages ||
-                                            (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                        ) {
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                        ? 'bg-rose-600 text-white shadow-md shadow-rose-200'
-                                                        : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        } else if (
-                                            pageNum === currentPage - 2 ||
-                                            pageNum === currentPage + 2
-                                        ) {
-                                            return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                        }
-                                        return null;
-                                    })}
-                                </div>
-
-                                <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-rose-50 hover:text-rose-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    Next <FiChevronRight size={12} />
-                                </button>
+                                                {/* Right */}
+                                                <div className="shrink-0 w-[108px] flex flex-col items-end gap-1">
+                                                    <RowMenu compact items={menuItems(expense)} />
+                                                    <div className="w-full rounded-md bg-rose-50 px-1.5 py-1 text-right">
+                                                        <p className="text-[12px] font-extrabold text-rose-600 whitespace-nowrap leading-tight">
+                                                            ৳{fmt(expense.amount)}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex w-full">{noteBtn(expense)}</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        </div>
+
+                            {/* Desktop table */}
+                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full min-w-[1100px] text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3">Date</th>
+                                            <th className="px-3 py-3">Invoice</th>
+                                            <th className="px-3 py-3">Expense Type</th>
+                                            <th className="px-3 py-3">Category</th>
+                                            <th className="px-3 py-3">Account</th>
+                                            <th className="px-3 py-3">Details</th>
+                                            <th className="px-3 py-3 text-right">Amount</th>
+                                            <th className="px-3 py-3 text-center">Note</th>
+                                            <th className="px-3 py-3 text-center">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {currentExpenses.map((expense, index) => {
+                                            const title = accountTitle(expense);
+                                            return (
+                                                <tr key={expense._id || index} className="hover:bg-slate-50">
+                                                    <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{expense.date || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
+                                                        {expense.invoiceNumber || 'N/A'}
+                                                    </td>
+                                                    <td className="px-3 py-3">
+                                                        <ExpenseTypePill type={expense.expenseType} />
+                                                    </td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800">{expense.expenseCategory || 'N/A'}</td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            {title && <span className="font-semibold text-slate-700 text-xs">{title}</span>}
+                                                            <TypePill type={expense.accountType} />
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-3 text-xs text-slate-500">
+                                                        {hasAccountDetails(expense) ? (
+                                                            <div className="space-y-0.5">
+                                                                {expense.accountNumber && (
+                                                                    <p><b className="text-slate-700">A/C:</b> {expense.accountNumber}</p>
+                                                                )}
+                                                                {expense.accountBranch && (
+                                                                    <p><b className="text-slate-700">Branch:</b> {expense.accountBranch}</p>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span>Cash</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-3 text-right font-bold text-rose-600 whitespace-nowrap">৳{fmt(expense.amount)}</td>
+                                                    <td className="px-3 py-3 text-center">{noteBtn(expense, true)}</td>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <RowMenu items={menuItems(expense)} />
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="px-1 py-1">
+                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

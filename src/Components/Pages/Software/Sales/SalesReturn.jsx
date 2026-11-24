@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronDown } from 'react-icons/fa';
+import { FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
 import useCan from '../../../../hooks/useCan';
-import { DateInput } from '../Product/ProductUi';
-// NOTE: PurchaseUi er path tomar folder structure onujayi thik kore nio
-import { fmt, inputCls, labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -137,6 +136,49 @@ const getTimestamp = (r) => {
 
 const lblCls = 'block text-[10px] uppercase text-slate-400 font-bold mb-0.5';
 
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const SalesReturn = () => {
     const [returns, setReturns] = useState([]);
     const [customers, setCustomers] = useState([]);
@@ -150,7 +192,21 @@ const SalesReturn = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    const [filters, setFilters] = useState({ startDate: '', endDate: '', customer: '', customerContact: '', orderNo: '' });
+    const EMPTY_FILTERS = {
+        startDate: '',
+        endDate: '',
+        customer: '',
+        customerContact: '',
+        orderNo: '',
+        collectedRole: '',
+        collectedUser: '',
+        collectedUserId: '',
+    };
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [roles, setRoles] = useState([]);
+    const [users, setUsers] = useState([]);
+    const [allOrderNos, setAllOrderNos] = useState([]);
     const [selectedIds, setSelectedIds] = useState([]);
     const [selectedOrders, setSelectedOrders] = useState([]);
     const [isSummaryOpen, setIsSummaryOpen] = useState(false);
@@ -158,6 +214,9 @@ const SalesReturn = () => {
     const getCustomerName = (cust) => cust.name || cust.customerName || cust.businessName || '';
     const getPhoneByName = (name) =>
         customers.find((c) => getCustomerName(c).trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
+    const rowPhone = (item) => item.customerPhone || getPhoneByName(item.customer);
+    const getCollectorPhone = (item) =>
+        users.find((u) => String(u._id) === String(item.collectedById))?.phone || '';
 
     const fetchCustomers = async () => {
         try {
@@ -176,6 +235,12 @@ const SalesReturn = () => {
             const data = await response.json();
 
             const flattenedReturns = [];
+            setAllOrderNos(
+                (Array.isArray(data) ? data : [])
+                    .map((o) => ({ orderNo: o.orderNo, customer: o.customer }))
+                    .filter((o) => o.orderNo)
+                    .reverse()
+            );
             data.forEach((order) => {
                 (order.returnHistory || []).forEach((ret) => {
                     const retItems = ret.items || [];
@@ -190,7 +255,12 @@ const SalesReturn = () => {
                         returnDate: ret.returnDate,
                         orderNo: order.orderNo,
                         customer: order.customer,
-                        collectedBy: ret.collectedBy || '',
+                        customerId: order.customerId || '',
+                        customerPhone: order.phone || '',
+                        collectedById: ret.collectedById || '',
+                        collectedByName: ret.collectedBy || '',
+                        collectedByRole: ret.collectedByRole || '',
+                        collectedBy: ret.collectedBy ? `${ret.collectedBy}${ret.collectedByRole ? ` (${ret.collectedByRole})` : ''}` : '',
                         totalReturnPcs: ret.totalReturnPcs,
                         totalReturnFreeQty: ret.totalReturnFreeQty,
                         totalReturnAmount: ret.totalReturnAmount,
@@ -224,23 +294,79 @@ const SalesReturn = () => {
     useEffect(() => {
         fetchReturns();
         fetchCustomers();
+        fetch('http://localhost:5000/userRole')
+            .then((res) => res.json())
+            .then((data) => setRoles(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching roles:', error));
+        fetch('http://localhost:5000/user')
+            .then((res) => res.json())
+            .then((data) => setUsers(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching users:', error));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const customerOptions = customers
-        .filter((c) => {
-            const s = filters.customer.toLowerCase();
-            return getCustomerName(c).toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
-        })
-        .slice(0, 50)
-        .map((c) => ({ key: c._id, title: getCustomerName(c), sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+    const customerOptions = (() => {
+        const s = (filters.customer || '').toLowerCase();
+        const exact = !!s && customers.some((c) => getCustomerName(c).toLowerCase() === s);
+        return customers
+            .filter((c) => exact || !s || getCustomerName(c).toLowerCase().includes(s) || String(c.contactNumber || '').toLowerCase().includes(s))
+            .slice(0, 200)
+            .map((c) => ({ key: c._id, title: getCustomerName(c), sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c, value: c }));
+    })();
+
+    const orderOptions = (() => {
+        const s = (filters.orderNo || '').toLowerCase();
+        const exact = !!s && allOrderNos.some((o) => String(o.orderNo).toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const o of allOrderNos) {
+            const v = String(o.orderNo);
+            if (seen.has(v)) continue;
+            if (s && !exact && !v.toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({ key: `ord-${v}`, title: v, sub: o.customer || '', raw: v, value: v });
+        }
+        return out.slice(0, 100);
+    })();
+
+    const collectedRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCollectedUser = !!filters.collectedRole && roleKey(filters.collectedRole) !== 'superadmin';
+
+    const collectedUserOptions = (() => {
+        if (!showCollectedUser) return [];
+        const s = (filters.collectedUser || '').toLowerCase();
+        const list = users.filter((u) => roleKey(u.role) === roleKey(filters.collectedRole));
+        const exact = !!s && list.some((u) => (u.name || '').toLowerCase() === s);
+        return list
+            .filter((u) => exact || !s || (u.name || '').toLowerCase().includes(s) || String(u.phone || '').toLowerCase().includes(s))
+            .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', raw: u, value: u }));
+    })();
+
+    const setF = (patch) => {
+        setFilters((f) => ({ ...f, ...patch }));
+        setCurrentPage(1);
+    };
 
     const handleFilterChange = (e) => {
         setFilters({ ...filters, [e.target.name]: e.target.value });
         setCurrentPage(1);
     };
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', customer: '', customerContact: '', orderNo: '' });
+        setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
 
@@ -264,14 +390,10 @@ const SalesReturn = () => {
         }).then(async (result) => {
             if (!result.isConfirmed) return;
             try {
-                const orderRes = await fetch(`http://localhost:5000/sales/${item.orderId}`);
-                const order = await orderRes.json();
-                const updatedHistory = (order.returnHistory || []).filter((ret) => ret.returnId !== item.returnId);
-                const response = await fetch(`http://localhost:5000/sales/${item.orderId}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ returnHistory: updatedHistory }),
-                });
+                const response = await fetch(
+                    `http://localhost:5000/sales/${item.orderId}/return/${encodeURIComponent(item.returnId)}`,
+                    { method: 'DELETE' }
+                );
                 if (response.ok) {
                     showToast('Return deleted successfully!', 'success');
                     setReturns((prev) => prev.filter((r) => r.returnId !== item.returnId));
@@ -307,10 +429,20 @@ const SalesReturn = () => {
         }
         if (filters.customer && !item.customer?.toLowerCase().includes(filters.customer.toLowerCase())) return false;
         if (filters.customerContact) {
-            const phone = getPhoneByName(item.customer);
+            const phone = rowPhone(item);
             if (phone && phone !== filters.customerContact) return false;
         }
         if (filters.orderNo && !String(item.orderNo || '').toLowerCase().includes(filters.orderNo.toLowerCase())) return false;
+        if (filters.collectedRole) {
+            if (roleKey(item.collectedByRole) !== roleKey(filters.collectedRole)) return false;
+            if (roleKey(filters.collectedRole) !== 'superadmin') {
+                if (filters.collectedUserId) {
+                    if (String(item.collectedById) !== String(filters.collectedUserId)) return false;
+                } else if (filters.collectedUser && !String(item.collectedByName || '').toLowerCase().includes(filters.collectedUser.toLowerCase())) {
+                    return false;
+                }
+            }
+        }
         return true;
     });
 
@@ -373,7 +505,7 @@ const SalesReturn = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
-    const activeCount = ['startDate', 'endDate', 'customer', 'orderNo'].filter((k) => filters[k]).length;
+    const activeCount = ['startDate', 'endDate', 'customer', 'orderNo', 'collectedRole', 'collectedUser'].filter((k) => filters[k]).length;
 
     const OrderBtn = ({ item }) => (
         <button
@@ -399,6 +531,7 @@ const SalesReturn = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -416,38 +549,93 @@ const SalesReturn = () => {
                 </div>
 
                 {/* Filter */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-4">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                        >
+                            <FaRedo size={10} /> Clear All
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer</span>
+                                <ComboBox
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={customerOptions}
+                                    emptyText="No customer found"
+                                    onType={(v) => setF({ customer: v, customerContact: '' })}
+                                    onPick={(o) => setF({ customer: getCustomerName(o.raw), customerContact: o.raw.contactNumber || '' })}
+                                    onClear={() => setF({ customer: '', customerContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Order Number</span>
+                                <ComboBox
+                                    value={filters.orderNo}
+                                    placeholder="Search or select order..."
+                                    options={orderOptions}
+                                    emptyText="No order found"
+                                    onType={(v) => setF({ orderNo: v })}
+                                    onPick={(o) => setF({ orderNo: o.raw })}
+                                    onClear={() => setF({ orderNo: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Collected By</span>
+                                <SelectBox
+                                    value={filters.collectedRole}
+                                    options={collectedRoleOptions}
+                                    onChange={(v) => setF({ collectedRole: v, collectedUser: '', collectedUserId: '' })}
+                                    placeholder="All"
+                                />
+                            </div>
+                            {showCollectedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.collectedRole} Name</span>
+                                    <ComboBox
+                                        value={filters.collectedUser}
+                                        placeholder={`Search or select ${filters.collectedRole}...`}
+                                        options={collectedUserOptions}
+                                        emptyText={`No ${filters.collectedRole} found`}
+                                        onType={(v) => setF({ collectedUser: v, collectedUserId: '' })}
+                                        onPick={(o) => setF({ collectedUser: o.raw.name, collectedUserId: o.raw._id })}
+                                        onClear={() => setF({ collectedUser: '', collectedUserId: '' })}
+                                    />
+                                </div>
+                            )}
+                        </div>
                     </div>
-                    <ComboField
-                        label="Customer"
-                        value={filters.customer}
-                        placeholder="Search customer..."
-                        options={customerOptions}
-                        onType={(v) => {
-                            setFilters({ ...filters, customer: v, customerContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters({ ...filters, customer: '', customerContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ ...filters, customer: getCustomerName(o.raw), customerContact: o.raw.contactNumber || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <div>
-                        <label className={labelCls}>Order Number</label>
-                        <input type="text" name="orderNo" placeholder="Search order..." value={filters.orderNo} onChange={handleFilterChange} className={inputCls} />
-                    </div>
-                </FilterPanel>
+                </div>
 
                 {/* Summary */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 space-y-3">
@@ -510,7 +698,7 @@ const SalesReturn = () => {
                                 {currentReturns.map((item, index) => {
                                     const sel = selectedIds.includes(item.returnId);
                                     const ordSel = selectedOrders.includes(item.orderNo);
-                                    const phone = getPhoneByName(item.customer);
+                                    const phone = rowPhone(item);
                                     return (
                                         <div
                                             key={item.returnId || index}
@@ -548,6 +736,7 @@ const SalesReturn = () => {
                                                         <span className="uppercase text-slate-400 font-bold">Collected By: </span>
                                                         {item.collectedBy || 'N/A'}
                                                     </p>
+                                                    {getCollectorPhone(item) && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {getCollectorPhone(item)}</p>}
                                                     {qtyRow('Return', item.retLines, item.totalReturnPcs, 'text-orange-600', 'text-brand-700')}
                                                     {qtyRow('Free', item.freeLines, item.totalReturnFreeQty, 'text-emerald-600', 'text-emerald-700')}
                                                     {qtyRow('Others Free', item.otherLines, item.totalReturnFreeItemsQty, 'text-amber-600', 'text-amber-700')}
@@ -590,7 +779,7 @@ const SalesReturn = () => {
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {currentReturns.map((item, index) => {
                                             const sel = selectedIds.includes(item.returnId);
-                                            const phone = getPhoneByName(item.customer);
+                                            const phone = rowPhone(item);
                                             return (
                                                 <tr
                                                     key={item.returnId || index}
@@ -605,7 +794,10 @@ const SalesReturn = () => {
                                                         <div className="font-bold text-slate-800">{item.customer}</div>
                                                         {phone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 font-semibold text-slate-700 whitespace-nowrap">{item.collectedBy || 'N/A'}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <div className="font-semibold text-slate-700">{item.collectedBy || 'N/A'}</div>
+                                                        {getCollectorPhone(item) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {getCollectorPhone(item)}</div>}
+                                                    </td>
                                                     <td className="px-3 py-3 font-semibold text-orange-600">{renderLines(item.retLines, item.totalReturnPcs, 'text-brand-700')}</td>
                                                     <td className="px-3 py-3 font-semibold text-emerald-600">{renderLines(item.freeLines, item.totalReturnFreeQty, 'text-emerald-700')}</td>
                                                     <td className="px-3 py-3 font-semibold text-amber-600">{renderLines(item.otherLines, item.totalReturnFreeItemsQty, 'text-amber-700')}</td>

@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from "react";
-import { FiPlus, FiAlertCircle, FiEdit3, FiTrash2, FiSearch } from "react-icons/fi";
+import { FiPlus, FiAlertCircle, FiEdit3, FiTrash2 } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import useCan from "../../../../hooks/useCan";
-import { inputCls, labelCls, PopStyle, Skeleton, Switch, StatusBadge, Pager, RowMenu } from "../Product/ProductUi";
+import { inputCls, labelCls, PopStyle, Skeleton, Switch, StatusBadge, Pager, RowMenu, ComboBox } from "../Product/ProductUi";
 
 // "23/10/2026 08:03:51 pm" -> "23 Oct 2026"
 const formatCreatedDate = (value) => {
@@ -67,6 +67,37 @@ const Route = () => {
 
       const payload = { name: formData.name.trim(), isActive: formData.isActive };
 
+      // নাম বদলালে আগে নিশ্চিত করা
+      if (editingId) {
+        const oldRoute = routes.find((r) => r._id === editingId);
+        const oldName = oldRoute?.name?.trim() || "";
+        if (oldName && oldName !== payload.name) {
+          const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+          const c = await Swal.fire({
+            icon: "warning",
+            title: "Route এর নাম বদলাবেন?",
+            html: `<div style="text-align:left;font-size:14px;line-height:1.7">
+              <div style="background:#f1f5f9;border-radius:12px;padding:10px 12px;margin-bottom:10px">
+                <div style="color:#64748b;font-size:12px">পুরনো নাম</div>
+                <div style="font-weight:700;color:#e11d48;text-decoration:line-through">${esc(oldName)}</div>
+                <div style="color:#64748b;font-size:12px;margin-top:6px">নতুন নাম</div>
+                <div style="font-weight:700;color:#059669">${esc(payload.name)}</div>
+              </div>
+              <div style="color:#475569">এই route এর পুরনো সব জায়গায় (customer, order, route expense) নতুন নাম বসে যাবে।</div>
+            </div>`,
+            showCancelButton: true,
+            reverseButtons: true,
+            focusCancel: true,
+            width: 420,
+            confirmButtonColor: "#4a58e6",
+            cancelButtonColor: "#64748b",
+            confirmButtonText: "হ্যাঁ, বদলান",
+            cancelButtonText: "বাতিল",
+          });
+          if (!c.isConfirmed) return;
+        }
+      }
+
       setLoading(true);
       if (editingId) {
         await axiosClient.put(`/route/${editingId}`, payload);
@@ -82,7 +113,7 @@ const Route = () => {
     } catch (error) {
       toast.error(
         error.response?.data?.message ||
-          (editingId ? "Failed to update route" : "Something went wrong, please try again.")
+        (editingId ? "Failed to update route" : "Something went wrong, please try again.")
       );
     } finally {
       setLoading(false);
@@ -127,7 +158,7 @@ const Route = () => {
   };
 
   const filteredList = [...routes]
-    .reverse()
+    .sort((a, b) => (b.order || 0) - (a.order || 0))
     .filter((item) => item.name?.toLowerCase().includes(searchTerm.toLowerCase()));
 
   const totalPages = Math.ceil(filteredList.length / itemsPerPage) || 1;
@@ -137,6 +168,21 @@ const Route = () => {
   const handlePageChange = (n) => {
     if (n >= 1 && n <= totalPages) setCurrentPage(n);
   };
+
+  const routeOptions = (() => {
+    const s = searchTerm.toLowerCase();
+    const exact = !!s && routes.some((r) => (r.name || "").toLowerCase() === s);
+    const seen = new Set();
+    const out = [];
+    for (const r of [...routes].sort((a, b) => (b.order || 0) - (a.order || 0))) {
+      const n = r.name;
+      if (!n || seen.has(n)) continue;
+      if (s && !exact && !n.toLowerCase().includes(s)) continue;
+      seen.add(n);
+      out.push({ key: r._id, title: n, value: n });
+    }
+    return out.slice(0, 50);
+  })();
 
   return (
     <div className="min-h-screen p-3 sm:p-5 md:p-8">
@@ -198,9 +244,8 @@ const Route = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className={`min-h-[42px] px-6 rounded-full text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                  editingId ? "bg-amber-500 hover:bg-amber-600" : "bg-brand-600"
-                }`}
+                className={`min-h-[42px] px-6 rounded-full text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${editingId ? "bg-amber-500 hover:bg-amber-600" : "bg-brand-600"
+                  }`}
               >
                 {loading ? (
                   editingId ? "Updating..." : "Adding..."
@@ -218,17 +263,15 @@ const Route = () => {
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-slate-800">Routes Directory</h2>
-            <div className="relative w-full sm:w-72">
-              <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-                <FiSearch size={15} />
-              </span>
-              <input
-                type="text"
-                aria-label="Search routes"
-                placeholder="Search routes by name..."
+            <div className="w-full sm:w-72">
+              <ComboBox
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className={`${inputCls} pl-10`}
+                placeholder="Search or select route..."
+                options={routeOptions}
+                emptyText="No route found"
+                onType={(v) => setSearchTerm(v)}
+                onPick={(o) => setSearchTerm(o.value)}
+                onClear={() => setSearchTerm("")}
               />
             </div>
           </div>

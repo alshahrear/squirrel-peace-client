@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaStickyNote, FaTimes, FaPlus, FaMinus } from 'react-icons/fa';
+import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
 import PurchaseDuePaymentForm from './PurchaseDuePaymentForm';
 import { calcCompanyBalance } from '../../Software/Contact/Company/CompanyAccountAc';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
-import { DateInput } from '../Product/ProductUi';
-import { inputCls, labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
+import { inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
 
 const getTodayISO = () => {
     const d = new Date();
@@ -79,6 +79,47 @@ const getDueType = (p) =>
 
 const money = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const PurchaseDuePayment = () => {
     const { canAdd, canDelete } = useCan('purchase_due_payment');
     const [payments, setPayments] = useState([]);
@@ -100,7 +141,8 @@ const PurchaseDuePayment = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    const [filters, setFilters] = useState({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '', status: '' });
+    const [filters, setFilters] = useState({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '', paymentMethod: '', status: '' });
+    const [filtersOpen, setFiltersOpen] = useState(false);
 
     const showToast = (message, type = 'success') => (type === 'error' ? toast.error(message) : toast.success(message));
 
@@ -159,7 +201,9 @@ const PurchaseDuePayment = () => {
     const balance = (() => {
         const b = calcCompanyBalance(
             { purchases, bulkReturns, damageReturns, duePayments: payments, companies },
-            formData.company
+            formData.company,
+            null,
+            formData.companyContact
         );
         return { pay: b.net > 0 ? b.net : 0, get: b.net < 0 ? -b.net : 0 };
     })();
@@ -311,7 +355,12 @@ const PurchaseDuePayment = () => {
         setCurrentPage(1);
     };
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '', status: '' });
+        setFilters({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '', paymentMethod: '', status: '' });
+        setCurrentPage(1);
+    };
+
+    const setF = (patch) => {
+        setFilters((f) => ({ ...f, ...patch }));
         setCurrentPage(1);
     };
 
@@ -320,7 +369,32 @@ const PurchaseDuePayment = () => {
             const s = filters.company.toLowerCase();
             return c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
         })
-        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
+
+    const invoiceFilterOptions = (() => {
+        const s = (filters.invoiceNo || '').toLowerCase();
+        const exact = !!s && payments.some((p) => getInvoiceNo(p).toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const p of payments) {
+            const v = getInvoiceNo(p);
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !v.toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: v, sub: p.company || '', value: p });
+        }
+        return out.slice(0, 50);
+    })();
+
+    const methodFilterOptions = [
+        { value: '', label: 'All' },
+        ...[...new Set([...accountTypes, ...payments.map((p) => p.paymentMethod)].filter(Boolean))].map((m) => ({ value: m, label: m })),
+    ];
+    const statusFilterOptions = [
+        { value: '', label: 'All' },
+        { value: 'Pay', label: 'Pay' },
+        { value: 'Get', label: 'Get' },
+    ];
 
     const filteredPayments = payments.filter((p) => {
         if (filters.startDate && (!p.date || p.date < filters.startDate)) return false;
@@ -328,6 +402,7 @@ const PurchaseDuePayment = () => {
         if (filters.company && !p.company?.toLowerCase().includes(filters.company.toLowerCase())) return false;
         if (filters.companyContact && p.companyContact && p.companyContact !== filters.companyContact) return false;
         if (filters.invoiceNo && !getInvoiceNo(p).toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
+        if (filters.paymentMethod && p.paymentMethod !== filters.paymentMethod) return false;
         if (filters.status && getDueType(p) !== filters.status) return false;
         return true;
     });
@@ -343,13 +418,14 @@ const PurchaseDuePayment = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
-    const activeCount = ['startDate', 'endDate', 'company', 'invoiceNo', 'status'].filter((k) => filters[k]).length;
+    const activeCount = ['startDate', 'endDate', 'company', 'invoiceNo', 'paymentMethod', 'status'].filter((k) => filters[k]).length;
 
     const typePill = (p) => (getDueType(p) === 'Get' ? <Pill tone="brand">Get</Pill> : <Pill tone="rose">Pay</Pill>);
     const menuItems = (p) => [{ label: 'Delete', tone: 'danger', onClick: () => handleDelete(p._id) }];
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -392,46 +468,78 @@ const PurchaseDuePayment = () => {
                     />
                 )}
 
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-5">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                        >
+                            <FaRedo size={10} /> Clear All
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Company</span>
+                                <ComboBox
+                                    value={filters.company}
+                                    placeholder="Search or select company..."
+                                    options={companyFilterOptions}
+                                    emptyText="No company found"
+                                    onType={(v) => setF({ company: v, companyContact: '' })}
+                                    onPick={(o) => setF({ company: o.value.businessName, companyContact: o.value.contactNumber || '' })}
+                                    onClear={() => setF({ company: '', companyContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Invoice Number</span>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={invoiceFilterOptions}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setF({ invoiceNo: v })}
+                                    onPick={(o) => setF({ invoiceNo: getInvoiceNo(o.value) })}
+                                    onClear={() => setF({ invoiceNo: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Payment Method</span>
+                                <SelectBox value={filters.paymentMethod} options={methodFilterOptions} onChange={(v) => setF({ paymentMethod: v })} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Status</span>
+                                <SelectBox value={filters.status} options={statusFilterOptions} onChange={(v) => setF({ status: v })} placeholder="All" />
+                            </div>
+                        </div>
                     </div>
-                    <div>
-                        <label className={labelCls}>Invoice Number</label>
-                        <input type="text" name="invoiceNo" placeholder="Search invoice..." value={filters.invoiceNo} onChange={handleFilterChange} className={inputCls} />
-                    </div>
-                    <div>
-                        <label className={labelCls}>Status</label>
-                        <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                            <option value="">All</option>
-                            <option value="Pay">Pay</option>
-                            <option value="Get">Get</option>
-                        </select>
-                    </div>
-                    <ComboField
-                        label="Company"
-                        value={filters.company}
-                        placeholder="Search company..."
-                        options={companyFilterOptions}
-                        onType={(v) => {
-                            setFilters({ ...filters, company: v, companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters({ ...filters, company: '', companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ ...filters, company: o.raw.businessName, companyContact: o.raw.contactNumber || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                </FilterPanel>
+                </div>
 
                 {/* History */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">

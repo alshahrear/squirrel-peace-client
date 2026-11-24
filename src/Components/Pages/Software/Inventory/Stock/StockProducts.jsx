@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaChevronDown } from 'react-icons/fa';
+import { ComboBox, PopStyle } from '../../Product/ProductUi';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -97,18 +98,6 @@ const MiniQty = ({ label, total, info, tone, bg }) => {
     );
 };
 
-const STAT_TONE = {
-    brand: 'bg-brand-50 border-brand-100 text-brand-700',
-    emerald: 'bg-emerald-50 border-emerald-100 text-emerald-700',
-    amber: 'bg-amber-50 border-amber-100 text-amber-700',
-    slate: 'bg-slate-50 border-slate-200 text-slate-700',
-};
-const Stat = ({ label, value, tone = 'slate' }) => (
-    <div className={`rounded-xl border px-2 sm:px-3 py-1.5 sm:py-2.5 min-w-0 ${STAT_TONE[tone]}`}>
-        <div className="text-[10px] sm:text-[11px] font-medium opacity-80 truncate">{label}</div>
-        <div className="text-[13px] sm:text-lg font-bold truncate">{value}</div>
-    </div>
-);
 
 const Pager = ({ page, total, onChange }) => (
     <div className="flex items-center justify-between gap-3 pt-3">
@@ -137,6 +126,53 @@ const Pager = ({ page, total, onChange }) => (
         </div>
     </div>
 );
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const QTY_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'main', label: 'Main' },
+    { value: 'free', label: 'Free' },
+];
 
 const StockProducts = () => {
     const navigate = useNavigate();
@@ -187,26 +223,55 @@ const StockProducts = () => {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const filteredCompanyOptions = companies.filter((c) => {
-        const s = filters.company.toLowerCase();
-        return (
-            (c.businessName || '').toLowerCase().includes(s) ||
-            (c.contactNumber || '').toLowerCase().includes(s)
-        );
-    });
+    // নাম exact মিললে (select করার পর) সব company দেখাবে, না মিললে টাইপ অনুযায়ী filter
+    const filteredCompanyOptions = (() => {
+        const s = filters.company.trim().toLowerCase();
+        const exact = !!s && companies.some((c) => (c.businessName || '').trim().toLowerCase() === s);
+        return companies
+            .filter(
+                (c) =>
+                    exact ||
+                    !s ||
+                    (c.businessName || '').toLowerCase().includes(s) ||
+                    (c.contactNumber || '').toLowerCase().includes(s)
+            )
+            .slice(0, 200);
+    })();
     const getCompanyPhone = (p) =>
         p.companyContact ||
         companies.find((c) => (c.businessName || '').trim().toLowerCase() === (p.company || '').trim().toLowerCase())?.contactNumber ||
         '';
-    const filteredProductOptions = productOptions.filter((p) => {
-        if (!p.productName || p.isActive === false) return false;
-        const s = filters.product.toLowerCase();
-        return (
-            p.productName.toLowerCase().includes(s) ||
-            (p.company || '').toLowerCase().includes(s) ||
-            (p.companyContact || '').toLowerCase().includes(s)
-        );
-    });
+    const filteredProductOptions = (() => {
+        const s = filters.product.trim().toLowerCase();
+        const exact = !!s && productOptions.some((p) => (p.productName || '').trim().toLowerCase() === s);
+        return productOptions
+            .filter((p) => {
+                if (!p.productName || p.isActive === false) return false;
+                return (
+                    exact ||
+                    !s ||
+                    p.productName.toLowerCase().includes(s) ||
+                    (p.company || '').toLowerCase().includes(s) ||
+                    (p.companyContact || '').toLowerCase().includes(s)
+                );
+            })
+            .slice(0, 200);
+    })();
+
+    const productComboOptions = filteredProductOptions.map((p) => ({
+        key: p._id,
+        title: p.productName,
+        sub: `${p.company || 'N/A'}${getCompanyPhone(p) ? ` | ${getCompanyPhone(p)}` : ''}`,
+        raw: p,
+        value: p,
+    }));
+    const companyComboOptions = filteredCompanyOptions.map((c) => ({
+        key: c._id,
+        title: c.businessName,
+        sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+        raw: c,
+        value: c,
+    }));
 
     const handleSelectCompany = (c) => {
         setFilters({ company: c.businessName, companyContact: c.contactNumber || '', product: '' });
@@ -381,6 +446,7 @@ const StockProducts = () => {
                 origFreeQty: origFree,
                 availPaidQty: availPaid,
                 availFreeQty: availFree,
+                companyContact: (b.companyContact || purchase?.phone || purchase?.companyContact || '').toString().trim(),
             };
         });
     }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]);
@@ -391,7 +457,8 @@ const StockProducts = () => {
         stockRows.forEach((b, idx) => {
             const name = (b.productName || '').toString().trim();
             const company = (b.company || '').toString().trim();
-            const key = `${name.toLowerCase()}|${company.toLowerCase()}`;
+            const phone = (b.companyContact || '').toString().trim();
+            const key = `${name.toLowerCase()}|${company.toLowerCase()}|${phone.toLowerCase()}`;
             if (!map.has(key)) {
                 map.set(key, {
                     key,
@@ -457,7 +524,7 @@ const StockProducts = () => {
             return Math.max(endOfDay, createdTs(parent) + 1);
         };
         const batchById = new Map(stockRows.map((b) => [String(b._id), b]));
-        const pKey = (b) => `${(b.productName || '').toString().trim().toLowerCase()}|${(b.company || '').toString().trim().toLowerCase()}`;
+        const pKey = (b) => `${(b.productName || '').toString().trim().toLowerCase()}|${(b.company || '').toString().trim().toLowerCase()}|${(b.companyContact || '').toString().trim().toLowerCase()}`;
         const infoByKey = new Map(products.map((p) => [p.key, p.info]));
 
         const map = new Map();
@@ -477,6 +544,7 @@ const StockProducts = () => {
                     seq: seq++,
                     productName: list[0].productName,
                     company: list[0].company,
+                    companyContact: list[0].companyContact || '',
                     info: infoByKey.get(pk) || null,
                     main: 0,
                     free: 0,
@@ -726,6 +794,7 @@ const StockProducts = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             {/* Overall History Modal */}
             {historyOpen && (
                 <div className={`fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 transition-opacity duration-300 ${historyShow ? 'opacity-100' : 'opacity-0'}`}>
@@ -760,7 +829,7 @@ const StockProducts = () => {
                                                     <div className="flex items-start justify-between gap-2">
                                                         <div className="min-w-0">
                                                             <div className="font-bold text-slate-800 text-sm break-words">{e.productName}</div>
-                                                            <div className="text-xs text-slate-400">{e.company}</div>
+                                                            <div className="text-xs text-slate-400">{e.company}{e.companyContact ? ` | ${e.companyContact}` : ''}</div>
                                                         </div>
                                                         <span className="text-[11px] text-slate-500 whitespace-nowrap">{e.date || 'N/A'}</span>
                                                     </div>
@@ -804,7 +873,7 @@ const StockProducts = () => {
                                                         <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{e.date || 'N/A'}</td>
                                                         <td className="py-2.5 px-3 whitespace-nowrap">
                                                             <div className="font-semibold text-slate-800">{e.productName}</div>
-                                                            <div className="text-xs text-slate-400">{e.company}</div>
+                                                            <div className="text-xs text-slate-400">{e.company}{e.companyContact ? ` | ${e.companyContact}` : ''}</div>
                                                         </td>
                                                         <td className="py-2.5 px-3 whitespace-nowrap">
                                                             <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${st.cls}`}>
@@ -847,15 +916,6 @@ const StockProducts = () => {
                             History
                         </button>
                     </div>
-                    <div className="grid grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2.5">
-                        <Stat label={isSelectionMode ? 'Selected' : 'Products'} value={fmt(summaryRows.length)} tone="slate" />
-                        <Stat label="Main Qty" value={`${fmt(grandMain)} pcs`} tone="brand" />
-                        <Stat label="Free Qty" value={`${fmt(grandFree)} pcs`} tone="emerald" />
-                        <Stat label="Total Qty" value={`${fmt(grandTotal)} pcs`} tone="amber" />
-                        <div className="col-span-2 lg:col-span-1">
-                            <Stat label="Stock Value" value={`৳${fmt(grandValue)}`} tone="emerald" />
-                        </div>
-                    </div>
                 </div>
 
                 {/* Filters */}
@@ -864,13 +924,14 @@ const StockProducts = () => {
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
-                            className="sm:pointer-events-none h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700"
+                            aria-expanded={showFilters}
+                            className="h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px]">{activeCount}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <span className="sm:hidden text-slate-400 text-xs">{showFilters ? '▲' : '▼'}</span>
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex items-center gap-2">
                             {isSelectionMode && (
@@ -892,108 +953,68 @@ const StockProducts = () => {
                         </div>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         {/* Product */}
-                        <div className="relative" ref={productDropdownRef}>
-                            <label className={labelCls}>Product</label>
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    placeholder="Search or select product..."
-                                    autoComplete="off"
-                                    value={filters.product}
-                                    onFocus={() => setIsProductOpen(true)}
-                                    onChange={(e) => {
-                                        setFilters((prev) => ({ ...prev, product: e.target.value, company: '', companyContact: '' }));
-                                        setIsProductOpen(true);
-                                        setCurrentPage(1);
-                                    }}
-                                    className={`${inputCls} pr-9`}
-                                />
-                                {filters.product && (
-                                    <button type="button" onClick={handleClearProduct} aria-label="Clear product" className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-rose-500">
-                                        <FaTimes size={11} />
-                                    </button>
-                                )}
-                            </div>
-                            {isProductOpen && (
-                                <div className="absolute z-[60] left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-200 max-h-56 overflow-y-auto">
-                                    {filteredProductOptions.length > 0 ? (
-                                        filteredProductOptions.map((p) => (
-                                            <div key={p._id} onClick={() => handleSelectProduct(p)} className="px-3 py-2.5 hover:bg-brand-50 cursor-pointer border-b border-slate-50 last:border-none">
-                                                <div className="text-sm font-semibold text-slate-800">{p.productName}</div>
-                                                <div className="text-xs text-slate-500 mt-0.5">
-                                                    {p.company || 'N/A'}{getCompanyPhone(p) ? ` | ${getCompanyPhone(p)}` : ''}
-                                                </div>
-                                            </div>
-                                        ))
-                                    ) : (
-                                        <div className="px-3 py-3 text-xs text-slate-400 text-center">No product found</div>
-                                    )}
-                                </div>
-                            )}
+                        <div>
+                            <span className={labelCls}>Product</span>
+                            <ComboBox
+                                value={filters.product}
+                                placeholder="Search or select product..."
+                                options={productComboOptions}
+                                emptyText="No product found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => handleSelectProduct(o.raw)}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, product: '', company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
                         </div>
 
                         {/* Company */}
-                        <div className="relative" ref={companyDropdownRef}>
-                            <label className={labelCls}>Company</label>
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    placeholder="Search or select company..."
-                                    autoComplete="off"
-                                    value={filters.company}
-                                    onFocus={() => setIsCompanyOpen(true)}
-                                    onChange={(e) => {
-                                        setFilters((prev) => ({ ...prev, company: e.target.value, companyContact: '' }));
-                                        setIsCompanyOpen(true);
-                                        setCurrentPage(1);
-                                    }}
-                                    className={`${inputCls} pr-9`}
-                                />
-                                {filters.company && (
-                                    <button type="button" onClick={handleClearCompany} aria-label="Clear company" className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-rose-500">
-                                        <FaTimes size={11} />
-                                    </button>
-                                )}
-                            </div>
-                            {isCompanyOpen && (
-                                <div className="absolute z-[60] left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-200 max-h-56 overflow-y-auto">
-                                    {filteredCompanyOptions.length > 0 ? (
-                                        filteredCompanyOptions.map((c) => (
-                                            <div key={c._id} onClick={() => handleSelectCompany(c)} className="px-3 py-2.5 hover:bg-brand-50 cursor-pointer border-b border-slate-50 last:border-none">
-                                                <p className="text-sm font-semibold text-slate-800">{c.businessName}</p>
-                                                {c.contactNumber && <p className="text-xs text-slate-500 mt-0.5">{c.contactNumber}</p>}
-                                            </div>
-                                        ))
-                                    ) : (
-                                        <div className="px-3 py-3 text-xs text-slate-400 text-center">No company found</div>
-                                    )}
-                                </div>
-                            )}
+                        <div>
+                            <span className={labelCls}>Company</span>
+                            <ComboBox
+                                value={filters.company}
+                                placeholder="Search or select company..."
+                                options={companyComboOptions}
+                                emptyText="No company found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => handleSelectCompany(o.raw)}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
                         </div>
 
                         {/* Qty Type */}
                         <div>
-                            <label className={labelCls}>Qty Type</label>
-                            <select
+                            <span className={labelCls}>Qty Type</span>
+                            <SelectBox
                                 value={qtyType}
-                                onChange={(e) => { setQtyType(e.target.value); setCurrentPage(1); }}
-                                className={inputCls}
-                            >
-                                <option value="all">All</option>
-                                <option value="main">Main</option>
-                                <option value="free">Free</option>
-                            </select>
+                                options={QTY_OPTIONS}
+                                onChange={(v) => {
+                                    setQtyType(v);
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="All"
+                            />
                         </div>
 
                         {/* Hide empty */}
                         <div>
-                            <label className={labelCls}>Stock</label>
+                            <span className={labelCls}>Stock</span>
                             <button
                                 type="button"
                                 onClick={() => { setHideEmpty((v) => !v); setCurrentPage(1); }}
-                                className={`w-full h-10 px-3 text-sm font-semibold rounded-xl border transition ${hideEmpty
+                                className={`w-full h-10 px-3 text-sm font-semibold rounded-xl border transition cursor-pointer ${hideEmpty
                                     ? 'bg-brand-50 border-brand-300 text-brand-700'
                                     : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}
                             >
@@ -1005,11 +1026,33 @@ const StockProducts = () => {
 
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4">
-                    <div className="flex items-center justify-between mb-2 sm:mb-3 px-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3 px-1">
                         <h3 className="text-base sm:text-lg font-bold text-slate-800">Product Stock</h3>
                         <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full">
-                            {filtered.length} products
+                            {isSelectionMode ? `${fmt(summaryRows.length)} selected` : `${filtered.length} products`}
                         </span>
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
+                                Main
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandMain)} pcs</span>
+                            </span>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Free
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandFree)} pcs</span>
+                            </span>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-amber-50 text-amber-700 border-amber-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                Total
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandTotal)} pcs</span>
+                            </span>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Value
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">৳{fmt(grandValue)}</span>
+                            </span>
+                        </div>
                     </div>
 
                     {loading ? (

@@ -55,6 +55,7 @@ const buildItem = (product) => {
         _id: product._id,
         productName: product.productName || '',
         company: product.company || '',
+        companyContact: product.companyContact || '',
         sku: product.sku || null,
 
         sellPricePcs: sellingPrice,
@@ -240,7 +241,7 @@ const getCostBreakdown = (stock, qty) => {
 // price input with small total badge
 const PriceField = ({ label, total, tone, value, disabled, onChange }) => (
     <label className="block min-w-0">
-        <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-500 mb-1">
+        <span className="flex flex-wrap items-center justify-between gap-x-1 text-[10px] sm:text-[11px] font-medium text-slate-500 mb-0.5 sm:mb-1">
             <span className="truncate">{label}</span>
             <span className={`px-1.5 rounded text-[10px] font-bold whitespace-nowrap ${total > 0 ? tone : 'bg-slate-100 text-slate-400'}`}>
                 ৳{total.toFixed(2)}
@@ -255,7 +256,7 @@ const PriceField = ({ label, total, tone, value, disabled, onChange }) => (
             disabled={disabled}
             value={value}
             onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && onChange(e.target.value)}
-            className={inputCls}
+            className={`${inputCls} !py-1.5 sm:!py-2.5 !px-2`}
         />
     </label>
 );
@@ -276,9 +277,23 @@ const DamageStockAdd = () => {
         company: editingDamage?.company || '',
         category: editingDamage?.category || '',
         date: editingDamage?.damageDate || getFormattedToday(),
+        companyContact: editingDamage?.companyContact || '',
         collectedById: editingDamage?.collectedById || '',
         collectedBy: editingDamage?.collectedBy || '',
+        collectedByRole: editingDamage?.collectedByRole || '',
     });
+
+    const [meUser, setMeUser] = useState(null);
+    useEffect(() => {
+        fetch('http://localhost:5000/client/me')
+            .then((res) => res.json())
+            .then((d) => {
+                if (d && d.name) {
+                    setMeUser({ _id: 'dealer', name: d.isStaff ? d.dealerName || d.name : d.name, role: 'Super Admin' });
+                }
+            })
+            .catch(() => { });
+    }, []);
 
     const [deliveryMen, setDeliveryMen] = useState([]);
     const [customers, setCustomers] = useState([]);
@@ -291,7 +306,9 @@ const DamageStockAdd = () => {
         customer: editingDamage?.customer || '',
         company: editingDamage?.company || '',
         category: editingDamage?.category || '',
-        collectedBy: editingDamage?.collectedBy || '',
+        collectedBy: editingDamage?.collectedBy
+            ? `${editingDamage.collectedBy}${editingDamage.collectedByRole ? ` (${editingDamage.collectedByRole})` : ''}`
+            : '',
         product: '',
     });
     const updateSearch = (key, value) => setSearch((p) => ({ ...p, [key]: value }));
@@ -438,25 +455,32 @@ const DamageStockAdd = () => {
     const resetPageData = () => {
         setItems([]);
         setNote('');
-        setFormData((p) => ({ ...p, company: '', category: '', collectedById: '', collectedBy: '' }));
+        setFormData((p) => ({ ...p, company: '', companyContact: '', category: '', collectedById: '', collectedBy: '', collectedByRole: '' }));
         setPaymentOpen(false);
         setPaymentAmountTouched(false);
         setSearch((p) => ({ ...p, company: '', category: '', collectedBy: '', product: '' }));
     };
 
     // ---------- Collected By (Delivery Man, optional, customer select korle enable) ----------
-    const filteredDeliveryMen = deliveryMen
-        .filter((u) => u.role === 'Delivery Man' && u.isActive === true)
-        .filter((u) => matchesSearch(search.collectedBy, [u.name, u.phone]));
+    const meOption = meUser
+        ? [{ key: `me-${meUser._id}`, title: `${meUser.name} (${meUser.role})`, sub: '', raw: { _id: meUser._id, name: meUser.name, role: meUser.role } }]
+        : [];
+    const collectedOptions = [
+        ...meOption.filter((o) => o.title.toLowerCase().includes((search.collectedBy || '').toLowerCase())),
+        ...deliveryMen
+            .filter((u) => u.role === 'Delivery Man' && u.isActive === true)
+            .filter((u) => matchesSearch(search.collectedBy, [u.name, u.phone]))
+            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})${u.phone ? ` - ${u.phone}` : ''}`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
+    ];
 
-    const handleSelectCollectedBy = (u) => {
-        updateForm({ collectedById: u._id, collectedBy: u.name });
-        updateSearch('collectedBy', u.name);
+    const handleSelectCollectedBy = (o) => {
+        updateForm({ collectedById: o.raw._id, collectedBy: o.raw.name, collectedByRole: o.raw.role || '' });
+        updateSearch('collectedBy', o.title);
     };
 
     const handleClearCollectedBy = () => {
         updateSearch('collectedBy', '');
-        updateForm({ collectedById: '', collectedBy: '' });
+        updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
     };
 
     const handleSelectCustomer = (c) => {
@@ -467,7 +491,7 @@ const DamageStockAdd = () => {
             customerContact: c.contactNumber || '',
             customerAddress: c.address || '',
         });
-        updateSearch('customer', c.businessName);
+        updateSearch('customer', `${c.businessName}${c.contactNumber ? ` (${c.contactNumber})` : ''}`);
     };
 
     const handleClearCustomer = () => {
@@ -482,13 +506,13 @@ const DamageStockAdd = () => {
     );
 
     const handleSelectCompany = (c) => {
-        updateForm({ company: c.businessName });
-        updateSearch('company', c.businessName);
+        updateForm({ company: c.businessName, companyContact: c.contactNumber || '' });
+        updateSearch('company', `${c.businessName}${c.contactNumber ? ` (${c.contactNumber})` : ''}`);
         updateSearch('product', '');
     };
 
     const handleClearCompany = () => {
-        updateForm({ company: '' });
+        updateForm({ company: '', companyContact: '' });
         updateSearch('company', '');
         updateSearch('product', '');
     };
@@ -524,9 +548,9 @@ const DamageStockAdd = () => {
     const filteredProducts = products.filter((prod) => {
         if (!prod.productName) return false;
         if (prod.isActive !== true) return false;
-        if (formData.company && prod.company !== formData.company) return false;
+        if (formData.company && (prod.company !== formData.company || (formData.companyContact && prod.companyContact && prod.companyContact !== formData.companyContact))) return false;
         if (formData.category && prod.category !== formData.category) return false;
-        if (items.some((i) => i._id === prod._id || i.productName === prod.productName)) return false;
+        if (items.some((i) => String(i._id) === String(prod._id))) return false;
         return matchesSearch(search.product, [prod.productName, prod.sku]);
     });
 
@@ -590,7 +614,10 @@ const DamageStockAdd = () => {
             const n = (v) => Number(v) || 0;
             const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
             const name = String(formData.customer || '').trim().toLowerCase();
-            const same = (a) => String(a || '').trim().toLowerCase() === name;
+            const myPhone = String(formData.customerContact || '').trim();
+            const same = (a, ph) =>
+                String(a || '').trim().toLowerCase() === name &&
+                (!ph || !myPhone || String(ph).trim() === myPhone);
             const itemAmt = (it) =>
                 Number(it.itemTotal ?? it.subtotal ?? (n(it.sellPricePcs ?? it.sellPrice) * n(it.totalQty))) || 0;
             const sumItems = (list) => (list || []).reduce((s, it) => s + itemAmt(it), 0);
@@ -624,7 +651,7 @@ const DamageStockAdd = () => {
 
             // Sales payments
             sales.forEach((s) => {
-                if (!same(s.customer)) return;
+                if (!same(s.customer, s.phone)) return;
                 if (s.paidAmount === undefined || s.paidAmount === null || s.paidAmount === '' || !s.paymentMethod) return;
                 const prev = n(s.previousBalanceAmount);
                 const payable =
@@ -645,7 +672,7 @@ const DamageStockAdd = () => {
 
             // Sales return
             sales.forEach((s) => {
-                if (!same(s.customer)) return;
+                if (!same(s.customer, s.phone)) return;
                 (s.returnHistory || []).forEach((ret) => {
                     const amt = n(ret.totalReturnAmount);
                     const rec = ret.payment ? n(ret.payment.amount) : 0;
@@ -656,7 +683,7 @@ const DamageStockAdd = () => {
 
             // Bulk return
             bulks.forEach((b) => {
-                if (!same(b.customer)) return;
+                if (!same(b.customer, b.phone)) return;
                 const adj =
                     b.fromSales === true
                         ? n(sales.find((s) => String(s._id) === String(b.saleId))?.returnAdjustmentAmount)
@@ -669,7 +696,7 @@ const DamageStockAdd = () => {
 
             // Damage (standalone) - edit hole nijer entry bad
             damages.forEach((d) => {
-                if (!d.customer || !same(d.customer)) return;
+                if (!d.customer || !same(d.customer, d.phone)) return;
                 if (isEditMode && String(d._id) === String(editId)) return;
                 const amt = n(d.damageAmount) || n(d.returnAmount) || sumItems(d.items);
                 const rec = d.payment ? n(d.payment.amount) : 0;
@@ -679,7 +706,7 @@ const DamageStockAdd = () => {
 
             // Damage (from sales)
             sales.forEach((s) => {
-                if (!same(s.customer)) return;
+                if (!same(s.customer, s.phone)) return;
                 if (s.status !== 'Delivered' || !(s.damageItems || []).length) return;
                 const amt = sumItems(s.damageItems);
                 const adj = n(s.damageAdjustmentAmount);
@@ -690,7 +717,7 @@ const DamageStockAdd = () => {
 
             // Customer due payment
             duePays.forEach((p) => {
-                if (!same(p.customer)) return;
+                if (!same(p.customer, p.customerContact)) return;
                 const amt = r2(n(p.amount));
                 const isPay = p.type === 'Pay' || p.status === 'Pay' || p.paymentAccount?.dueType === 'Pay';
                 if (isPay) get += amt;
@@ -729,6 +756,7 @@ const DamageStockAdd = () => {
         }
 
         if (!formData.date) return showToast('Date is required!', true);
+        if (formData.customerId && !formData.collectedBy) return showToast('Collected By is required!', true);
         if (items.length === 0) return showToast('Please add at least one product!', true);
         if (items.some((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0)) {
             return showToast('Each product must have a valid quantity!', true);
@@ -797,6 +825,7 @@ const DamageStockAdd = () => {
             productId: i._id,
             productName: i.productName,
             company: i.company,
+            companyContact: i.companyContact || '',
             sku: i.sku,
             sellPricePcs: isStockMode ? 0 : roundTo2(i.sellPricePcs),
             sellPriceUnit: isStockMode ? 0 : roundTo2(i.sellPriceUnit),
@@ -825,10 +854,12 @@ const DamageStockAdd = () => {
             phone: formData.customerContact,
             address: formData.customerAddress,
             company: formData.company,
+            companyContact: formData.companyContact || '',
             category: formData.category,
             damageDate: formData.date,
             collectedById: formData.customerId ? (formData.collectedById || '') : '',
             collectedBy: formData.customerId ? (formData.collectedBy || '') : '',
+            collectedByRole: formData.customerId ? (formData.collectedByRole || '') : '',
             payment: paymentData,
             items: itemsPayload,
             damageAmount,
@@ -911,7 +942,7 @@ const DamageStockAdd = () => {
                                 }))}
                                 onType={(text) => {
                                     updateSearch('company', text);
-                                    updateForm({ company: '' });
+                                    updateForm({ company: '', companyContact: '' });
                                 }}
                                 onClear={handleClearCompany}
                                 onPick={(o) => handleSelectCompany(o.raw)}
@@ -937,22 +968,17 @@ const DamageStockAdd = () => {
 
                             <Combo
                                 label="Collected By"
-                                hint={!formData.customerId ? '(Select customer first)' : '(Optional)'}
+                                hint={!formData.customerId ? '(Select customer first)' : '*'}
                                 disabled={!formData.customerId}
                                 placeholder={formData.customerId ? 'Search or select delivery man...' : 'Select a customer first...'}
                                 value={search.collectedBy}
-                                options={filteredDeliveryMen.map((u) => ({
-                                    key: u._id,
-                                    title: u.name,
-                                    sub: u.phone ? `📞 ${u.phone}` : '',
-                                    raw: u,
-                                }))}
+                                options={collectedOptions}
                                 onType={(text) => {
                                     updateSearch('collectedBy', text);
-                                    updateForm({ collectedById: '', collectedBy: '' });
+                                    updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
                                 }}
                                 onClear={handleClearCollectedBy}
-                                onPick={(o) => handleSelectCollectedBy(o.raw)}
+                                onPick={(o) => handleSelectCollectedBy(o)}
                             />
                         </div>
 
@@ -964,7 +990,7 @@ const DamageStockAdd = () => {
                                 options={filteredProducts.map((p) => ({
                                     key: p._id,
                                     title: p.productName,
-                                    sub: `Company: ${p.company}${p.category ? ` | Category: ${p.category}` : ''}${p.sellingPrice ? ` | ৳${p.sellingPrice}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
+                                    sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sellingPrice ? ` | ৳${p.sellingPrice}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
                                     raw: p,
                                 }))}
                                 onType={(text) => updateSearch('product', text)}
@@ -989,11 +1015,11 @@ const DamageStockAdd = () => {
                             const unitLabel = item.unit || 'Pcs';
                             const id = item.uniqueId;
                             return (
-                                <div key={id} className="bg-white rounded-2xl border border-slate-200 p-4">
-                                    <div className="flex items-start justify-between gap-3 mb-3">
+                                <div key={id} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                                    <div className="flex items-start justify-between gap-3 mb-2">
                                         <div className="min-w-0">
                                             <p className="font-bold text-slate-800 truncate">{item.productName}</p>
-                                            <p className="text-xs text-slate-500">{item.company}</p>
+                                            <p className="text-xs text-slate-500">{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</p>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             <div className="text-right">
@@ -1004,21 +1030,21 @@ const DamageStockAdd = () => {
                                                 type="button"
                                                 aria-label="Remove product"
                                                 onClick={() => handleRemoveItem(id)}
-                                                className="w-10 h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
                                             >
                                                 ✕
                                             </button>
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-2 gap-2 sm:gap-3">
                                         {/* Main */}
-                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
-                                            <p className="text-xs font-bold text-brand-700 mb-2">
+                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                            <p className="text-[11px] sm:text-xs font-bold text-brand-700 mb-1.5">
                                                 Main · Total {item.totalQty}
                                                 {isStockMode && <span className="ml-1 text-slate-500 font-semibold">· Stock {st ? st.paid : '...'}</span>}
                                             </p>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                                 <QtyField label={unitLabel} value={item.unitQty} onChange={num(id, 'unitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num(id, 'subQty')} />}
                                                 <QtyField label="Pcs" value={item.pcsQty} onChange={num(id, 'pcsQty')} />
@@ -1026,12 +1052,12 @@ const DamageStockAdd = () => {
                                         </div>
 
                                         {/* Free */}
-                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
-                                            <p className="text-xs font-bold text-emerald-700 mb-2">
+                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
+                                            <p className="text-[11px] sm:text-xs font-bold text-emerald-700 mb-1.5">
                                                 Free · Total {item.freeQty}
                                                 {isStockMode && <span className="ml-1 text-slate-500 font-semibold">· Stock {st ? st.free : '...'}</span>}
                                             </p>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                                                 <QtyField label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
                                                 <QtyField label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
@@ -1041,7 +1067,7 @@ const DamageStockAdd = () => {
 
                                     {/* Sell price (customer mode) */}
                                     {!isStockMode && (
-                                        <div className={`mt-3 grid grid-cols-1 ${item.parentMode ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3`}>
+                                        <div className={`mt-2 sm:mt-3 grid ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 sm:gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-2 sm:p-3`}>
                                             <PriceField
                                                 label={`Sell Price (${unitLabel})`}
                                                 total={getUnitTotal(item)}
@@ -1073,7 +1099,7 @@ const DamageStockAdd = () => {
 
                                     {/* Cost breakdown (stock mode) */}
                                     {breakdown.length > 0 && (
-                                        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+                                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] sm:text-[11px]">
                                             <span className="font-bold text-slate-500 uppercase text-[10px]">Stock source:</span>
                                             {breakdown.map((l) => (
                                                 <span key={l.batchNo} className="px-2 py-0.5 rounded-md border border-brand-100 bg-brand-50 text-brand-700 font-semibold whitespace-nowrap">
@@ -1097,7 +1123,7 @@ const DamageStockAdd = () => {
 
                     {/* Damage Payment (shudhu customer select thakle, optional) */}
                     {formData.customerId && (
-                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 sm:p-5">
+                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <h3 className="text-base font-bold text-emerald-800">Damage Payment</h3>

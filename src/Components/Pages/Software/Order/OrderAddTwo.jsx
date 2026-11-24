@@ -1,0 +1,577 @@
+import React from 'react';
+import { DateInput } from '../Product/ProductUi';
+import {
+    SearchSelect,
+    MoneyInput,
+    QtyBox,
+    DeleteBtn,
+    SellUnitCell,
+    SellPcsCell,
+    unitLabelOf,
+    CELL,
+    CELL_TXT,
+    NO_SPIN,
+    inputCls,
+    labelCls,
+    labelToISO,
+} from './OrderAddOne';
+
+// Tone gulo full class name hishebe lekha, jate Tailwind chinte pare
+const TONES = {
+    violet: {
+        qty: 'violet',
+        btn: 'bg-violet-600 hover:bg-violet-700',
+        panel: 'bg-violet-50/50 border-violet-100',
+        title: 'text-violet-800',
+        sub: 'text-violet-700',
+        on: 'bg-violet-500',
+        pill: 'bg-violet-100 text-violet-700 border-violet-200',
+        wrap: 'border-violet-200',
+        head: 'bg-violet-100/70 border-violet-200 text-violet-800',
+        divide: 'divide-violet-100',
+        hover: 'hover:bg-violet-50/50',
+        chip: 'bg-violet-50 text-violet-700 border-violet-100',
+    },
+    red: {
+        qty: 'red',
+        btn: 'bg-rose-600 hover:bg-rose-700',
+        panel: 'bg-red-50/50 border-red-100',
+        title: 'text-red-800',
+        sub: 'text-red-700',
+        on: 'bg-red-500',
+        pill: 'bg-red-100 text-red-700 border-red-200',
+        wrap: 'border-red-200',
+        head: 'bg-red-100/70 border-red-200 text-red-800',
+        divide: 'divide-red-100',
+        hover: 'hover:bg-red-50/50',
+        chip: 'bg-red-50 text-red-700 border-red-100',
+    },
+};
+
+const Switch = ({ on, onClick, onCls }) => (
+    <button type="button" role="switch" aria-checked={on} onClick={onClick} className="h-10 flex items-center cursor-pointer">
+        <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${on ? onCls : 'bg-slate-300'}`}>
+            <span className={`inline-block h-[18px] w-[18px] transform rounded-full bg-white shadow transition-transform ${on ? 'translate-x-6' : 'translate-x-1'}`} />
+        </span>
+    </button>
+);
+
+// =====================================================
+// Damage ar Return dutor table ek-i design, tai ekta shared component
+// =====================================================
+const AdjustRow = ({ item, t, c, onChange, onRemove }) => {
+    const set = (field) => (v) => onChange(item.uniqueId, field, v);
+    const unit = item.unit || 'Pcs';
+
+    return (
+        <tr className={`${t.hover} transition-colors`}>
+            <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
+            <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
+
+            {/* Unit Qty */}
+            <td className={CELL}>
+                <div className="space-y-1.5">
+                    <QtyBox tone={t.qty} value={item.unitQty} unit={unit} title="Unit" onChange={set('unitQty')} />
+                    {item.parentMode && (
+                        <QtyBox sub tone={t.qty} value={item.subQty ?? ''} unit={item.subUnit} title="Sub Unit" onChange={set('subQty')} />
+                    )}
+                </div>
+                <p className={`mt-1.5 text-[11px] font-semibold ${Number(item.totalQty) > 0 ? t.sub : 'text-slate-400'}`}>
+                    Total: {item.totalQty ?? 0}
+                </p>
+            </td>
+
+            {/* PCS Qty */}
+            <td className={CELL}>
+                <QtyBox tone={t.qty} value={item.pcsQty} unit="Pcs" title="Pcs" onChange={set('pcsQty')} />
+            </td>
+
+            {/* Free Unit */}
+            <td className={CELL}>
+                <div className="space-y-1.5">
+                    <QtyBox tone="green" value={item.freeUnitQty} unit={unit} title="Unit" onChange={set('freeUnitQty')} />
+                    {item.parentMode && (
+                        <QtyBox sub tone="green" value={item.freeSubQty ?? ''} unit={item.subUnit} title="Sub Unit" onChange={set('freeSubQty')} />
+                    )}
+                </div>
+                <p className={`mt-1.5 text-[11px] font-semibold ${Number(item.freeQty) > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                    Total: {item.freeQty ?? 0}
+                </p>
+            </td>
+
+            {/* Free PCS */}
+            <td className={CELL}>
+                <QtyBox tone="green" value={item.freePcsQty} unit="Pcs" title="Pcs" onChange={set('freePcsQty')} />
+            </td>
+
+            <SellUnitCell item={item} c={c} onChange={onChange} />
+            <SellPcsCell item={item} c={c} onChange={onChange} />
+
+            <td className={`${CELL_TXT} font-bold text-emerald-700 whitespace-nowrap tabular-nums`}>
+                {c.getRowGross(item).toFixed(2)}
+            </td>
+
+            <td className={`${CELL} px-0.5 text-center`}>
+                <DeleteBtn onClick={() => onRemove(item.uniqueId)} />
+            </td>
+        </tr>
+    );
+};
+
+const AdjustBlock = ({
+    c,
+    t,
+    id,
+    title,
+    iconPath,
+    open,
+    setOpen,
+    enabled,
+    disabledTip,
+    items,
+    toAdjust,
+    setToAdjust,
+    adjustLabel,
+    totalValue,
+    company,
+    category,
+    product,
+    onItemChange,
+    onItemRemove,
+}) => (
+    <div className="mt-8">
+        <button
+            type="button"
+            disabled={!enabled}
+            title={!enabled ? disabledTip : ''}
+            aria-expanded={open && enabled}
+            onClick={() => enabled && setOpen((prev) => !prev)}
+            className={`w-full sm:w-auto justify-between sm:justify-start flex items-center gap-2 h-9 sm:h-11 px-4 sm:px-5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold text-white transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${t.btn}`}
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-4 h-4">
+                <path strokeLinecap="round" strokeLinejoin="round" d={iconPath} />
+            </svg>
+            {title}
+            {items.length > 0 && <span className="px-2 py-0.5 rounded-full bg-white/20 text-xs font-bold">{items.length}</span>}
+            <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2}
+                stroke="currentColor"
+                className={`w-4 h-4 transition-transform duration-200 ${open && enabled ? 'rotate-180' : ''}`}
+            >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+            </svg>
+        </button>
+
+        {!enabled && disabledTip && <p className="mt-1.5 text-[11px] text-slate-400">{disabledTip}</p>}
+
+        {open && enabled && (
+            <div
+                id={id}
+                className={`mt-4 scroll-mt-6 border rounded-2xl p-3 sm:p-5 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_label]:!text-xs ${t.panel}`}
+            >
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-3">
+                    <h3 className={`text-sm sm:text-base font-bold ${t.title}`}>{title}</h3>
+                    {items.length > 0 && (
+                        <span className={`px-3.5 py-1 rounded-full border text-sm font-bold tabular-nums ${t.pill}`}>
+                            Total Value: ৳{totalValue.toFixed(2)}
+                        </span>
+                    )}
+                </div>
+
+                <div className={`mb-3 sm:mb-4 flex items-center justify-between gap-3 rounded-xl border bg-white/70 px-3 ${t.wrap}`}>
+                    <span className={`text-[11px] sm:text-sm font-semibold ${t.sub}`}>{adjustLabel}</span>
+                    <Switch on={toAdjust} onCls={t.on} onClick={() => setToAdjust((prev) => !prev)} />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+                    <SearchSelect
+                        label="Filter by Company"
+                        placeholder="Search company..."
+                        searchValue={company.search}
+                        onSearchChange={company.setSearch}
+                        onClear={company.onClear}
+                        onSelect={company.onSelect}
+                        items={company.items}
+                        getKey={(comp) => comp._id}
+                        emptyText="No company found"
+                        renderItem={(comp) => (
+                            <>
+                                <p className="text-sm font-semibold text-slate-800">{comp.businessName}</p>
+                                {comp.contactNumber && <p className="text-xs text-slate-500 mt-0.5">{comp.contactNumber}</p>}
+                            </>
+                        )}
+                    />
+
+                    <SearchSelect
+                        label="Filter by Category"
+                        placeholder="Search category..."
+                        searchValue={category.search}
+                        onSearchChange={category.setSearch}
+                        onClear={category.onClear}
+                        onSelect={category.onSelect}
+                        items={category.items}
+                        getKey={(cat) => cat._id}
+                        emptyText="No active category found"
+                        renderItem={(cat) => <p className="text-sm font-semibold text-slate-800">{cat.name}</p>}
+                    />
+
+                    <SearchSelect
+                        label={product.label}
+                        placeholder="Search product..."
+                        searchValue={product.search}
+                        onSearchChange={product.setSearch}
+                        onClear={() => product.setSearch('')}
+                        onSelect={product.onSelect}
+                        items={product.items}
+                        getKey={(prod) => prod._id}
+                        emptyText="No matching product found"
+                        renderItem={(prod) => (
+                            <div className="flex justify-between items-center gap-3">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-slate-800">{prod.productName}</p>
+                                    <p className="text-xs text-slate-500 mt-0.5 break-words">
+                                        Company: {prod.company}{prod.companyContact ? ` (${prod.companyContact})` : ''}
+                                        {prod.category ? ` | Category: ${prod.category}` : ''}
+                                    </p>
+                                </div>
+                                {prod.sku && (
+                                    <span className={`text-xs px-2.5 py-1 rounded-lg font-medium border shrink-0 ${t.chip}`}>
+                                        SKU: {prod.sku}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    />
+                </div>
+
+                {items.length > 0 ? (
+                    <div className={`pa-cards relative mt-5 overflow-x-auto rounded-2xl border bg-white ${t.wrap}`}>
+                        <table className="w-full min-w-[1180px] table-fixed text-left border-collapse">
+                            <colgroup>
+                                <col style={{ width: '14%' }} />
+                                <col style={{ width: '9%' }} />
+                                <col style={{ width: '12%' }} />
+                                <col style={{ width: '8%' }} />
+                                <col style={{ width: '12%' }} />
+                                <col style={{ width: '8%' }} />
+                                <col style={{ width: '11%' }} />
+                                <col style={{ width: '9%' }} />
+                                <col style={{ width: '10%' }} />
+                                <col style={{ width: '7%' }} />
+                            </colgroup>
+                            <thead>
+                                <tr className={`border-b text-xs font-semibold ${t.head}`}>
+                                    <th className="py-3 px-2">Product Name</th>
+                                    <th className="py-3 px-2">Company</th>
+                                    <th className="py-3 px-2">Unit Qty</th>
+                                    <th className="py-3 px-2">PCS Qty</th>
+                                    <th className="py-3 px-2">Free Unit</th>
+                                    <th className="py-3 px-2">Free PCS</th>
+                                    <th className="py-3 px-2">Sell ({unitLabelOf(items)})</th>
+                                    <th className="py-3 px-2">Sell (PCS)</th>
+                                    <th className="py-3 px-2">Item Total</th>
+                                    <th className="py-3 px-1 text-center"><span className="sr-only">Action</span></th>
+                                </tr>
+                            </thead>
+                            <tbody className={`divide-y text-sm ${t.divide}`}>
+                                {items.map((item) => (
+                                    <AdjustRow key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} />
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : (
+                    <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white/60 py-8 px-4 text-center text-sm text-slate-400">
+                        No product added yet. Select a product above.
+                    </div>
+                )}
+            </div>
+        )}
+    </div>
+);
+
+// =====================================================
+// BULK RETURN
+// =====================================================
+export const ReturnSection = ({ c }) => (
+    <AdjustBlock
+        c={c}
+        t={TONES.violet}
+        title="Bulk Return Product"
+        iconPath="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"
+        open={c.returnProductOpen}
+        setOpen={c.setReturnProductOpen}
+        enabled={c.hasMainProduct}
+        disabledTip={c.disabledTip}
+        items={c.returnItems}
+        toAdjust={c.addReturnToAdjustment}
+        setToAdjust={c.setAddReturnToAdjustment}
+        adjustLabel="Add to the Return Adjustment"
+        totalValue={c.returnTotalValue}
+        company={{
+            search: c.returnSearch.company,
+            setSearch: (text) => c.setReturnSearch((prev) => ({ ...prev, company: text })),
+            onClear: c.handleClearReturnCompany,
+            onSelect: c.handleSelectReturnCompany,
+            items: c.filteredReturnCompanies,
+        }}
+        category={{
+            search: c.returnSearch.category,
+            setSearch: (text) => c.setReturnSearch((prev) => ({ ...prev, category: text })),
+            onClear: c.handleClearReturnCategory,
+            onSelect: c.handleSelectReturnCategory,
+            items: c.filteredReturnCategories,
+        }}
+        product={{
+            label: 'Select Return Product',
+            search: c.returnSearch.product,
+            setSearch: (text) => c.setReturnSearch((prev) => ({ ...prev, product: text })),
+            onSelect: c.handleAddReturnProduct,
+            items: c.filteredReturnProducts,
+        }}
+        onItemChange={c.handleReturnItemChange}
+        onItemRemove={c.handleRemoveReturnItem}
+    />
+);
+
+// =====================================================
+// DAMAGE PRODUCT
+// =====================================================
+export const DamageSection = ({ c }) => (
+    <AdjustBlock
+        c={c}
+        t={TONES.red}
+        id="damage-section"
+        title="Damage Product"
+        iconPath="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+        open={c.damageProductOpen}
+        setOpen={c.setDamageProductOpen}
+        enabled={c.hasMainProduct}
+        disabledTip={c.disabledTip}
+        items={c.damageItems}
+        toAdjust={c.addDamageToAdjustment}
+        setToAdjust={c.setAddDamageToAdjustment}
+        adjustLabel="Add to the Damage Adjustment"
+        totalValue={c.damageTotalValue}
+        company={{
+            search: c.damageSearch.company,
+            setSearch: (text) => c.setDamageSearch((prev) => ({ ...prev, company: text })),
+            onClear: c.handleClearDamageCompany,
+            onSelect: c.handleSelectDamageCompany,
+            items: c.filteredDamageCompanies,
+        }}
+        category={{
+            search: c.damageSearch.category,
+            setSearch: (text) => c.setDamageSearch((prev) => ({ ...prev, category: text })),
+            onClear: c.handleClearDamageCategory,
+            onSelect: c.handleSelectDamageCategory,
+            items: c.filteredDamageCategories,
+        }}
+        product={{
+            label: 'Select Damage Product',
+            search: c.damageSearch.product,
+            setSearch: (text) => c.setDamageSearch((prev) => ({ ...prev, product: text })),
+            onSelect: c.handleAddDamageProduct,
+            items: c.filteredDamageProducts,
+        }}
+        onItemChange={c.handleDamageItemChange}
+        onItemRemove={c.handleRemoveDamageItem}
+    />
+);
+
+// =====================================================
+// ORDER NOTE
+// =====================================================
+export const OrderNoteSection = ({ c }) => {
+    const { orderNote, setOrderNote } = c;
+    return (
+        <div className="mt-8">
+            <label className={labelCls}>Order Note</label>
+            <textarea
+                rows="2"
+                placeholder="Write any note about this order..."
+                value={orderNote}
+                onChange={(e) => setOrderNote(e.target.value)}
+                className={`${inputCls} resize-y !text-xs !py-1.5 !min-h-0 h-14 sm:h-auto sm:!text-base sm:!py-2.5`}
+            />
+        </div>
+    );
+};
+
+// =====================================================
+// PAYMENT
+// =====================================================
+export const PaymentSection = ({ c }) => {
+    const {
+        showPayment,
+        paymentSectionRef,
+        payableAmount,
+        deliveryDateValue,
+        handleDeliveryDateChange,
+        paymentAmount,
+        setPaymentAmount,
+        setPaymentAmountTouched,
+        paymentAccountType,
+        setPaymentAccountType,
+        selectedAccountKey,
+        setSelectedAccountKey,
+        savePaymentMethod,
+        setSavePaymentMethod,
+        handleSavePaymentToggle,
+        persistPaymentMethod,
+        accountTypes,
+        uniqueAccounts,
+        getAccountKey,
+        paymentNote,
+        setPaymentNote,
+    } = c;
+
+    if (!showPayment) return null;
+
+    const paying = payableAmount < 0;
+    const canSave = !!(paymentAccountType && selectedAccountKey);
+
+    const onAmount = (v) => {
+        if (/^\d*\.?\d{0,2}$/.test(v)) {
+            setPaymentAmount(v);
+            setPaymentAmountTouched(true);
+        }
+    };
+
+    const accountLabel = (inv) =>
+        inv.accountType === 'Bank'
+            ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch})`
+            : inv.accountType === 'Mobile Banking'
+                ? `${inv.accountName} - ${inv.accountNumber}`
+                : 'Cash';
+
+    return (
+        <div
+            ref={paymentSectionRef}
+            className="mt-8 scroll-mt-6 bg-emerald-50/50 border border-emerald-100 rounded-2xl p-3 sm:p-5 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_select]:!text-xs max-sm:[&_select]:!py-2 max-sm:[&_label]:!text-xs"
+        >
+            <div className="flex flex-nowrap items-center justify-between gap-2 sm:gap-4 mb-3">
+                <h3 className="text-sm sm:text-base font-bold text-emerald-800">Received Payment</h3>
+
+                <label
+                    className={`min-h-10 flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-semibold whitespace-nowrap ${canSave ? 'text-emerald-700 cursor-pointer' : 'text-slate-400 cursor-not-allowed'}`}
+                    title={canSave ? '' : 'আগে Payment Method ও Account select করুন'}
+                >
+                    <input
+                        type="checkbox"
+                        checked={savePaymentMethod}
+                        disabled={!canSave}
+                        onChange={(e) => handleSavePaymentToggle(e.target.checked)}
+                        className="w-5 h-5 shrink-0 accent-emerald-600 cursor-pointer disabled:cursor-not-allowed"
+                    />
+                    Save <span className="hidden sm:inline">Payment </span>Method
+                </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {/* Ami customer ke dibo hole ei bar dekhabe */}
+                {paying && (
+                    <div className="col-span-full flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                        <span className="text-xs sm:text-sm font-semibold text-rose-700">Payable Amount</span>
+                        <span className="text-base font-extrabold text-rose-700 tabular-nums">৳ {Math.abs(payableAmount).toFixed(2)}</span>
+                    </div>
+                )}
+
+                {/* Delivered Date */}
+                <div>
+                    <span className={labelCls}>Delivered Date <span className="text-rose-500">*</span></span>
+                    <DateInput
+                        name="deliveryDate"
+                        value={labelToISO(deliveryDateValue)}
+                        onChange={handleDeliveryDateChange}
+                        placeholder="Select delivered date"
+                    />
+                </div>
+
+                {/* Payment Amount */}
+                <div>
+                    <label className={labelCls}>
+                        {paying ? 'My Payment' : 'Received Amount'} <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400 pointer-events-none">৳</span>
+                        <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            placeholder="0"
+                            value={paymentAmount}
+                            onChange={(e) => onAmount(e.target.value)}
+                            className={`${inputCls} pl-6 sm:pl-7 !pr-2 sm:!pr-3 ${NO_SPIN}`}
+                        />
+                    </div>
+                    {paying && <p className="text-[11px] text-slate-500 mt-1">How much you gave the customer</p>}
+                </div>
+
+                {/* Method */}
+                <div>
+                    <label className={labelCls}>
+                        Receive Method <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                        value={paymentAccountType}
+                        onChange={(e) => {
+                            const v = e.target.value;
+                            setPaymentAccountType(v);
+                            setSelectedAccountKey(v && v !== 'Bank' && v !== 'Mobile Banking' ? 'cash' : '');
+                            if (savePaymentMethod) {
+                                setSavePaymentMethod(false);
+                                persistPaymentMethod(false, '', '');
+                            }
+                        }}
+                        className={`${inputCls} cursor-pointer !px-2 sm:!px-3`}
+                    >
+                        <option value="">Method...</option>
+                        {accountTypes.map((type) => (
+                            <option key={type} value={type}>{type}</option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Account */}
+                <div>
+                    <label className={labelCls}>
+                        Account <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                        value={selectedAccountKey}
+                        onChange={(e) => {
+                            setSelectedAccountKey(e.target.value);
+                            if (savePaymentMethod) persistPaymentMethod(true, paymentAccountType, e.target.value);
+                        }}
+                        disabled={!paymentAccountType}
+                        className={`${inputCls} cursor-pointer !px-2 sm:!px-3`}
+                    >
+                        <option value="">{paymentAccountType ? 'Account...' : 'Select method first'}</option>
+                        {uniqueAccounts.map((inv) => {
+                            const key = getAccountKey(inv);
+                            return <option key={key} value={key}>{accountLabel(inv)}</option>;
+                        })}
+                    </select>
+                </div>
+            </div>
+
+            <div className="mt-4">
+                <label className={labelCls}>
+                    Payment Note <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <textarea
+                    rows="2"
+                    placeholder="Payment note..."
+                    value={paymentNote}
+                    onChange={(e) => setPaymentNote(e.target.value)}
+                    className={`${inputCls} resize-y !text-sm !py-2 sm:!text-base sm:!py-2.5`}
+                />
+            </div>
+        </div>
+    );
+};

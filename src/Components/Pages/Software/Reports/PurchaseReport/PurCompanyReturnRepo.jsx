@@ -1,8 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
+// PurCompanyReturnRepo.jsx
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaTimes, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUndoAlt } from 'react-icons/fa';
+import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
 const n = (v) => Number(v) || 0;
+const fmt = (v) => n(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+const EMPTY_FILTERS = {
+    startDate: '',
+    endDate: '',
+    invoiceNo: '',
+    company: '',
+    companyContact: '',
+    type: '',
+};
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -48,34 +60,78 @@ const getTime = (v) => {
     return d ? d.getTime() : 0;
 };
 
-const LINE_COLORS = {
-    Main: 'text-orange-600',
-    Free: 'text-emerald-600',
-    'Others Free': 'text-amber-600',
+const LINE_TONES = {
+    Main: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
+    Free: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
+    'Others Free': { l: 'text-amber-500', v: 'text-amber-700', c: 'bg-amber-50 text-amber-700' },
 };
 
-// "Main: 2 Bundle 1 Pcs (11)" format
-const QtyCell = ({ lines }) => {
-    if (!lines || lines.length === 0) return <span className="text-gray-300">N/A</span>;
+// "Main  2 Bundle 1 Pcs (11)"
+const QtyCell = ({ lines, compact = false }) => {
+    if (!lines || lines.length === 0) return <span className="text-slate-300">N/A</span>;
+    if (compact) {
+        return (
+            <div className="flex flex-col gap-1">
+                {lines.map((l, i) => {
+                    const c = LINE_TONES[l.label] || LINE_TONES.Main;
+                    return (
+                        <div key={i} className="flex items-center gap-1.5 whitespace-nowrap min-w-0">
+                            <span className={`text-[9px] font-extrabold uppercase leading-none shrink-0 ${c.l}`}>{l.label}</span>
+                            <span className={`text-[12px] font-bold ${c.v}`}>
+                                {l.u} {l.unit || 'Unit'} {l.parentMode && <>{l.s} {l.subUnit || 'Sub'} </>}{l.p} Pcs
+                            </span>
+                            <span className={`rounded-full px-1.5 py-px text-[10px] font-extrabold leading-tight shrink-0 ${c.c}`}>({fmt(l.t)})</span>
+                            {l.product && (
+                                <span className="text-[10px] text-slate-400 font-medium truncate max-w-[90px]">- {l.product}</span>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        );
+    }
     return (
-        <div className="space-y-0.5">
-            {lines.map((l, i) => (
-                <div key={i} className={`font-semibold ${LINE_COLORS[l.label]}`}>
-                    <span className="font-bold mr-1">{l.label}:</span>
-                    {l.u} {l.unit || 'Unit'} {l.parentMode && <>{l.s} {l.subUnit} </>}{l.p} Pcs
-                    <b className="ml-1 px-1.5 py-0.5 rounded-md text-[12px] font-extrabold bg-indigo-100 text-indigo-700">({l.t})</b>
-                    {l.product && <span className="ml-1 text-[10px] text-gray-400 font-medium">- {l.product}</span>}
-                </div>
-            ))}
+        <div className="flex flex-col gap-1">
+            {lines.map((l, i) => {
+                const c = LINE_TONES[l.label] || LINE_TONES.Main;
+                return (
+                    <div key={i} className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span className={`font-extrabold uppercase ${compact ? 'text-[8.5px] w-14' : 'text-[10px] w-[74px]'} ${c.l}`}>
+                            {l.label}
+                        </span>
+                        <span className={`${compact ? 'text-[11px] font-semibold' : 'text-[12px] sm:text-[13px] font-bold'} ${c.v}`}>
+                            {l.u} {l.unit || 'Unit'} {l.parentMode && <>{l.s} {l.subUnit || 'Sub'} </>}{l.p} Pcs
+                        </span>
+                        <span className={`rounded-full font-extrabold px-1.5 py-px text-[10px] sm:text-[11px] ${c.c}`}>({fmt(l.t)})</span>
+                        {l.product && (
+                            <span className="text-[10px] text-slate-400 font-medium truncate max-w-[140px]">- {l.product}</span>
+                        )}
+                    </div>
+                );
+            })}
         </div>
     );
 };
 
 const TYPE_BADGE = {
-    purchase: 'bg-violet-100 text-violet-700',
-    bulk: 'bg-fuchsia-100 text-fuchsia-700',
-    damage: 'bg-red-100 text-red-700',
+    purchase: 'bg-violet-50 text-violet-700',
+    bulk: 'bg-fuchsia-50 text-fuchsia-700',
+    damage: 'bg-rose-50 text-rose-700',
 };
+
+const TYPE_BAR = {
+    purchase: 'bg-violet-500',
+    bulk: 'bg-fuchsia-500',
+    damage: 'bg-rose-500',
+};
+
+const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const TypePill = ({ kind, label }) => (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold whitespace-nowrap ${TYPE_BADGE[kind]}`}>
+        {label}
+    </span>
+);
 
 const PurCompanyReturnRepo = () => {
     const location = useLocation();
@@ -87,299 +143,275 @@ const PurCompanyReturnRepo = () => {
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    // Pagination
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    // Filters
-    const [filters, setFilters] = useState({
-        startDate: '',
-        endDate: '',
-        invoiceNo: '',
-        company: '',
-        companyContact: '',
-        type: '',
-    });
-
-    const startDateRef = useRef(null);
-    const endDateRef = useRef(null);
-
-    // Company searchable-select state
-    const [isCompanyOpen, setIsCompanyOpen] = useState(false);
-    const companyDropdownRef = useRef(null);
-
-    // Checkbox selection
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
 
-    useEffect(() => {
-        const load = async () => {
-            try {
-                const [pRes, bRes, cRes, dRes] = await Promise.all([
-                    fetch('http://localhost:5000/purchase'),
-                    fetch('http://localhost:5000/purchase-bulk-return'),
-                    fetch('http://localhost:5000/company'),
-                    fetch('http://localhost:5000/damage-return'),
-                ]);
-                const pData = await pRes.json();
-                const bData = await bRes.json();
-                const cData = await cRes.json();
-                const dData = await dRes.json().catch(() => []);
-                setPurchases(Array.isArray(pData) ? pData : []);
-                setBulkReturns(Array.isArray(bData) ? bData : []);
-                setCompanies(Array.isArray(cData) ? cData : []);
-                setDamageReturns(Array.isArray(dData) ? dData : []);
-            } catch (error) {
-                console.error('Error fetching return report data:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        load();
-    }, [location.pathname]);
-
-    useEffect(() => {
-        const handleClickOutsideCompany = (event) => {
-            if (companyDropdownRef.current && !companyDropdownRef.current.contains(event.target)) {
-                setIsCompanyOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutsideCompany);
-        return () => document.removeEventListener('mousedown', handleClickOutsideCompany);
+    const load = useCallback(async () => {
+        try {
+            setLoading(true);
+            const [pRes, bRes, cRes, dRes] = await Promise.all([
+                fetch('http://localhost:5000/purchase'),
+                fetch('http://localhost:5000/purchase-bulk-return'),
+                fetch('http://localhost:5000/company'),
+                fetch('http://localhost:5000/damage-return'),
+            ]);
+            const pData = await pRes.json();
+            const bData = await bRes.json();
+            const cData = await cRes.json();
+            const dData = await dRes.json().catch(() => []);
+            setPurchases(Array.isArray(pData) ? pData : []);
+            setBulkReturns(Array.isArray(bData) ? bData : []);
+            setCompanies(Array.isArray(cData) ? cData : []);
+            setDamageReturns(Array.isArray(dData) ? dData : []);
+        } catch (error) {
+            console.error('Error fetching return report data:', error);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
-    const displayFormattedDate = (dateString) => {
-        if (!dateString) return '';
-        const [year, month, day] = dateString.split('-');
-        if (!year || !month || !day) return dateString;
-        const dateObj = new Date(year, month - 1, day);
-        return dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    };
+    useEffect(() => {
+        load();
+    }, [load, location.pathname]);
 
-    const handleFilterChange = (e) => {
-        setFilters({ ...filters, [e.target.name]: e.target.value });
+    const setF = (patch) => {
+        setFilters((prev) => ({ ...prev, ...patch }));
         setCurrentPage(1);
     };
-
+    const handleFilterChange = (e) => setF({ [e.target.name]: e.target.value });
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', invoiceNo: '', company: '', companyContact: '', type: '' });
+        setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
+    const activeCount = [
+        filters.startDate,
+        filters.endDate,
+        filters.invoiceNo,
+        filters.company,
+        filters.type,
+    ].filter(Boolean).length;
 
-    const filteredCompanies = companies.filter((comp) => {
+    const companyOptions = useMemo(() => {
         const s = filters.company.toLowerCase();
-        return (
-            comp.businessName?.toLowerCase().includes(s) ||
-            comp.contactNumber?.toLowerCase().includes(s)
-        );
-    });
+        return companies
+            .filter(
+                (c) =>
+                    (c.businessName || '').toLowerCase().includes(s) ||
+                    (c.contactNumber || '').toLowerCase().includes(s)
+            )
+            .slice(0, 50)
+            .map((c) => ({
+                key: c._id,
+                title: c.businessName,
+                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                value: c,
+            }));
+    }, [companies, filters.company]);
 
-    const getPhoneByName = (name) =>
-        companies.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
-
-    const handleSelectCompany = (comp) => {
-        setFilters({ ...filters, company: comp.businessName, companyContact: comp.contactNumber || '' });
-        setCurrentPage(1);
-        setIsCompanyOpen(false);
-    };
-
-    const handleClearCompany = (e) => {
-        e.stopPropagation();
-        setFilters({ ...filters, company: '', companyContact: '' });
-        setCurrentPage(1);
-        setIsCompanyOpen(false);
-    };
+    const phoneMap = useMemo(() => {
+        const m = new Map();
+        companies.forEach((c) => m.set((c.businessName || '').trim().toLowerCase(), c.contactNumber || ''));
+        return m;
+    }, [companies]);
 
     // ---------- Row build ----------
-    const buildLine = (label, it, src, uK, sK, pK, tK) => {
-        const u = n(it[uK]);
-        const s = n(it[sK]);
-        const p = n(it[pK]);
-        const t = n(it[tK]);
-        if (u <= 0 && s <= 0 && p <= 0 && t <= 0) return null;
-        return {
-            label,
-            product: it.productName,
-            unit: src?.unit || it.unit,
-            subUnit: src?.subUnit || it.subUnit,
-            parentMode: (src?.parentMode ?? it.parentMode) === true,
-            u,
-            s,
-            p,
-            t,
+    const rows = useMemo(() => {
+        const buildLine = (label, it, src, uK, sK, pK, tK) => {
+            const u = n(it[uK]);
+            const s = n(it[sK]);
+            const p = n(it[pK]);
+            const t = n(it[tK]);
+            if (u <= 0 && s <= 0 && p <= 0 && t <= 0) return null;
+            return {
+                label,
+                product: it.productName,
+                unit: src?.unit || it.unit,
+                subUnit: src?.subUnit || it.subUnit,
+                parentMode: (src?.parentMode ?? it.parentMode) === true,
+                u,
+                s,
+                p,
+                t,
+            };
         };
-    };
 
-    const buildDamageLines = (items) => {
-        const lines = [];
-        (items || []).forEach((it) => {
-            const main = buildLine('Main', it, null, 'unitQty', 'subQty', 'pcsQty', 'totalQty');
-            if (main) lines.push(main);
-            const free = buildLine('Free', it, null, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeQty');
-            if (free) lines.push(free);
-        });
-        return lines;
-    };
-
-    const rows = [];
-
-    // Purchase Return (returnHistory theke)
-    purchases.forEach((order) => {
-        (order.returnHistory || []).forEach((ret) => {
+        const buildDamageLines = (items) => {
             const lines = [];
-            (ret.items || []).forEach((it) => {
-                const src = (order.items || []).find((oi) => oi.productId === it.productId);
-                const main = buildLine('Main', it, src, 'returnUnitQty', 'returnSubQty', 'returnPcsQty', 'returnTotalQty');
+            (items || []).forEach((it) => {
+                const main = buildLine('Main', it, null, 'unitQty', 'subQty', 'pcsQty', 'totalQty');
                 if (main) lines.push(main);
-                const free = buildLine('Free', it, src, 'returnFreeUnitQty', 'returnFreeSubQty', 'returnFreePcsQty', 'returnFreeTotalQty');
+                const free = buildLine('Free', it, null, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeQty');
                 if (free) lines.push(free);
             });
-            (ret.freeItems || []).forEach((it) => {
-                const src = (order.freeItems || []).find((oi) => oi.productId === it.productId);
-                const oth = buildLine('Others Free', it, src, 'returnUnitQty', 'returnSubQty', 'returnPcsQty', 'returnTotalQty');
-                if (oth) lines.push(oth);
+            return lines;
+        };
+
+        const out = [];
+
+        // Purchase Return (returnHistory theke)
+        purchases.forEach((order) => {
+            (order.returnHistory || []).forEach((ret) => {
+                const lines = [];
+                (ret.items || []).forEach((it) => {
+                    const src = (order.items || []).find((oi) => oi.productId === it.productId);
+                    const main = buildLine('Main', it, src, 'returnUnitQty', 'returnSubQty', 'returnPcsQty', 'returnTotalQty');
+                    if (main) lines.push(main);
+                    const free = buildLine('Free', it, src, 'returnFreeUnitQty', 'returnFreeSubQty', 'returnFreePcsQty', 'returnFreeTotalQty');
+                    if (free) lines.push(free);
+                });
+                (ret.freeItems || []).forEach((it) => {
+                    const src = (order.freeItems || []).find((oi) => oi.productId === it.productId);
+                    const oth = buildLine('Others Free', it, src, 'returnUnitQty', 'returnSubQty', 'returnPcsQty', 'returnTotalQty');
+                    if (oth) lines.push(oth);
+                });
+
+                const stamp = ret.createdAt || (String(ret.returnId || '').match(/\d{13}/) || [])[0];
+                const time = getTime(ret.createdAt) || (stamp ? Number(stamp) : 0) || getTime(ret.returnDate);
+
+                out.push({
+                    rowId: `pr|${order._id}|${ret.returnId}`,
+                    kind: 'purchase',
+                    orderId: order._id,
+                    returnId: ret.returnId,
+                    date: ret.returnDate || '',
+                    time,
+                    editedAt: ret.editedAt || '',
+                    invoiceNo: order.invoiceNo,
+                    company: order.company || '',
+                    phone: order.phone || order.companyContact || '',
+                    typeLabel: 'Purchase Return',
+                    lines,
+                    amount: n(ret.totalReturnAmount),
+                });
+            });
+        });
+
+        // Bulk Return
+        bulkReturns.forEach((r) => {
+            const lines = [];
+            (r.items || []).forEach((it) => {
+                const main = buildLine('Main', it, null, 'unitQty', 'subQty', 'pcsQty', 'totalPcs');
+                if (main) lines.push(main);
+                const free = buildLine('Free', it, null, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeTotalQty');
+                if (free) lines.push(free);
             });
 
-            const stamp = ret.createdAt || (String(ret.returnId || '').match(/\d{13}/) || [])[0];
-            const time = getTime(ret.createdAt) || (stamp ? Number(stamp) : 0) || getTime(ret.returnDate);
-
-            rows.push({
-                rowId: `pr|${order._id}|${ret.returnId}`,
-                kind: 'purchase',
-                orderId: order._id,
-                returnId: ret.returnId,
-                date: ret.returnDate || '',
-                time,
-                editedAt: ret.editedAt || '',
-                invoiceNo: order.invoiceNo,
-                company: order.company || '',
-                typeLabel: 'Purchase Return',
+            out.push({
+                rowId: `bk|${r._id}`,
+                kind: 'bulk',
+                bulkId: r._id,
+                fromPurchase: r.fromPurchase === true,
+                purchaseId: r.purchaseId,
+                date: r.returnDate || '',
+                time: getTime(r.createdAt) || getTime(r.returnDate),
+                editedAt: r.editedAt || '',
+                invoiceNo: r.invoiceNo,
+                company: r.company || '',
+                phone: r.phone || r.companyContact || '',
+                typeLabel: 'Bulk Return',
                 lines,
-                amount: n(ret.totalReturnAmount),
+                amount: n(r.returnAmount),
             });
         });
-    });
 
-    // Bulk Return
-    bulkReturns.forEach((r) => {
-        const lines = [];
-        (r.items || []).forEach((it) => {
-            const main = buildLine('Main', it, null, 'unitQty', 'subQty', 'pcsQty', 'totalPcs');
-            if (main) lines.push(main);
-            const free = buildLine('Free', it, null, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeTotalQty');
-            if (free) lines.push(free);
+        // Damage Return (DamageReturnAdd theke - standalone)
+        damageReturns.forEach((d) => {
+            const lines = buildDamageLines(d.items);
+            const amount =
+                n(d.damageAmount) || (d.items || []).reduce((s, it) => s + n(it.itemTotal ?? it.subtotal), 0);
+            out.push({
+                rowId: `dm|${d._id}`,
+                kind: 'damage',
+                damageId: d._id,
+                fromPurchase: false,
+                date: d.returnDate || '',
+                time: getTime(d.createdAt) || getTime(d.returnDate),
+                editedAt: d.editedAt || '',
+                invoiceNo: d.invoiceNo,
+                company: d.company || '',
+                phone: d.phone || d.companyContact || '',
+                typeLabel: 'Damage Return',
+                lines,
+                amount,
+            });
         });
 
-        rows.push({
-            rowId: `bk|${r._id}`,
-            kind: 'bulk',
-            bulkId: r._id,
-            fromPurchase: r.fromPurchase === true,
-            purchaseId: r.purchaseId,
-            date: r.returnDate || '',
-            time: getTime(r.createdAt) || getTime(r.returnDate),
-            editedAt: r.editedAt || '',
-            invoiceNo: r.invoiceNo,
-            company: r.company || '',
-            typeLabel: 'Bulk Return',
-            lines,
-            amount: n(r.returnAmount),
+        // Damage Return (PurchaseAdd theke - Received purchase er damageItems)
+        purchases.forEach((p) => {
+            const received = p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
+            if (!received || (p.damageItems || []).length === 0) return;
+            const lines = buildDamageLines(p.damageItems);
+            const amount = (p.damageItems || []).reduce((s, it) => s + n(it.itemTotal ?? it.subtotal), 0);
+            const date = p.receiveDate || p.purchaseDate || '';
+            out.push({
+                rowId: `dp|${p._id}`,
+                kind: 'damage',
+                fromPurchase: true,
+                purchaseId: p._id,
+                date,
+                time: getTime(p.damageAt) || getTime(p.createdAt) || getTime(date),
+                editedAt: '',
+                invoiceNo: p.invoiceNo,
+                company: p.company || '',
+                phone: p.phone || p.companyContact || '',
+                typeLabel: 'Damage Return',
+                lines,
+                amount,
+            });
         });
-    });
 
-    // Damage Return (DamageReturnAdd theke - standalone)
-    damageReturns.forEach((d) => {
-        const lines = buildDamageLines(d.items);
-        const amount =
-            n(d.damageAmount) || (d.items || []).reduce((s, it) => s + n(it.itemTotal ?? it.subtotal), 0);
-        rows.push({
-            rowId: `dm|${d._id}`,
-            kind: 'damage',
-            damageId: d._id,
-            fromPurchase: false,
-            date: d.returnDate || '',
-            time: getTime(d.createdAt) || getTime(d.returnDate),
-            editedAt: d.editedAt || '',
-            invoiceNo: d.invoiceNo,
-            company: d.company || '',
-            typeLabel: 'Damage Return',
-            lines,
-            amount,
+        out.forEach((r) => {
+            r.phone = r.phone || phoneMap.get((r.company || '').trim().toLowerCase()) || '';
         });
-    });
 
-    // Damage Return (PurchaseAdd theke - Received purchase er damageItems)
-    purchases.forEach((p) => {
-        const received = p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
-        if (!received || (p.damageItems || []).length === 0) return;
-        const lines = buildDamageLines(p.damageItems);
-        const amount = (p.damageItems || []).reduce((s, it) => s + n(it.itemTotal ?? it.subtotal), 0);
-        const date = p.receiveDate || p.purchaseDate || '';
-        rows.push({
-            rowId: `dp|${p._id}`,
-            kind: 'damage',
-            fromPurchase: true,
-            purchaseId: p._id,
-            date,
-            time: getTime(p.damageAt) || getTime(p.createdAt) || getTime(date),
-            editedAt: '',
-            invoiceNo: p.invoiceNo,
-            company: p.company || '',
-            typeLabel: 'Damage Return',
-            lines,
-            amount,
-        });
-    });
+        out.sort((a, b) => b.time - a.time);
+        return out;
+    }, [purchases, bulkReturns, damageReturns, phoneMap]);
 
-    rows.forEach((r) => {
-        r.phone = getPhoneByName(r.company);
-    });
-
-    rows.sort((a, b) => b.time - a.time);
-
-    // Filtering
-    const filteredRows = rows.filter((r) => {
-        if (filters.startDate || filters.endDate) {
-            const d = parseToLocalDate(r.date);
-            if (!d) return false;
-            if (filters.startDate) {
-                const s = parseToLocalDate(filters.startDate);
-                if (s && d < s) return false;
+    // ---------- Filtering ----------
+    const filteredRows = useMemo(() => {
+        const st = filters.startDate ? parseToLocalDate(filters.startDate) : null;
+        const en = filters.endDate ? parseToLocalDate(filters.endDate) : null;
+        const inv = filters.invoiceNo.trim().toLowerCase();
+        const comp = filters.company.trim().toLowerCase();
+        return rows.filter((r) => {
+            if (st || en) {
+                const d = parseToLocalDate(r.date);
+                if (!d) return false;
+                if (st && d < st) return false;
+                if (en && d > en) return false;
             }
-            if (filters.endDate) {
-                const e = parseToLocalDate(filters.endDate);
-                if (e && d > e) return false;
-            }
-        }
-        if (filters.invoiceNo && !String(r.invoiceNo || '').toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
-        if (filters.company && !r.company?.toLowerCase().includes(filters.company.toLowerCase())) return false;
-        if (filters.companyContact && r.phone && r.phone !== filters.companyContact) return false;
-        if (filters.type && r.typeLabel !== filters.type) return false;
-        return true;
-    });
+            if (inv && !String(r.invoiceNo || '').toLowerCase().includes(inv)) return false;
+            if (comp && !r.company?.toLowerCase().includes(comp)) return false;
+            if (filters.companyContact && r.phone && r.phone !== filters.companyContact) return false;
+            if (filters.type && r.typeLabel !== filters.type) return false;
+            return true;
+        });
+    }, [rows, filters]);
 
-    // Pagination
+    // ---------- Pagination ----------
     const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
-    const indexOfLastItem = currentPage * itemsPerPage;
-    const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-    const currentRows = filteredRows.slice(indexOfFirstItem, indexOfLastItem);
-
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
+    const current = filteredRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
 
-    // Checkbox
-    const isAllSelected =
-        currentRows.length > 0 && currentRows.every((r) => selectedIds.includes(r.rowId));
-
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.rowId));
     const handleSelectAll = () => {
-        const ids = currentRows.map((r) => r.rowId);
+        const ids = current.map((r) => r.rowId);
         if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
         else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
     };
-
-    const handleSelectRow = (id) => {
+    const handleSelectRow = (id) =>
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-    };
 
     const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
@@ -389,7 +421,6 @@ const PurCompanyReturnRepo = () => {
     const summaryPurchaseRet = summaryRows.filter((r) => r.kind === 'purchase').length;
     const summaryBulkRet = summaryRows.filter((r) => r.kind === 'bulk').length;
     const summaryDamageRet = summaryRows.filter((r) => r.kind === 'damage').length;
-    const fmt = (v) => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
     const handleInvoiceClick = (r) => {
         if (r.kind === 'purchase') {
@@ -407,336 +438,300 @@ const PurCompanyReturnRepo = () => {
         }
     };
 
-    return (
-        <div className="p-4 md:p-6">
-            <div className="max-w-[1700px] mx-auto space-y-6">
+    const invoiceBtn = (r, cls) => (
+        <button type="button" onClick={() => handleInvoiceClick(r)} title="View Details" className={cls}>
+            {r.invoiceNo || 'N/A'}
+        </button>
+    );
 
-                {/* Title */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white">
-                    <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                        Purchase Return Report
-                    </h2>
-                    <p className="text-gray-500 text-sm mt-1">Purchase Return, Bulk Return ও Damage Return এর হিসাব — নতুন return সবার উপরে</p>
+    return (
+        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <div className="max-w-[1600px] mx-auto space-y-4">
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaUndoAlt size={15} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Return Report</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                                Purchase Return, Bulk Return ও Damage Return এর হিসাব — নতুন return সবার উপরে
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={load}
+                        aria-label="Refresh"
+                        className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                        <FaSyncAlt size={12} className={loading ? 'animate-spin' : ''} />
+                        <span className="hidden sm:inline">Refresh</span>
+                    </button>
                 </div>
 
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-4 md:p-5 border border-white space-y-4">
-
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-xl font-bold text-gray-800">Return Report</h3>
-                        <span className="px-3 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs rounded-full shadow-sm">
-                            Showing: {filteredRows.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredRows.length)}` : 0} of {filteredRows.length} ({rows.length} total)
-                        </span>
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear
+                        </button>
                     </div>
 
-                    {/* Filter Panel */}
-                    <div className="bg-white shadow-lg rounded-2xl p-5 border border-indigo-100">
-                        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
-                            <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                                <FaFilter className="text-indigo-600" /> Filter & Search Panel
-                            </h3>
-                            <button
-                                onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs bg-gray-100 hover:bg-red-50 hover:text-red-600 text-gray-600 px-3 py-1.5 rounded-lg transition-all font-semibold cursor-pointer"
-                            >
-                                <FaRedo size={11} /> Clear All Filters
-                            </button>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-                            {/* Start Date */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Start Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => startDateRef.current?.showPicker?.() || startDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={startDateRef}
-                                        type="date"
-                                        name="startDate"
-                                        value={filters.startDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select start date"
-                                        value={displayFormattedDate(filters.startDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* End Date */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">End Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => endDateRef.current?.showPicker?.() || endDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={endDateRef}
-                                        type="date"
-                                        name="endDate"
-                                        value={filters.endDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select end date"
-                                        value={displayFormattedDate(filters.endDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Invoice */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Invoice Number</label>
-                                <input
-                                    type="text"
-                                    name="invoiceNo"
-                                    placeholder="Search invoice..."
-                                    value={filters.invoiceNo}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                                />
-                            </div>
-
-                            {/* Company Searchable Dropdown */}
-                            <div className="relative" ref={companyDropdownRef}>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Company</label>
-                                <div
-                                    onClick={() => setIsCompanyOpen(true)}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer flex items-center justify-between"
-                                >
-                                    <input
-                                        type="text"
-                                        placeholder="Search or select company..."
-                                        value={filters.company}
-                                        onChange={(e) => {
-                                            setFilters({ ...filters, company: e.target.value, companyContact: '' });
-                                            setCurrentPage(1);
-                                            setIsCompanyOpen(true);
-                                        }}
-                                        className="bg-transparent outline-none w-full text-xs text-gray-700"
-                                    />
-                                    {filters.company && (
-                                        <button type="button" onClick={handleClearCompany} className="text-gray-400 hover:text-red-500 pl-1">
-                                            <FaTimes size={10} />
-                                        </button>
-                                    )}
-                                </div>
-
-                                {isCompanyOpen && (
-                                    <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-lg shadow-2xl border border-indigo-100 max-h-48 overflow-y-auto">
-                                        {filteredCompanies.length > 0 ? (
-                                            filteredCompanies.map((comp) => (
-                                                <div
-                                                    key={comp._id}
-                                                    onClick={() => handleSelectCompany(comp)}
-                                                    className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-50 last:border-none transition duration-150"
-                                                >
-                                                    <p className="text-xs font-semibold text-gray-800">{comp.businessName}</p>
-                                                    {comp.contactNumber && (
-                                                        <p className="text-[11px] text-gray-500 mt-0.5">📞 {comp.contactNumber}</p>
-                                                    )}
-                                                </div>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-xs text-gray-400 text-center">No company found</div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Return Type */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Return Type</label>
-                                <select
-                                    name="type"
-                                    value={filters.type}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    <option value="Purchase Return">Purchase Return</option>
-                                    <option value="Bulk Return">Bulk Return</option>
-                                    <option value="Damage Return">Damage Return</option>
-                                </select>
-                            </div>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Invoice</label>
+                            <input
+                                type="text"
+                                name="invoiceNo"
+                                placeholder="Search invoice..."
+                                value={filters.invoiceNo}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Return Type</label>
+                            <select name="type" value={filters.type} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
+                                <option value="">All</option>
+                                <option value="Purchase Return">Purchase Return</option>
+                                <option value="Bulk Return">Bulk Return</option>
+                                <option value="Damage Return">Damage Return</option>
+                            </select>
+                        </div>
+                        <div className="col-span-2 lg:col-span-1">
+                            <span className={labelCls}>Company</span>
+                            <ComboBox
+                                value={filters.company}
+                                placeholder="Search or select company..."
+                                options={companyOptions}
+                                emptyText="No company found"
+                                onType={(v) => setF({ company: v, companyContact: '' })}
+                                onPick={(o) => setF({ company: o.value.businessName, companyContact: o.value.contactNumber || '' })}
+                                onClear={() => setF({ company: '', companyContact: '' })}
+                            />
                         </div>
                     </div>
+                </div>
 
-                    {/* Summary */}
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs bg-indigo-50/60 border border-indigo-100 rounded-xl px-4 py-3">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full font-bold ${isSelectionMode ? 'bg-pink-100 text-pink-700' : 'bg-indigo-100 text-indigo-700'}`}>
-                            {isSelectionMode ? 'Selected' : 'Showing'}
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Returns</span>
+                            <span className="hidden sm:inline">Return Report</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filteredRows.length} of {rows.length}
                         </span>
-                        <span className="font-semibold text-gray-600">
-                            Rows: <b className="text-gray-800">{summaryRows.length}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Purchase Return: <b className="text-violet-600">{summaryPurchaseRet}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Bulk Return: <b className="text-fuchsia-600">{summaryBulkRet}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Damage Return: <b className="text-red-600">{summaryDamageRet}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Total Return Amount: <b className="text-rose-600">৳{fmt(summaryAmount)}</b>
-                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
+                            <span className={`${chip} bg-violet-50 text-violet-700`}>
+                                <span className="sm:hidden">Purchase: </span>
+                                <span className="hidden sm:inline">Purchase Return: </span>
+                                {summaryPurchaseRet}
+                            </span>
+                            <span className={`${chip} bg-fuchsia-50 text-fuchsia-700`}>
+                                <span className="sm:hidden">Bulk: </span>
+                                <span className="hidden sm:inline">Bulk Return: </span>
+                                {summaryBulkRet}
+                            </span>
+                            <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                <span className="sm:hidden">Damage: </span>
+                                <span className="hidden sm:inline">Damage Return: </span>
+                                {summaryDamageRet}
+                            </span>
+                            <span className={`${chip} bg-indigo-50 text-indigo-700`}>
+                                <span className="sm:hidden">Amount: </span>
+                                <span className="hidden sm:inline">Total Return Amount: </span>
+                                ৳{fmt(summaryAmount)}
+                            </span>
+                        </div>
                         {isSelectionMode && (
                             <button
+                                type="button"
                                 onClick={() => setSelectedIds([])}
-                                className="ml-auto text-[11px] bg-white border border-gray-200 hover:bg-red-50 hover:text-red-600 text-gray-600 px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             >
-                                Clear Selection
+                                Clear Selection ({selectedRows.length})
                             </button>
                         )}
                     </div>
 
-                    {/* Table */}
                     {loading ? (
-                        <div className="text-center py-20 text-gray-500 font-medium">Loading report...</div>
+                        <div className="space-y-3">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-20 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
                     ) : filteredRows.length === 0 ? (
-                        <div className="text-center py-20 text-gray-400 font-medium">No returns found!</div>
+                        <div className="text-center py-16 text-slate-400 text-sm">No returns found!</div>
                     ) : (
-                        <div className="overflow-x-auto rounded-2xl border border-gray-100 shadow-sm">
-                            <table className="w-full text-left border-collapse [&_th]:px-2 [&_th]:py-2.5 [&_th]:text-[11px] [&_td]:px-2 [&_td]:py-2.5 [&_td]:text-xs [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:align-top">
-                                <thead>
-                                    <tr className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white uppercase tracking-wide">
-                                        <th className="w-7 text-center">
-                                            <input
-                                                type="checkbox"
-                                                checked={isAllSelected}
-                                                onChange={handleSelectAll}
-                                                className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
-                                            />
-                                        </th>
-                                        <th>Date</th>
-                                        <th>Invoice</th>
-                                        <th>Company</th>
-                                        <th>Return Type</th>
-                                        <th>Return Qty</th>
-                                        <th>Return Amount</th>
-                                        <th>Created By</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 text-gray-700">
-                                    {currentRows.map((r) => (
-                                        <tr
+                        <>
+                            {/* Mobile cards */}
+                            <div className="md:hidden space-y-1.5">
+                                <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={isAllSelected}
+                                        onChange={handleSelectAll}
+                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                    />
+                                    Select all on this page
+                                </label>
+
+                                {current.map((r) => {
+                                    const checked = selectedIds.includes(r.rowId);
+                                    return (
+                                        <div
                                             key={r.rowId}
-                                            className={`transition duration-150 ${selectedIds.includes(r.rowId) ? 'bg-pink-50/70' : 'hover:bg-indigo-50/40'}`}
+                                            className={`relative rounded-xl border pl-3 pr-2 py-2 shadow-sm ${checked ? 'border-brand-300 bg-brand-50/40' : 'border-slate-200 bg-white'}`}
                                         >
-                                            <td className="text-center">
+                                            <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${TYPE_BAR[r.kind]}`} />
+
+                                            <div className="flex items-center gap-1.5 min-w-0">
                                                 <input
                                                     type="checkbox"
-                                                    checked={selectedIds.includes(r.rowId)}
+                                                    checked={checked}
                                                     onChange={() => handleSelectRow(r.rowId)}
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                    aria-label="Select"
+                                                    className="w-3.5 h-3.5 accent-brand-600 cursor-pointer shrink-0"
                                                 />
-                                            </td>
-                                            <td className="text-gray-600">
-                                                <div className="font-medium">{r.date || 'N/A'}</div>
-                                                {r.editedAt && (
-                                                    <div className="text-[11px] text-amber-600 font-semibold">
-                                                        Edited: {fmtDateTime(r.editedAt)}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td>
-                                                <button
-                                                    onClick={() => handleInvoiceClick(r)}
-                                                    className="text-indigo-700 hover:text-pink-600 hover:underline font-bold cursor-pointer transition-colors"
-                                                >
-                                                    {r.invoiceNo}
-                                                </button>
-                                            </td>
-                                            <td className="text-gray-600">
-                                                <div>{r.company}</div>
+                                                <p className="font-bold text-[13px] text-slate-800 truncate leading-tight min-w-0">{r.company || 'N/A'}</p>
                                                 {r.phone && (
-                                                    <div className="text-[11px] text-gray-400 mt-0.5">📞 {r.phone}</div>
+                                                    <span className="shrink-0 text-[10.5px] text-slate-500 whitespace-nowrap">📞 {r.phone}</span>
                                                 )}
-                                            </td>
-                                            <td>
-                                                <span className={`inline-block px-2 py-0.5 rounded-full font-semibold text-[11px] ${TYPE_BADGE[r.kind]}`}>
-                                                    {r.typeLabel}
-                                                </span>
-                                            </td>
-                                            <td><QtyCell lines={r.lines} /></td>
-                                            <td className="font-bold text-rose-600">৳{r.amount.toFixed(2)}</td>
-                                            <td className="text-gray-600 font-medium">Admin</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
+                                                <span className="ml-auto shrink-0 text-[10px] font-semibold text-slate-500 whitespace-nowrap">By Admin</span>
+                                            </div>
 
-                    {/* Pagination */}
-                    {!loading && filteredRows.length > 0 && (
-                        <div className="px-2 py-2 flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <span className="text-xs text-gray-500 font-medium">
-                                Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
-                            </span>
+                                            <div className="flex items-center gap-1.5 mt-1.5 min-w-0">
+                                                {invoiceBtn(r, 'shrink-0 bg-brand-50 text-brand-700 px-2 py-0.5 rounded-full text-[11px] font-bold leading-tight cursor-pointer')}
+                                                <TypePill kind={r.kind} label={r.typeLabel} />
+                                                <span className="ml-auto text-[10.5px] text-slate-500 font-medium whitespace-nowrap">{r.date || 'N/A'}</span>
+                                            </div>
 
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    <FaChevronLeft size={10} /> Previous
-                                </button>
 
-                                <div className="hidden sm:flex items-center gap-1">
-                                    {[...Array(totalPages)].map((_, index) => {
-                                        const pageNum = index + 1;
-                                        if (
-                                            pageNum === 1 ||
-                                            pageNum === totalPages ||
-                                            (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                        ) {
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                        : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
-                                            return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                        }
-                                        return null;
-                                    })}
-                                </div>
+                                            {r.editedAt && (
+                                                <p className="text-[10px] text-amber-600 font-semibold leading-tight mt-1">
+                                                    Edited: {fmtDateTime(r.editedAt)}
+                                                </p>
+                                            )}
 
-                                <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    Next <FaChevronRight size={10} />
-                                </button>
+                                            <div className="mt-1 flex items-start justify-between gap-2">
+                                                <div className="min-w-0 flex-1 overflow-x-auto">
+                                                    <QtyCell lines={r.lines} compact />
+                                                </div>
+                                                <div className="shrink-0 flex items-center gap-1.5 whitespace-nowrap">
+                                                    <span className="text-[9px] font-bold text-slate-400 uppercase">Return</span>
+                                                    <span className="text-[13px] font-extrabold text-rose-600">৳{fmt(r.amount)}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        </div>
+
+                            {/* Desktop table */}
+                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full min-w-[1050px] text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3">Date</th>
+                                            <th className="px-3 py-3">Invoice</th>
+                                            <th className="px-3 py-3">Company</th>
+                                            <th className="px-3 py-3">Return Type</th>
+                                            <th className="px-3 py-3">Return Qty</th>
+                                            <th className="px-3 py-3 text-right">Return Amount</th>
+                                            <th className="px-3 py-3">Created By</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {current.map((r, i) => {
+                                            const checked = selectedIds.includes(r.rowId);
+                                            return (
+                                                <tr key={r.rowId} className={`align-top ${checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}`}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            onChange={() => handleSelectRow(r.rowId)}
+                                                            aria-label="Select"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
+                                                        <div className="font-medium">{r.date || 'N/A'}</div>
+                                                        {r.editedAt && (
+                                                            <div className="text-[11px] text-amber-600 font-semibold mt-0.5">
+                                                                Edited: {fmtDateTime(r.editedAt)}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        {invoiceBtn(r, 'font-mono text-xs font-semibold text-brand-700 hover:underline cursor-pointer')}
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <div className="font-medium text-slate-700">{r.company || 'N/A'}</div>
+                                                        {r.phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {r.phone}</div>}
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <TypePill kind={r.kind} label={r.typeLabel} />
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <QtyCell lines={r.lines} />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-right font-extrabold text-rose-600 whitespace-nowrap">৳{fmt(r.amount)}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-medium">Admin</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="px-1 py-1">
+                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

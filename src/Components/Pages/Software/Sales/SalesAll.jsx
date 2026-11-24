@@ -9,8 +9,8 @@ const TABS = [
     { key: 'order', path: '/create-order', label: 'Create Order', icon: FaPlusCircle },
     { key: 'wholesale', path: '/wholesale', label: 'Wholesale', icon: FaStore },
     { key: 'return', path: '/sales-return', label: 'Sales Return', icon: FaUndoAlt },
-    { key: 'bulk', path: '/sales-bulk-return', label: 'Bulk Return', icon: FaLayerGroup },
-    { key: 'due', path: '/sales-due-payment', label: 'Due Payment', icon: FaMoneyBillWave },
+    { key: 'bulk', path: '/sales-bulk-return', label: 'Sales Bulk Return', icon: FaLayerGroup },
+    { key: 'due', path: '/sales-due-payment', label: 'Sales Due Payment', icon: FaMoneyBillWave },
     { key: 'target', path: '/sales-sr-target', label: 'SR Target', icon: FaBullseye },
 ];
 

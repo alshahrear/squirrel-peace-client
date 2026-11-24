@@ -3,7 +3,7 @@ import { FaChevronLeft, FaChevronRight, FaChevronDown, FaTimes, FaRegCalendarAlt
 import { FiChevronDown } from 'react-icons/fi';
 
 export const inputCls =
-    'w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition';
+    'w-full px-3 py-2 sm:py-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-700 placeholder:text-slate-400 placeholder:text-[11px] sm:placeholder:text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition';
 export const labelCls = 'block text-xs font-medium text-slate-600 mb-1.5';
 
 // ছোট fade-in animation (prefers-reduced-motion মানে)

@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { FiPlus, FiEdit3, FiTrash2, FiSearch, FiArrowLeft, FiAlertCircle } from "react-icons/fi";
+import { FiPlus, FiEdit3, FiTrash2, FiArrowLeft, FiAlertCircle } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import useCan from "../../../../hooks/useCan";
-import { Pager, RowMenu, Skeleton, Switch, StatusBadge, PopStyle, inputCls, labelCls } from "./ProductUi";
+import { Pager, RowMenu, Skeleton, Switch, StatusBadge, PopStyle, ComboBox, inputCls, labelCls } from "./ProductUi";
 
 // "23/10/2026 08:03:51 pm" -> "23 Oct 2026"
 const formatCreatedDate = (value) => {
@@ -70,6 +70,37 @@ const Units = () => {
 
             setLoading(true);
             const finalData = { name: formData.name.trim(), isActive: formData.isActive };
+
+            // নাম বদলালে আগে নিশ্চিত করা
+            if (editingId) {
+                const oldUnit = units.find((u) => u._id === editingId);
+                const oldName = oldUnit?.name?.trim() || '';
+                if (oldName && oldName !== finalData.name) {
+                    const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+                    const c = await Swal.fire({
+                        icon: 'warning',
+                        title: 'Unit এর নাম বদলাবেন?',
+                        html: `<div style="text-align:left;font-size:14px;line-height:1.7">
+                            <div style="background:#f1f5f9;border-radius:12px;padding:10px 12px;margin-bottom:10px">
+                                <div style="color:#64748b;font-size:12px">পুরনো নাম</div>
+                                <div style="font-weight:700;color:#e11d48;text-decoration:line-through">${esc(oldName)}</div>
+                                <div style="color:#64748b;font-size:12px;margin-top:6px">নতুন নাম</div>
+                                <div style="font-weight:700;color:#059669">${esc(finalData.name)}</div>
+                            </div>
+                            <div style="color:#475569">এই unit এর পুরনো সব জায়গায় (product, purchase, sales, stock, return, damage) নতুন নাম বসে যাবে।<br/>শুধু নাম বদলায়, "এক unit এ কত pcs" এর সংখ্যা বদলায় না।</div>
+                        </div>`,
+                        showCancelButton: true,
+                        reverseButtons: true,
+                        focusCancel: true,
+                        width: 420,
+                        confirmButtonColor: '#4a58e6',
+                        cancelButtonColor: '#64748b',
+                        confirmButtonText: 'হ্যাঁ, বদলান',
+                        cancelButtonText: 'বাতিল',
+                    });
+                    if (!c.isConfirmed) return;
+                }
+            }
 
             if (editingId) {
                 await axiosClient.put(`/unit/${editingId}`, finalData);
@@ -148,6 +179,21 @@ const Units = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
+    const unitOptions = (() => {
+        const s = searchTerm.toLowerCase();
+        const exact = !!s && units.some((u) => (u.name || "").toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const u of units) {
+            const n = u.name;
+            if (!n || seen.has(n)) continue;
+            if (s && !exact && !n.toLowerCase().includes(s)) continue;
+            seen.add(n);
+            out.push({ key: u._id, title: n, value: n });
+        }
+        return out.slice(0, 50);
+    })();
+
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
             <PopStyle />
@@ -220,16 +266,15 @@ const Units = () => {
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <h3 className="text-lg font-bold text-slate-800">Units Directory</h3>
-                        <div className="relative w-full md:w-80">
-                            <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-                                <FiSearch size={15} />
-                            </span>
-                            <input
-                                type="text"
-                                placeholder="Search units by name..."
+                        <div className="w-full md:w-80">
+                            <ComboBox
                                 value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className={`${inputCls} pl-9`}
+                                placeholder="Search or select unit..."
+                                options={unitOptions}
+                                emptyText="No unit found"
+                                onType={(v) => setSearchTerm(v)}
+                                onPick={(o) => setSearchTerm(o.value)}
+                                onClear={() => setSearchTerm("")}
                             />
                         </div>
                     </div>

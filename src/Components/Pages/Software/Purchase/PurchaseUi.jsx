@@ -94,7 +94,11 @@ export const ComboField = ({ label, value, onType, onClear, options, onPick, pla
                         onType(e.target.value);
                         setOpen(true);
                     }}
-                    className={`${inputCls} pr-9`}
+                    className={`${inputCls} pr-14`}
+                />
+                <FaChevronDown
+                    size={11}
+                    className={`absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none transition-transform ${open ? 'rotate-180' : ''}`}
                 />
                 {value && (
                     <button
@@ -105,7 +109,7 @@ export const ComboField = ({ label, value, onType, onClear, options, onPick, pla
                             onClear();
                             setOpen(false);
                         }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer"
+                        className="absolute right-7 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer"
                     >
                         <FaTimes size={11} />
                     </button>

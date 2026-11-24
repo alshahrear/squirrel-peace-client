@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaPlus, FaChevronDown } from 'react-icons/fa';
+import { FaPlus, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
 import useCan from '../../../../hooks/useCan';
-import { DateInput } from '../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
 
 const EXTRA_OPTIONS = ['Free', 'Others Free', 'Purchase Return', 'Bulk Return', 'Damage', 'Previous Pay', 'Previous Get'];
 
@@ -74,6 +74,7 @@ const MOBILE_TAG = {
 };
 
 const statusLabel = (item) => (isReceived(item) ? 'Received' : 'Not Received');
+const companyPhone = (item) => String(item.companyContact || item.phone || '').trim();
 
 const ExtraDropdown = ({ tags, compact = false }) => {
     const [open, setOpen] = useState(false);
@@ -147,6 +148,47 @@ const renderPaid = (item) => {
     );
 };
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const Purchase = () => {
     const [purchases, setPurchases] = useState([]);
     const [companies, setCompanies] = useState([]);
@@ -156,6 +198,7 @@ const Purchase = () => {
     const pAll = useCan('purchase_all');
     const pAdd = useCan('purchase_add');
     const pRet = useCan('purchase_return');
+    const pRecv = useCan('purchase_receive');
 
     const showToast = (message, type = 'success') => (type === 'error' ? toast.error(message) : toast.success(message));
     const denyMsg = (what) => showToast(`আপনার ${what} করার অনুমতি নেই!`, 'error');
@@ -175,6 +218,7 @@ const Purchase = () => {
 
     const [selectedIds, setSelectedIds] = useState([]);
     const [isSummaryOpen, setIsSummaryOpen] = useState(false);
+    const [filtersOpen, setFiltersOpen] = useState(false);
 
     const [multiReturnEnabled, setMultiReturnEnabled] = useState(false);
     useEffect(() => {
@@ -184,7 +228,7 @@ const Purchase = () => {
             .catch(() => setMultiReturnEnabled(false));
     }, [location.pathname]);
 
-    const [extraFilter, setExtraFilter] = useState([...EXTRA_OPTIONS]);
+    const [extraFilter, setExtraFilter] = useState([]);
     const [isExtraOpen, setIsExtraOpen] = useState(false);
     const extraRef = useRef(null);
     useEffect(() => {
@@ -266,16 +310,47 @@ const Purchase = () => {
             const s = filters.company.toLowerCase();
             return comp.businessName?.toLowerCase().includes(s) || comp.contactNumber?.toLowerCase().includes(s);
         })
-        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
+
+    const invoiceOptions = (() => {
+        const s = (filters.invoiceNo || '').toLowerCase();
+        const exact = !!s && purchases.some((p) => (p.invoiceNo || '').toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const p of purchases) {
+            const v = p.invoiceNo;
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !String(v).toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: String(v), sub: p.company || '', value: p });
+        }
+        return out.slice(0, 50);
+    })();
+
+    const setF = (patch) => {
+        setFilters((f) => ({ ...f, ...patch }));
+        setCurrentPage(1);
+    };
 
     const handleFilterChange = (e) => {
         setFilters({ ...filters, [e.target.name]: e.target.value });
         setCurrentPage(1);
     };
 
+    const receiveOptions = [
+        { value: '', label: 'All' },
+        { value: 'Received', label: 'Received' },
+        { value: 'No', label: 'Not Received' },
+    ];
+    const dueOptions = [
+        { value: '', label: 'All' },
+        { value: 'Due', label: 'Has Due' },
+        { value: 'NoDue', label: 'Fully Paid' },
+    ];
+
     const handleClearFilters = () => {
         setFilters({ startDate: '', endDate: '', company: '', invoiceNo: '', status: '', dueStatus: '', companyContact: '' });
-        setExtraFilter([...EXTRA_OPTIONS]);
+        setExtraFilter([]);
         setIsExtraOpen(false);
         setCurrentPage(1);
     };
@@ -303,7 +378,7 @@ const Purchase = () => {
         navigate(`/purchase-return-details/${id}`);
     };
     const handleReceive = (item) => {
-        if (!pAll.canEdit) return denyMsg('Edit');
+        if (!pRecv.canEdit) return denyMsg('Receive');
         navigate('/add-purchase', { state: { purchase: item, mode: 'receive' } });
     };
 
@@ -325,7 +400,14 @@ const Purchase = () => {
                         showToast('Purchase deleted successfully!', 'success');
                         setPurchases((prev) => prev.filter((item) => item._id !== id));
                     } else {
-                        showToast('Failed to delete purchase!', 'error');
+                        let msg = 'Failed to delete purchase!';
+                        try {
+                            const data = await response.json();
+                            if (data?.message) msg = data.message;
+                        } catch (e) {
+                            /* ignore */
+                        }
+                        showToast(msg, 'error');
                     }
                 } catch (error) {
                     console.error('Error deleting purchase:', error);
@@ -368,7 +450,7 @@ const Purchase = () => {
             }
         }
         if (filters.company && !item.company?.toLowerCase().includes(filters.company.toLowerCase())) return false;
-        if (filters.companyContact && item.companyContact && item.companyContact !== filters.companyContact) return false;
+        if (filters.companyContact && companyPhone(item) && companyPhone(item) !== String(filters.companyContact).trim()) return false;
         if (filters.invoiceNo && !item.invoiceNo?.toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
         if (filters.status === 'Received' && !isReceived(item)) return false;
         if (filters.status === 'No' && isReceived(item)) return false;
@@ -376,8 +458,7 @@ const Purchase = () => {
         const receivedNow = isReceived(item);
         if (filters.dueStatus === 'Due' && (!receivedNow || dueAmt <= 0)) return false;
         if (filters.dueStatus === 'NoDue' && (!receivedNow || !item.paidAmount || dueAmt > 0)) return false;
-        if (extraFilter.length !== EXTRA_OPTIONS.length) {
-            if (extraFilter.length === 0) return false;
+        if (extraFilter.length > 0) {
             const itemExtras = getItemExtras(item);
             if (!extraFilter.some((opt) => itemExtras.includes(opt))) return false;
         }
@@ -430,7 +511,7 @@ const Purchase = () => {
 
     const activeCount =
         ['startDate', 'endDate', 'company', 'invoiceNo', 'status', 'dueStatus'].filter((k) => filters[k]).length +
-        (extraFilter.length !== EXTRA_OPTIONS.length ? 1 : 0);
+        (extraFilter.length > 0 ? 1 : 0);
 
     const Line = ({ label, value, cls = 'text-slate-800' }) => (
         <div className="flex items-center justify-between gap-4 text-xs">
@@ -441,6 +522,7 @@ const Purchase = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -458,77 +540,101 @@ const Purchase = () => {
                 </div>
 
                 {/* Filter */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-4 xl:grid-cols-7">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                    </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                    </div>
-                    <ComboField
-                        label="Company"
-                        value={filters.company}
-                        placeholder="Search company..."
-                        options={companyOptions}
-                        onType={(v) => {
-                            setFilters({ ...filters, company: v, companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters({ ...filters, company: '', companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ ...filters, company: o.raw.businessName, companyContact: o.raw.contactNumber || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <div>
-                        <label className={labelCls}>Invoice Number</label>
-                        <input type="text" name="invoiceNo" placeholder="Search invoice..." value={filters.invoiceNo} onChange={handleFilterChange} className={inputCls} />
-                    </div>
-                    <div>
-                        <label className={labelCls}>Receive Status</label>
-                        <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                            <option value="">All</option>
-                            <option value="Received">Received</option>
-                            <option value="No">Not Received</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label className={labelCls}>Due Status</label>
-                        <select name="dueStatus" value={filters.dueStatus} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                            <option value="">All</option>
-                            <option value="Due">Has Due</option>
-                            <option value="NoDue">Fully Paid</option>
-                        </select>
-                    </div>
-                    <div className="relative" ref={extraRef}>
-                        <span className={labelCls}>Extra</span>
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
-                            onClick={() => setIsExtraOpen((p) => !p)}
-                            className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
-                            <span className="truncate">
-                                {extraFilter.length === EXTRA_OPTIONS.length ? 'All' : extraFilter.length === 0 ? 'None' : extraFilter.join(', ')}
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
                             </span>
-                            <FaChevronDown size={10} className={`shrink-0 transition-transform ${isExtraOpen ? 'rotate-180' : ''}`} />
                         </button>
-                        {isExtraOpen && (
-                            <div className="absolute z-40 left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-lg py-1">
-                                {EXTRA_OPTIONS.map((opt) => (
-                                    <label key={opt} className="flex items-center gap-2.5 px-3 h-10 hover:bg-brand-50 cursor-pointer text-sm font-medium text-slate-700">
-                                        <input type="checkbox" checked={extraFilter.includes(opt)} onChange={() => handleToggleExtra(opt)} className="w-4 h-4 accent-brand-600 cursor-pointer" />
-                                        {opt}
-                                    </label>
-                                ))}
-                            </div>
-                        )}
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                        >
+                            <FaRedo size={10} /> Clear All
+                        </button>
                     </div>
-                </FilterPanel>
+
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Company</span>
+                                <ComboBox
+                                    value={filters.company}
+                                    placeholder="Search or select company..."
+                                    options={companyOptions}
+                                    emptyText="No company found"
+                                    onType={(v) => setF({ company: v, companyContact: '' })}
+                                    onPick={(o) => setF({ company: o.value.businessName, companyContact: o.value.contactNumber || '' })}
+                                    onClear={() => setF({ company: '', companyContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Invoice Number</span>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={invoiceOptions}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setF({ invoiceNo: v })}
+                                    onPick={(o) => setF({ invoiceNo: o.value.invoiceNo || '' })}
+                                    onClear={() => setF({ invoiceNo: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Receive Status</span>
+                                <SelectBox value={filters.status} options={receiveOptions} onChange={(v) => setF({ status: v })} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Due Status</span>
+                                <SelectBox value={filters.dueStatus} options={dueOptions} onChange={(v) => setF({ dueStatus: v })} placeholder="All" />
+                            </div>
+                            <div className="relative" ref={extraRef}>
+                                <span className={labelCls}>Extra</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsExtraOpen((p) => !p)}
+                                    className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
+                                >
+                                    <span className="truncate">
+                                        {extraFilter.length === 0 ? 'All' : extraFilter.join(', ')}
+                                    </span>
+                                    <FaChevronDown size={10} className={`shrink-0 transition-transform ${isExtraOpen ? 'rotate-180' : ''}`} />
+                                </button>
+                                {isExtraOpen && (
+                                    <div className="absolute z-40 left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-lg py-1">
+                                        {EXTRA_OPTIONS.map((opt) => (
+                                            <label key={opt} className="flex items-center gap-2.5 px-3 h-10 hover:bg-brand-50 cursor-pointer text-sm font-medium text-slate-700">
+                                                <input type="checkbox" checked={extraFilter.includes(opt)} onChange={() => handleToggleExtra(opt)} className="w-4 h-4 accent-brand-600 cursor-pointer" />
+                                                {opt}
+                                            </label>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
                 {/* Summary */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
@@ -616,7 +722,7 @@ const Purchase = () => {
                                                     aria-label="Select row"
                                                     className="shrink-0 w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
-                                                <p className="shrink-0 max-w-[68%] font-bold text-[13px] text-brand-700 truncate leading-tight">{item.company}</p>
+                                                <p className="shrink-0 max-w-[68%] font-bold text-[13px] text-brand-700 truncate leading-tight">{item.company}{companyPhone(item) ? <span className="ml-1 text-[10px] font-semibold text-slate-400">({companyPhone(item)})</span> : null}</p>
                                                 <span className="ml-auto min-w-[28px] truncate text-[10px] font-semibold text-slate-600 bg-slate-100 rounded-full px-1.5 py-px leading-tight">
                                                     #{item.invoiceNo}
                                                 </span>
@@ -698,7 +804,10 @@ const Purchase = () => {
                                                             {item.receiveDate ? <span className="text-slate-500">Received: {item.receiveDate}</span> : <Pill tone="amber">Not Received</Pill>}
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 font-bold text-slate-800">{item.company}</td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800">
+                                                        {item.company}
+                                                        {companyPhone(item) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {companyPhone(item)}</div>}
+                                                    </td>
                                                     <td className="px-3 py-3 font-medium whitespace-nowrap">{item.invoiceNo}</td>
                                                     <td className="px-3 py-3 font-bold text-brand-700 whitespace-nowrap">৳{item.payableAmount}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">{renderPaid(item)}</td>

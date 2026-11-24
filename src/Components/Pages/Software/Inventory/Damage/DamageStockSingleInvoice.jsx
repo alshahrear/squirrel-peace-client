@@ -1,12 +1,31 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaTimes } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaTimes, FaFilter, FaRedo, FaChevronDown } from 'react-icons/fa';
+import { DateInput, ComboBox, labelCls } from '../../Product/ProductUi';
 
 const num = (v) => Number(v) || 0;
 const fmt = (n) => num(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const r2 = (n) => Math.round(num(n) * 100) / 100;
+
+const parseToLocalDate = (dateStr) => {
+    if (!dateStr) return null;
+    const datePart = String(dateStr).split(',')[0].trim();
+    if (datePart.includes('/')) {
+        const [d, m, y] = datePart.split('/');
+        if (!d || !m || !y) return null;
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
+        const [y, m, d] = datePart.split('-');
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    const parsed = new Date(datePart);
+    return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+};
+
+const EMPTY_FILTERS = { startDate: '', endDate: '', type: '', party: '', product: '', invoice: '' };
 const keyOf = (it) =>
-    `${(it.productName || '').toString().trim().toLowerCase()}|${(it.company || '').toString().trim().toLowerCase()}`;
+    `${(it.productName || '').toString().trim().toLowerCase()}|${(it.company || '').toString().trim().toLowerCase()}|${(it.companyContact || '').toString().trim().toLowerCase()}`;
 
 const splitQty = (total, per, perSub = 0) => {
     if (per > 0) {
@@ -78,18 +97,6 @@ const QtyStack = ({ main, free, info, valueClass = 'text-slate-800', showTotal =
 const inputCls =
     'w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
 
-const STAT_TONE = {
-    brand: 'bg-brand-50 border-brand-100 text-brand-700',
-    emerald: 'bg-emerald-50 border-emerald-100 text-emerald-700',
-    violet: 'bg-violet-50 border-violet-100 text-violet-700',
-    rose: 'bg-rose-50 border-rose-100 text-rose-700',
-};
-const Stat = ({ label, value, tone = 'brand' }) => (
-    <div className={`rounded-xl border px-2 sm:px-3 py-1.5 sm:py-2.5 min-w-0 ${STAT_TONE[tone]}`}>
-        <div className="text-[10px] sm:text-[11px] font-medium opacity-80 truncate">{label}</div>
-        <div className="text-[13px] sm:text-lg font-bold truncate">{value}</div>
-    </div>
-);
 
 const Chevron = ({ open }) => (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"
@@ -142,9 +149,39 @@ const DamageStockSingleInvoice = () => {
     const [purchases, setPurchases] = useState([]);
     const [damageReturns, setDamageReturns] = useState([]);
     const [productList, setProductList] = useState([]);
+    const [companies, setCompanies] = useState([]);
+    const [customers, setCustomers] = useState([]);
+    useEffect(() => {
+        fetch('http://localhost:5000/company')
+            .then((r) => r.json())
+            .then((d) => setCompanies(Array.isArray(d) ? d : []))
+            .catch(() => { });
+        fetch('http://localhost:5000/customer')
+            .then((r) => r.json())
+            .then((d) => setCustomers(Array.isArray(d) ? d : []))
+            .catch(() => { });
+    }, []);
+    const getCompanyPhone = (name) =>
+        companies.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
     const [loading, setLoading] = useState(true);
 
-    const [search, setSearch] = useState('');
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
+    const setFilter = (key, value) => {
+        setFilters((prev) => ({ ...prev, [key]: value }));
+        setCurrentPage(1);
+    };
+    const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
+    const handleTypeChange = (e) => {
+        setFilters((prev) => ({ ...prev, type: e.target.value, party: '' }));
+        setCurrentPage(1);
+    };
+    const handleClearFilters = () => {
+        setFilters(EMPTY_FILTERS);
+        setHideEmpty(false);
+        setCurrentPage(1);
+    };
+    const activeCount = Object.values(filters).filter(Boolean).length;
     const [hideEmpty, setHideEmpty] = useState(false);
     const [openOrders, setOpenOrders] = useState({});
     const [currentPage, setCurrentPage] = useState(1);
@@ -232,6 +269,7 @@ const DamageStockSingleInvoice = () => {
                         productId: it.productId,
                         productName: it.productName,
                         company: it.company,
+                        companyContact: it.companyContact || '',
                         main: 0,
                         free: 0,
                         value: 0,
@@ -391,20 +429,90 @@ const DamageStockSingleInvoice = () => {
 
     // ===== Orders (damage invoice wise, newest first) =====
     const orders = useMemo(() => {
-        const q = search.trim().toLowerCase();
+        const low = (v) => (v || '').toString().toLowerCase();
+        const sd = parseToLocalDate(filters.startDate);
+        const ed = parseToLocalDate(filters.endDate);
         return invoices
             .filter((inv) => {
                 if (hideEmpty && invTotals(inv).availMain + invTotals(inv).availFree <= 0) return false;
-                if (!q) return true;
-                return (
-                    [inv.invoiceNo, inv.customer].some((f) => (f || '').toString().toLowerCase().includes(q)) ||
-                    inv.lines.some((l) => [l.productName, l.company].some((f) => (f || '').toString().toLowerCase().includes(q)))
-                );
+                if (sd || ed) {
+                    const d = parseToLocalDate(inv.date);
+                    if (!d) return false;
+                    if (sd && d < sd) return false;
+                    if (ed && d > ed) return false;
+                }
+                if (filters.type === 'stock' && inv.kind !== 'stock') return false;
+                if (filters.type === 'customer') {
+                    if (inv.kind === 'stock') return false;
+                    if (filters.party && !low(inv.customer).includes(low(filters.party).trim())) return false;
+                }
+                if (filters.type === 'company' && filters.party) {
+                    if (!inv.lines.some((l) => low(l.company).includes(low(filters.party).trim()))) return false;
+                }
+                if (filters.product && !inv.lines.some((l) => low(l.productName).includes(low(filters.product).trim()))) return false;
+                if (filters.invoice && !low(inv.invoiceNo).includes(low(filters.invoice).trim())) return false;
+                return true;
             })
             .slice()
             .reverse();
         // eslint-disable-next-line
-    }, [invoices, search, hideEmpty, productList]);
+    }, [invoices, filters, hideEmpty, productList]);
+
+    const partyOptions = useMemo(() => {
+        const low = (v) => (v || '').toString().toLowerCase();
+        const q = low(filters.party).trim();
+        const list = filters.type === 'company' ? companies : filters.type === 'customer' ? customers : [];
+        return list
+            .filter((c) => !q || low(c.businessName).includes(q) || low(c.contactNumber).includes(q))
+            .slice(0, 50)
+            .map((c) => ({
+                key: c._id,
+                title: c.businessName,
+                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                value: c.businessName,
+            }));
+    }, [companies, customers, filters.type, filters.party]);
+
+
+    const productOptions = useMemo(() => {
+        const low = (v) => (v || '').toString().toLowerCase();
+        const q = low(filters.product).trim();
+        const map = new Map();
+        invoices.forEach((inv) =>
+            inv.lines.forEach((l) => {
+                const name = (l.productName || '').toString().trim();
+                if (!name) return;
+                const phone = l.companyContact || getCompanyPhone(l.company);
+                const k = `${name.toLowerCase()}|${low(l.company)}|${phone}`;
+                if (!map.has(k)) {
+                    map.set(k, {
+                        key: k,
+                        title: name,
+                        sub: `🏢 ${l.company || 'N/A'}${phone ? ` | 📞 ${phone}` : ''}`,
+                        value: name,
+                        company: low(l.company),
+                    });
+                }
+            })
+        );
+        return [...map.values()]
+            .filter((o) => !q || low(o.title).includes(q) || o.company.includes(q))
+            .slice(0, 50);
+        // eslint-disable-next-line
+    }, [invoices, companies, filters.product]);
+    const invoiceOptions = useMemo(() => {
+        const low = (v) => (v || '').toString().toLowerCase();
+        const q = low(filters.invoice).trim();
+        const map = new Map();
+        invoices.forEach((inv) => {
+            const no = (inv.invoiceNo || '').toString().trim();
+            if (!no || map.has(no)) return;
+            map.set(no, { key: no, title: `#${no}`, sub: inv.customer ? `👤 ${inv.customer}` : '', value: no, customer: low(inv.customer) });
+        });
+        return [...map.values()]
+            .filter((o) => !q || low(o.value).includes(q) || o.customer.includes(q))
+            .slice(0, 50);
+    }, [invoices, filters.invoice]);
 
     const totalPages = Math.ceil(orders.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
@@ -470,7 +578,7 @@ const DamageStockSingleInvoice = () => {
     const historyEvents = allEvents.slice(0, 30);
 
     const applyFocus = (e) => {
-        setSearch('');
+        setFilters(EMPTY_FILTERS);
         setHideEmpty(false);
         setOpenOrders((prev) => {
             const n = { ...prev };
@@ -583,42 +691,148 @@ const DamageStockSingleInvoice = () => {
                 {/* Header + totals */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
                     <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Single Invoice</h2>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5 mb-3">Invoice wise damage products, company return & available stock</p>
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2.5">
-                        <Stat label="Total Damage" value={`${fmt(grand.damage)} pcs`} tone="rose" />
-                        <Stat label="Company Returned" value={`${fmt(grand.ret)} pcs`} tone="violet" />
-                        <Stat label="Available Damage" value={`${fmt(grand.avail)} pcs`} tone="emerald" />
-                        <Stat label="Available Value" value={`৳${fmt(grand.availValue)}`} tone="brand" />
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Invoice wise damage products, company return & available stock</p>
+                </div>
+
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear
+                        </button>
+                    </div>
+
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                        </div>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Type</label>
+                            <select name="type" value={filters.type} onChange={handleTypeChange} className={`${inputCls} cursor-pointer`}>
+                                <option value="">All</option>
+                                <option value="company">Company</option>
+                                <option value="customer">Customer</option>
+                                <option value="stock">Stock</option>
+                            </select>
+                        </div>
+                        {(filters.type === 'company' || filters.type === 'customer') && (
+                            <div className="col-span-2 lg:col-span-1">
+                                <label className={labelCls}>{filters.type === 'company' ? 'Company' : 'Customer'}</label>
+                                <ComboBox
+                                    key={filters.type}
+                                    value={filters.party}
+                                    placeholder={filters.type === 'company' ? 'Search company...' : 'Search customer...'}
+                                    options={partyOptions}
+                                    onType={(v) => setFilter('party', v)}
+                                    onPick={(o) => setFilter('party', o.value)}
+                                    onClear={() => setFilter('party', '')}
+                                    emptyText={filters.type === 'company' ? 'No company found' : 'No customer found'}
+                                />
+                            </div>
+                        )}
+                        <div className="col-span-2 lg:col-span-1">
+                            <label className={labelCls}>Product</label>
+                            <ComboBox
+                                value={filters.product}
+                                placeholder="Search product..."
+                                options={productOptions}
+                                onType={(v) => setFilter('product', v)}
+                                onPick={(o) => setFilter('product', o.value)}
+                                onClear={() => setFilter('product', '')}
+                                emptyText="No product found"
+                            />
+                        </div>
+                        <div className="col-span-2 lg:col-span-1">
+                            <label className={labelCls}>Invoice</label>
+                            <ComboBox
+                                value={filters.invoice}
+                                placeholder="Search invoice..."
+                                options={invoiceOptions}
+                                onType={(v) => setFilter('invoice', v)}
+                                onPick={(o) => setFilter('invoice', o.value)}
+                                onClear={() => setFilter('invoice', '')}
+                                emptyText="No invoice found"
+                            />
+                        </div>
                     </div>
                 </div>
 
                 {/* List card */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3 px-1.5 pt-1 sm:p-0">
-                                               <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                            <h3 className="w-full sm:w-auto text-base sm:text-lg font-bold text-slate-800">Damage Invoice Directory</h3>
-                            <span className="px-2.5 sm:px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-[11px] sm:text-xs rounded-full whitespace-nowrap">
-                                {orders.length} invoices / {orders.reduce((s, o) => s + o.lines.length, 0)} products
-                            </span>
-                            <button type="button" onClick={openHistory} className="h-8 sm:h-9 px-3 sm:px-4 rounded-full bg-brand-600 text-white text-xs sm:text-sm font-semibold cursor-pointer">
+                    <div className="flex flex-col gap-2 sm:gap-3 px-1.5 pt-1 sm:p-0 lg:gap-3">
+                        <div className="flex flex-wrap items-center gap-2 lg:gap-x-3 lg:flex-nowrap">
+                            <div className="w-full flex items-center justify-between gap-2 sm:w-auto sm:justify-start">
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                    <h3 className="text-base sm:text-lg font-bold text-slate-800">Damage Invoice Directory</h3>
+                                    <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full whitespace-nowrap">
+                                        {orders.length} invoices / {orders.reduce((s, o) => s + o.lines.length, 0)} products
+                                    </span>
+                                </div>
+                                <button type="button" onClick={openHistory} className="h-9 px-4 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold cursor-pointer sm:hidden">
+                                    History
+                                </button>
+                            </div>
+                            <button type="button" onClick={openHistory} className="hidden sm:inline-flex lg:hidden items-center h-9 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold cursor-pointer">
                                 History
                             </button>
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 w-full lg:w-auto lg:ml-auto lg:justify-end">
+                                <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200 text-[11px] sm:text-xs font-bold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                    Damage
+                                    <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grand.damage)} pcs</span>
+                                </span>
+                                <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200 text-[11px] sm:text-xs font-bold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-violet-500" />
+                                    Returned
+                                    <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grand.ret)} pcs</span>
+                                </span>
+                                <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] sm:text-xs font-bold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                    Available
+                                    <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grand.avail)} pcs</span>
+                                </span>
+                                <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-[11px] sm:text-xs font-bold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
+                                    Value
+                                    <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">৳{fmt(grand.availValue)}</span>
+                                </span>
+                            </div>
                         </div>
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                                placeholder="Search invoice, customer, product..."
-                                className={`${inputCls} w-full sm:w-auto sm:flex-1 sm:min-w-[180px] lg:w-72 lg:flex-none`}
-                            />
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 lg:w-full lg:flex-nowrap">
+                            <div className="hidden lg:block lg:mr-auto" />
                             <button type="button" onClick={() => { setHideEmpty((v) => !v); setCurrentPage(1); }}
+                                data-lg-right="1"
                                 className={`h-9 sm:h-10 px-2.5 sm:px-3 text-xs sm:text-sm font-medium rounded-xl border cursor-pointer whitespace-nowrap ${hideEmpty ? 'bg-brand-50 border-brand-300 text-brand-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
                                 {hideEmpty ? 'Showing available' : 'Hide fully returned'}
                             </button>
                             <button type="button" onClick={toggleAll}
                                 className="h-9 sm:h-10 px-2.5 sm:px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap">
                                 {allOpen ? 'Collapse all' : 'Expand all'}
+                            </button>
+                            <button type="button" onClick={openHistory} className="hidden lg:inline-flex items-center h-10 px-5 rounded-full bg-brand-600 text-white text-sm font-semibold cursor-pointer">
+                                History
                             </button>
                         </div>
                     </div>
@@ -694,7 +908,7 @@ const DamageStockSingleInvoice = () => {
                                                             <div className="flex items-start justify-between gap-2">
                                                                 <div className="min-w-0">
                                                                     <div className="font-bold text-[13px] text-slate-800 leading-tight break-words">{l.productName}</div>
-                                                                    <div className="text-[11px] text-slate-500">{l.company}</div>
+                                                                    <div className="text-[11px] text-slate-500">{l.company}{l.companyContact ? ` (${l.companyContact})` : ''}</div>
                                                                 </div>
                                                                 <button type="button" onClick={() => openModal(inv, l)}
                                                                     className="h-8 px-3 shrink-0 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold hover:bg-emerald-100 cursor-pointer">
@@ -783,7 +997,7 @@ const DamageStockSingleInvoice = () => {
                                                         <tr key={l.id} id={l.dom} data-hl={highlight[l.id] ? '1' : undefined}
                                                             className={`${highlight[l.id] ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : 'bg-white hover:bg-slate-50/70'} border-l-4 border-brand-200 text-sm text-slate-700 transition-colors`}>
                                                             <td className="py-2.5 px-3"></td>
-                                                            <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{l.company}</td>
+                                                            <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{l.company}{l.companyContact ? ` (${l.companyContact})` : ''}</td>
                                                             <td className="py-2.5 px-3"></td>
                                                             <td className="py-2.5 px-3 font-semibold text-slate-800">
                                                                 <div className="flex flex-wrap items-center gap-2">
@@ -1030,7 +1244,7 @@ const DamageStockSingleInvoice = () => {
                                                                 <div className={`text-[10px] font-bold mt-0.5 ${r.kind === 'purchase' ? 'text-teal-600' : 'text-rose-500'}`}>({r.kind === 'purchase' ? 'From Purchase' : 'Damage Return'})</div>
                                                             </td>
                                                             <td className="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">{l.productName}</td>
-                                                            <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{l.company}</td>
+                                                            <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{l.company}{l.companyContact ? ` (${l.companyContact})` : ''}</td>
                                                             <td className="py-3 px-3 whitespace-nowrap">
                                                                 <QtyStack main={r.main} free={r.free} info={l.info} valueClass="text-violet-600" />
                                                                 {r.bMF > 0 && <div className="mt-1"><Note>Main-এর {qtyText(r.bMF, l.info).text}, Free স্টক থেকে নেওয়া</Note></div>}

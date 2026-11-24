@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaStickyNote, FaTimes, FaPlus, FaMinus } from 'react-icons/fa';
+import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaFilter, FaRedo } from 'react-icons/fa';
 import SalesSrTargetForm, { MonthField, displayMonthYear } from './SalesSrTargetForm';
 import useCan from '../../../../hooks/useCan';
-import { DateInput } from '../Product/ProductUi';
-import { labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
+import { labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
 // "23/10/2026, 8:03:51 pm" -> "23 Oct 2026"
 const formatCreatedDate = (value) => {
@@ -110,7 +110,8 @@ const SalesSrTarget = () => {
     const tableSectionRef = useRef(null);
     const formSectionRef = useRef(null);
 
-    const [filters, setFilters] = useState({ startDate: '', endDate: '', sr: '', targetMonth: '' });
+    const [filters, setFilters] = useState({ startDate: '', endDate: '', sr: '', srId: '', targetMonth: '' });
+    const [filtersOpen, setFiltersOpen] = useState(false);
 
     const showToast = (message, type = 'success') => (type === 'error' ? toast.error(message) : toast.success(message));
 
@@ -120,7 +121,7 @@ const SalesSrTarget = () => {
     };
 
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', sr: '', targetMonth: '' });
+        setFilters({ startDate: '', endDate: '', sr: '', srId: '', targetMonth: '' });
         setCurrentPage(1);
     };
 
@@ -206,11 +207,19 @@ const SalesSrTarget = () => {
     ];
 
     // ---------------- Filter / Pagination ----------------
-    const srOptions = srList
-        .filter((u) =>
-            String(u.name || u.userName || u.fullName || '').toLowerCase().includes(filters.sr.toLowerCase())
-        )
-        .map((u) => ({ key: u._id, title: u.name || u.userName || u.fullName || '', raw: u }));
+    // নাম exact মিললে (select করার পর) সব SR দেখাবে, না মিললে টাইপ অনুযায়ী filter
+    const srOptions = (() => {
+        const nameOf = (u) => String(u.name || u.userName || u.fullName || '');
+        const s = (filters.sr || '').toLowerCase();
+        const exact = !!s && srList.some((u) => nameOf(u).toLowerCase() === s);
+        return srList
+            .filter((u) => exact || !s || nameOf(u).toLowerCase().includes(s) || String(u.phone || u.contactNumber || '').toLowerCase().includes(s))
+            .map((u) => ({ key: u._id, title: nameOf(u), sub: u.phone || u.contactNumber ? `📞 ${u.phone || u.contactNumber}` : '', raw: u, value: u }));
+    })();
+    const srPh = (id) => {
+        const ph = users.find((u) => String(u._id) === String(id))?.phone;
+        return ph ? ` (${ph})` : '';
+    };
 
     const filteredTargets = targets.filter((t) => {
         if (filters.startDate || filters.endDate) {
@@ -221,7 +230,9 @@ const SalesSrTarget = () => {
             if (start && created < start) return false;
             if (end && created > end) return false;
         }
-        if (filters.sr && !String(t.sr || '').toLowerCase().includes(filters.sr.toLowerCase())) return false;
+        if (filters.srId) {
+            if (String(t.srId) !== String(filters.srId)) return false;
+        } else if (filters.sr && !String(t.sr || '').toLowerCase().includes(filters.sr.toLowerCase())) return false;
         if (filters.targetMonth && t.targetMonth !== filters.targetMonth) return false;
         return true;
     });
@@ -260,6 +271,7 @@ const SalesSrTarget = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -316,44 +328,77 @@ const SalesSrTarget = () => {
                 )}
 
                 {/* Filters */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-4">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                        >
+                            <FaRedo size={10} /> Clear All
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>SR</span>
+                                <ComboBox
+                                    value={filters.sr}
+                                    placeholder="Search or select SR..."
+                                    options={srOptions}
+                                    emptyText="No SR found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, sr: o.title, srId: o.raw._id }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <MonthField
+                                label="Targeted Month"
+                                placeholder="Select month"
+                                value={filters.targetMonth}
+                                clearable
+                                onChange={(v) => {
+                                    setFilters((prev) => ({ ...prev, targetMonth: v }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
                     </div>
-                    <ComboField
-                        label="SR"
-                        value={filters.sr}
-                        placeholder="Search or select SR..."
-                        options={srOptions}
-                        onType={(v) => {
-                            setFilters((prev) => ({ ...prev, sr: v }));
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters((prev) => ({ ...prev, sr: '' }));
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters((prev) => ({ ...prev, sr: o.title }));
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <MonthField
-                        label="Targeted Month"
-                        placeholder="Select month"
-                        value={filters.targetMonth}
-                        clearable
-                        onChange={(v) => {
-                            setFilters((prev) => ({ ...prev, targetMonth: v }));
-                            setCurrentPage(1);
-                        }}
-                    />
-                </FilterPanel>
+                </div>
 
                 {/* History */}
                 <div
@@ -382,7 +427,7 @@ const SalesSrTarget = () => {
 
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="min-w-0">
-                                                    <p className="font-bold text-[14px] text-brand-700 truncate leading-tight">{t.sr || 'N/A'}</p>
+                                                    <p className="font-bold text-[14px] text-brand-700 truncate leading-tight">{t.sr ? `${t.sr}${srPh(t.srId)}` : 'N/A'}</p>
                                                     <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                                         <span className="px-1.5 py-px rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold leading-tight">
                                                             {displayMonthYear(t.targetMonth)}
@@ -459,7 +504,7 @@ const SalesSrTarget = () => {
                                                     <td className="px-3 py-3 whitespace-nowrap text-slate-500">
                                                         {t.createdAt ? formatCreatedDate(t.createdAt) : <span className="text-slate-300">N/A</span>}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{t.sr || 'N/A'}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{t.sr ? `${t.sr}${srPh(t.srId)}` : 'N/A'}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <Pill tone="slate">{displayMonthYear(t.targetMonth)}</Pill>
                                                     </td>

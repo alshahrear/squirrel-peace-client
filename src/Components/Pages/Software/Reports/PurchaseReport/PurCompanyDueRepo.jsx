@@ -1,13 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
+// PurCompanyDueRepo.jsx
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaTimes, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBuilding } from 'react-icons/fa';
+import { inputCls, labelCls, Pager, ComboBox } from '../../Product/ProductUi';
+import { calcCompanyBalance } from '../../Contact/Company/CompanyAccountAc';
 
 const num = (v) => Number(v) || 0;
-const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-const fmt = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const fmt = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const norm = (v) => String(v || '').trim().toLowerCase();
 const sumItems = (items) =>
     (items || []).reduce((s, it) => s + (Number(it.itemTotal ?? it.subtotal) || 0), 0);
+
+const EMPTY_FILTERS = { company: '', phone: '', address: '' };
+
+const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
 const PurCompanyDueRepo = () => {
     const location = useLocation();
@@ -19,186 +26,182 @@ const PurCompanyDueRepo = () => {
     const [duePayments, setDuePayments] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    // Pagination
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    // Filters
-    const [filters, setFilters] = useState({ company: '', phone: '', address: '' });
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
 
-    // Company searchable-select state
-    const [isCompanyOpen, setIsCompanyOpen] = useState(false);
-    const companyDropdownRef = useRef(null);
-
-    useEffect(() => {
-        const load = async () => {
-            try {
-                const [pRes, cRes, bRes, dRes, dpRes] = await Promise.all([
-                    fetch('http://localhost:5000/purchase'),
-                    fetch('http://localhost:5000/company'),
-                    fetch('http://localhost:5000/purchase-bulk-return'),
-                    fetch('http://localhost:5000/damage-return'),
-                    fetch('http://localhost:5000/purchase-due-payment'),
-                ]);
-                const pData = await pRes.json();
-                const cData = await cRes.json();
-                const bData = await bRes.json();
-                const dData = await dRes.json();
-                const dpData = await dpRes.json();
-                setPurchases(Array.isArray(pData) ? pData : []);
-                setCompanies(Array.isArray(cData) ? cData : []);
-                setBulkReturns(Array.isArray(bData) ? bData : []);
-                setDamageReturns(Array.isArray(dData) ? dData : []);
-                setDuePayments(Array.isArray(dpData) ? dpData : []);
-            } catch (error) {
-                console.error('Error fetching company due data:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        load();
-    }, [location.pathname]);
-
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (companyDropdownRef.current && !companyDropdownRef.current.contains(event.target)) {
-                setIsCompanyOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+    const load = useCallback(async () => {
+        try {
+            setLoading(true);
+            const [pRes, cRes, bRes, dRes, dpRes] = await Promise.all([
+                fetch('http://localhost:5000/purchase'),
+                fetch('http://localhost:5000/company'),
+                fetch('http://localhost:5000/purchase-bulk-return'),
+                fetch('http://localhost:5000/damage-return'),
+                fetch('http://localhost:5000/purchase-due-payment'),
+            ]);
+            const pData = await pRes.json();
+            const cData = await cRes.json();
+            const bData = await bRes.json();
+            const dData = await dRes.json();
+            const dpData = await dpRes.json();
+            setPurchases(Array.isArray(pData) ? pData : []);
+            setCompanies(Array.isArray(cData) ? cData : []);
+            setBulkReturns(Array.isArray(bData) ? bData : []);
+            setDamageReturns(Array.isArray(dData) ? dData : []);
+            setDuePayments(Array.isArray(dpData) ? dpData : []);
+        } catch (error) {
+            console.error('Error fetching company due data:', error);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
-    const handleFilterChange = (e) => {
-        setFilters({ ...filters, [e.target.name]: e.target.value });
+    useEffect(() => {
+        load();
+    }, [load, location.pathname]);
+
+    const setF = (patch) => {
+        setFilters((prev) => ({ ...prev, ...patch }));
         setCurrentPage(1);
     };
-
+    const handleFilterChange = (e) => setF({ [e.target.name]: e.target.value });
     const handleClearFilters = () => {
-        setFilters({ company: '', phone: '', address: '' });
+        setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
+    const activeCount = [filters.company, filters.phone, filters.address].filter(Boolean).length;
 
-    const filteredCompanyOptions = companies.filter((comp) => {
+    const companyOptions = useMemo(() => {
         const s = filters.company.toLowerCase();
-        return (
-            comp.businessName?.toLowerCase().includes(s) ||
-            comp.contactNumber?.toLowerCase().includes(s)
-        );
-    });
-
-    const handleSelectCompany = (comp) => {
-        setFilters({ ...filters, company: comp.businessName, phone: comp.contactNumber || '' });
-        setCurrentPage(1);
-        setIsCompanyOpen(false);
-    };
-
-    const handleClearCompany = (e) => {
-        e.stopPropagation();
-        setFilters({ ...filters, company: '', phone: '' });
-        setCurrentPage(1);
-        setIsCompanyOpen(false);
-    };
+        return companies
+            .filter(
+                (c) =>
+                    (c.businessName || '').toLowerCase().includes(s) ||
+                    (c.contactNumber || '').toLowerCase().includes(s)
+            )
+            .slice(0, 50)
+            .map((c) => ({
+                key: c._id,
+                title: c.businessName,
+                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                value: c,
+            }));
+    }, [companies, filters.company]);
 
     // ---------- Company Account er moto Pay / Get hisab ----------
-    const getCompanyBalance = (c) => {
-        const same = (name) => norm(name) === norm(c.businessName);
-        let pay = 0;
-        let get = 0;
+    const allRows = useMemo(() => {
+        const getCompanyBalance = (c) => {
+            const same = (name) => norm(name) === norm(c.businessName);
+            let pay = 0;
+            let get = 0;
 
-        const addReturn = (amt, payment) => {
-            const received = payment ? num(payment.amount) : 0;
-            pay += Math.max(received - amt, 0);
-            get += Math.max(amt - received, 0);
+            const addReturn = (amt, payment) => {
+                const received = payment ? num(payment.amount) : 0;
+                pay += Math.max(received - amt, 0);
+                get += Math.max(amt - received, 0);
+            };
+
+            // Opening balance
+            const oa = r2(num(c.openingBalance));
+            const ot = norm(c.openingBalanceType);
+            if (oa > 0 && ot === 'pay') pay += oa;
+            else if (oa > 0 && ot === 'get') get += oa;
+
+            // Purchase + Purchase return + Damage (from purchase)
+            purchases.filter((p) => same(p.company)).forEach((p) => {
+                const isRecv = p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
+                if (p.paidAmount !== undefined && p.paidAmount !== null && p.paidAmount !== '' && !!p.paymentMethod) {
+                    const prevBal = num(p.previousBalanceAmount);
+                    const payable =
+                        num(p.payableAmount) -
+                        (p.previousBalanceType === 'Due' ? prevBal : 0) +
+                        (p.previousBalanceType === 'Get' ? prevBal : 0);
+                    const paid = num(p.paidAmount);
+                    const balDue = payable < 0
+                        ? Math.max(r2(paid + payable), 0)
+                        : !isRecv ? 0 : Math.max(r2(payable - paid), 0);
+                    const balExtra = payable < 0
+                        ? Math.max(r2(-payable - paid), 0)
+                        : !isRecv ? paid : Math.max(r2(paid - payable), 0);
+                    pay += balDue;
+                    get += balExtra;
+                }
+                (p.returnHistory || []).forEach((ret) => addReturn(num(ret.totalReturnAmount), ret.payment || null));
+                if (isRecv && (p.damageItems || []).length > 0 && (num(p.damageAdjustmentAmount) > 0 || p.damageStatus === 'Approved')) {
+                    const adj = num(p.damageAdjustmentAmount);
+                    addReturn(sumItems(p.damageItems), adj > 0 ? { amount: adj } : null);
+                }
+            });
+
+            // Bulk return
+            bulkReturns.filter((b) => same(b.company)).forEach((b) => {
+                const adj =
+                    b.fromPurchase === true
+                        ? num(purchases.find((p) => String(p._id) === String(b.purchaseId))?.returnAdjustmentAmount)
+                        : 0;
+                addReturn(num(b.returnAmount), adj > 0 ? { amount: adj } : b.payment || null);
+            });
+
+            // Damage return (shudhu Approved)
+            damageReturns.filter((d) => same(d.company) && d.status === 'Approved').forEach((d) => {
+                addReturn(num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items), d.payment || null);
+            });
+
+            // Company due payment (Pay / Get)
+            duePayments.filter((p) => same(p.company)).forEach((p) => {
+                const isGet = p.type === 'Get' || p.status === 'Get' || p.paymentAccount?.dueType === 'Get';
+                const amt = r2(num(p.amount));
+                if (isGet) pay += amt;
+                else get += amt;
+            });
+
+            const net = r2(pay - get);
+            return { pay: net > 0 ? net : 0, get: net < 0 ? -net : 0 };
         };
 
-        // Opening balance
-        const oa = r2(num(c.openingBalance));
-        const ot = norm(c.openingBalanceType);
-        if (oa > 0 && ot === 'pay') pay += oa;
-        else if (oa > 0 && ot === 'get') get += oa;
-
-        // Purchase + Purchase return + Damage (from purchase)
-        purchases.filter((p) => same(p.company)).forEach((p) => {
-            const isRecv = p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
-            if (p.paidAmount !== undefined && p.paidAmount !== null && p.paidAmount !== '' && !!p.paymentMethod) {
-                const prevBal = num(p.previousBalanceAmount);
-                const payable =
-                    num(p.payableAmount) -
-                    (p.previousBalanceType === 'Due' ? prevBal : 0) +
-                    (p.previousBalanceType === 'Get' ? prevBal : 0);
-                const paid = num(p.paidAmount);
-                const balDue = payable < 0
-                    ? Math.max(r2(paid + payable), 0)
-                    : !isRecv ? 0 : Math.max(r2(payable - paid), 0);
-                const balExtra = payable < 0
-                    ? Math.max(r2(-payable - paid), 0)
-                    : !isRecv ? paid : Math.max(r2(paid - payable), 0);
-                pay += balDue;
-                get += balExtra;
-            }
-            (p.returnHistory || []).forEach((ret) => addReturn(num(ret.totalReturnAmount), ret.payment || null));
-            if (isRecv && (p.damageItems || []).length > 0 && (num(p.damageAdjustmentAmount) > 0 || p.damageStatus === 'Approved')) {
-                const adj = num(p.damageAdjustmentAmount);
-                addReturn(sumItems(p.damageItems), adj > 0 ? { amount: adj } : null);
-            }
-        });
-
-        // Bulk return
-        bulkReturns.filter((b) => same(b.company)).forEach((b) => {
-            const adj =
-                b.fromPurchase === true
-                    ? num(purchases.find((p) => String(p._id) === String(b.purchaseId))?.returnAdjustmentAmount)
-                    : 0;
-            addReturn(num(b.returnAmount), adj > 0 ? { amount: adj } : b.payment || null);
-        });
-
-        // Damage return (shudhu Approved)
-        damageReturns.filter((d) => same(d.company) && d.status === 'Approved').forEach((d) => {
-            addReturn(num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items), d.payment || null);
-        });
-
-        // Company due payment (Pay / Get)
-        duePayments.filter((p) => same(p.company)).forEach((p) => {
-            const isGet = p.type === 'Get' || p.status === 'Get' || p.paymentAccount?.dueType === 'Get';
-            const amt = r2(num(p.amount));
-            if (isGet) pay += amt;
-            else get += amt;
-        });
-
-        const net = r2(pay - get);
-        return { pay: net > 0 ? net : 0, get: net < 0 ? -net : 0 };
-    };
-
-    // ---------- Rows: /company API theke, notun add kora company age ----------
-    const allRows = companies
-        .map((c) => {
-            const bal = getCompanyBalance(c);
-            return {
-                key: c._id,
-                company: c.businessName || '',
-                phone: c.contactNumber || '',
-                address: c.address || '',
-                pay: bal.pay,
-                get: bal.get,
-            };
-        })
-        .reverse();
+        // /company API theke, notun add kora company age
+        return companies
+            .map((c) => {
+                const b = calcCompanyBalance(
+                    { purchases, bulkReturns, damageReturns, duePayments, companies: [c] },
+                    c.businessName,
+                    null,
+                    c.contactNumber || ''
+                );
+                const bal = { pay: b.net > 0 ? b.net : 0, get: b.net < 0 ? -b.net : 0 };
+                return {
+                    key: c._id,
+                    company: c.businessName || '',
+                    phone: c.contactNumber || '',
+                    address: c.address || '',
+                    pay: bal.pay,
+                    get: bal.get,
+                };
+            })
+            .reverse();
+    }, [companies, purchases, bulkReturns, damageReturns, duePayments]);
 
     // ---------- Filtering ----------
-    const filteredRows = allRows.filter((r) => {
-        if (filters.company && !r.company.toLowerCase().includes(filters.company.toLowerCase())) return false;
-        if (filters.phone && !String(r.phone || '').toLowerCase().includes(filters.phone.toLowerCase())) return false;
-        if (filters.address && !String(r.address || '').toLowerCase().includes(filters.address.toLowerCase())) return false;
-        return true;
-    });
+    const filteredRows = useMemo(() => {
+        const c = filters.company.trim().toLowerCase();
+        const p = filters.phone.trim().toLowerCase();
+        const a = filters.address.trim().toLowerCase();
+        return allRows.filter((r) => {
+            if (c && !r.company.toLowerCase().includes(c)) return false;
+            if (p && !String(r.phone || '').toLowerCase().includes(p)) return false;
+            if (a && !String(r.address || '').toLowerCase().includes(a)) return false;
+            return true;
+        });
+    }, [allRows, filters]);
 
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
-    const indexOfLastItem = currentPage * itemsPerPage;
-    const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-    const currentRows = filteredRows.slice(indexOfFirstItem, indexOfLastItem);
-
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
+    const current = filteredRows.slice(start, start + itemsPerPage);
     const handlePageChange = (p) => {
         if (p >= 1 && p <= totalPages) setCurrentPage(p);
     };
@@ -208,226 +211,209 @@ const PurCompanyDueRepo = () => {
     const sGet = r2(filteredRows.reduce((s, r) => s + r.get, 0));
 
     return (
-        <div className="p-4 md:p-6">
-            <div className="max-w-[1700px] mx-auto space-y-6">
-
-                {/* Title */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white">
-                    <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                        Purchase Company Due Report
-                    </h2>
-                    <p className="text-gray-500 text-sm mt-1">প্রতিটি company এর Pay / Get amount — এক company এক row</p>
+        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <div className="max-w-[1600px] mx-auto space-y-4">
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaBuilding size={15} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Company Due Report</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                                প্রতিটি company এর Pay / Get amount — এক company এক row
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={load}
+                        aria-label="Refresh"
+                        className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                        <FaSyncAlt size={12} className={loading ? 'animate-spin' : ''} />
+                        <span className="hidden sm:inline">Refresh</span>
+                    </button>
                 </div>
 
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-4 md:p-5 border border-white space-y-4">
-
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-xl font-bold text-gray-800">Company Due</h3>
-                        <span className="px-3 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs rounded-full shadow-sm">
-                            Showing: {filteredRows.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredRows.length)}` : 0} of {filteredRows.length} ({allRows.length} total)
-                        </span>
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear
+                        </button>
                     </div>
 
-                    {/* Filter Panel */}
-                    <div className="bg-white shadow-lg rounded-2xl p-5 border border-indigo-100">
-                        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
-                            <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                                <FaFilter className="text-indigo-600" /> Filter & Search Panel
-                            </h3>
-                            <button
-                                onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs bg-gray-100 hover:bg-red-50 hover:text-red-600 text-gray-600 px-3 py-1.5 rounded-lg transition-all font-semibold cursor-pointer"
-                            >
-                                <FaRedo size={11} /> Clear All Filters
-                            </button>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-3 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div className="col-span-2 lg:col-span-1">
+                            <span className={labelCls}>Company</span>
+                            <ComboBox
+                                value={filters.company}
+                                placeholder="Search or select company..."
+                                options={companyOptions}
+                                emptyText="No company found"
+                                onType={(v) => setF({ company: v, phone: '' })}
+                                onPick={(o) => setF({ company: o.value.businessName, phone: o.value.contactNumber || '' })}
+                                onClear={() => setF({ company: '', phone: '' })}
+                            />
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {/* Company Searchable Dropdown */}
-                            <div className="relative" ref={companyDropdownRef}>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Company</label>
-                                <div
-                                    onClick={() => setIsCompanyOpen(true)}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer flex items-center justify-between"
-                                >
-                                    <input
-                                        type="text"
-                                        placeholder="Search or select company..."
-                                        value={filters.company}
-                                        onChange={(e) => {
-                                            setFilters({ ...filters, company: e.target.value, phone: '' });
-                                            setCurrentPage(1);
-                                            setIsCompanyOpen(true);
-                                        }}
-                                        className="bg-transparent outline-none w-full text-xs text-gray-700"
-                                    />
-                                    {filters.company && (
-                                        <button type="button" onClick={handleClearCompany} className="text-gray-400 hover:text-red-500 pl-1">
-                                            <FaTimes size={10} />
-                                        </button>
-                                    )}
-                                </div>
-
-                                {isCompanyOpen && (
-                                    <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-lg shadow-2xl border border-indigo-100 max-h-48 overflow-y-auto">
-                                        {filteredCompanyOptions.length > 0 ? (
-                                            filteredCompanyOptions.map((comp) => (
-                                                <div
-                                                    key={comp._id}
-                                                    onClick={() => handleSelectCompany(comp)}
-                                                    className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-50 last:border-none transition duration-150"
-                                                >
-                                                    <p className="text-xs font-semibold text-gray-800">{comp.businessName}</p>
-                                                    {comp.contactNumber && (
-                                                        <p className="text-[11px] text-gray-500 mt-0.5">📞 {comp.contactNumber}</p>
-                                                    )}
-                                                </div>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-xs text-gray-400 text-center">No company found</div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Phone */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Phone</label>
-                                <input
-                                    type="text"
-                                    name="phone"
-                                    placeholder="Search phone..."
-                                    value={filters.phone}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                                />
-                            </div>
-
-                            {/* Address */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Address</label>
-                                <input
-                                    type="text"
-                                    name="address"
-                                    placeholder="Search address..."
-                                    value={filters.address}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                                />
-                            </div>
+                        <div>
+                            <label className={labelCls}>Phone</label>
+                            <input
+                                type="text"
+                                name="phone"
+                                placeholder="Search phone..."
+                                value={filters.phone}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Address</label>
+                            <input
+                                type="text"
+                                name="address"
+                                placeholder="Search address..."
+                                value={filters.address}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
                         </div>
                     </div>
+                </div>
 
-                    {/* Summary */}
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs bg-indigo-50/60 border border-indigo-100 rounded-xl px-4 py-3">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full font-bold bg-indigo-100 text-indigo-700">
-                            Showing
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Company Due</span>
+                            <span className="hidden sm:inline">Company Due Report</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filteredRows.length} of {allRows.length}
                         </span>
-                        <span className="font-semibold text-gray-600">
-                            Companies: <b className="text-gray-800">{filteredRows.length}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Pay Amount: <b className="text-rose-600">৳{fmt(sPay)}</b>
-                        </span>
-                        <span className="font-semibold text-gray-600">
-                            Get Amount: <b className="text-sky-600">৳{fmt(sGet)}</b>
-                        </span>
-                    </div>
-
-                    {/* Table */}
-                    {loading ? (
-                        <div className="text-center py-20 text-gray-500 font-medium">Loading company due...</div>
-                    ) : filteredRows.length === 0 ? (
-                        <div className="text-center py-20 text-gray-400 font-medium">No companies found!</div>
-                    ) : (
-                        <div className="overflow-x-auto rounded-2xl border border-gray-100 shadow-sm">
-                            <table className="w-full text-left border-collapse [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-[11px] [&_td]:px-3 [&_td]:py-2.5 [&_td]:text-xs [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:align-top">
-                                <thead>
-                                    <tr className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white uppercase tracking-wide">
-                                        <th>Company</th>
-                                        <th>Phone</th>
-                                        <th>Address</th>
-                                        <th>Pay Amount</th>
-                                        <th>Get Amount</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 text-gray-700">
-                                    {currentRows.map((r) => (
-                                        <tr key={r.key} className="hover:bg-indigo-50/40 transition duration-150">
-                                            <td className="font-bold text-gray-800">{r.company}</td>
-                                            <td className="text-gray-600">
-                                                {r.phone || <span className="text-gray-400 italic">N/A</span>}
-                                            </td>
-                                            <td className="text-gray-600">
-                                                {r.address || <span className="text-gray-400 italic">N/A</span>}
-                                            </td>
-                                            <td className={`font-bold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>৳{fmt(r.pay)}</td>
-                                            <td className={`font-bold ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>৳{fmt(r.get)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-
-                    {/* Pagination */}
-                    {!loading && filteredRows.length > 0 && (
-                        <div className="px-2 py-2 flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <span className="text-xs text-gray-500 font-medium">
-                                Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} bg-slate-100 text-slate-600`}>Companies: {filteredRows.length}</span>
+                            <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                <span className="sm:hidden">Pay: </span>
+                                <span className="hidden sm:inline">Pay Amount: </span>
+                                ৳{fmt(sPay)}
                             </span>
-
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    <FaChevronLeft size={10} /> Previous
-                                </button>
-
-                                <div className="hidden sm:flex items-center gap-1">
-                                    {[...Array(totalPages)].map((_, index) => {
-                                        const pageNum = index + 1;
-                                        if (
-                                            pageNum === 1 ||
-                                            pageNum === totalPages ||
-                                            (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                        ) {
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                        : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
-                                            return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                        }
-                                        return null;
-                                    })}
-                                </div>
-
-                                <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    Next <FaChevronRight size={10} />
-                                </button>
-                            </div>
+                            <span className={`${chip} bg-sky-50 text-sky-700`}>
+                                <span className="sm:hidden">Get: </span>
+                                <span className="hidden sm:inline">Get Amount: </span>
+                                ৳{fmt(sGet)}
+                            </span>
                         </div>
+                    </div>
+
+                    {loading ? (
+                        <div className="space-y-3">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-20 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
+                    ) : filteredRows.length === 0 ? (
+                        <div className="text-center py-16 text-slate-400 text-sm">No companies found!</div>
+                    ) : (
+                        <>
+                            {/* Mobile cards */}
+                            <div className="md:hidden space-y-1.5">
+                                {current.map((r) => (
+                                    <div
+                                        key={r.key}
+                                        className="relative rounded-xl border border-slate-200 bg-white pl-3 pr-2 py-2 shadow-sm"
+                                    >
+                                        <span
+                                            className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${r.pay > 0 ? 'bg-rose-500' : r.get > 0 ? 'bg-sky-500' : 'bg-slate-300'}`}
+                                        />
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-bold text-[13px] text-slate-800 truncate leading-tight">{r.company || 'N/A'}</p>
+                                                <p className="text-[10.5px] text-slate-500 leading-tight truncate mt-0.5">
+                                                    📞 {r.phone || <span className="text-slate-300 italic">N/A</span>}
+                                                </p>
+                                                <p className="text-[10.5px] text-slate-500 leading-tight truncate mt-0.5">
+                                                    📍 {r.address || <span className="text-slate-300 italic">N/A</span>}
+                                                </p>
+                                            </div>
+                                            <div className="shrink-0 flex flex-col gap-1 min-w-[88px]">
+                                                <div className={`rounded-lg px-2 py-1 flex items-center justify-between gap-2 ${r.pay > 0 ? 'bg-rose-50' : 'bg-slate-50'}`}>
+                                                    <span className="text-[8.5px] font-bold text-slate-400 uppercase leading-none">Pay</span>
+                                                    <span className={`text-[13px] font-extrabold whitespace-nowrap leading-tight ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                                                        ৳{fmt(r.pay)}
+                                                    </span>
+                                                </div>
+                                                <div className={`rounded-lg px-2 py-1 flex items-center justify-between gap-2 ${r.get > 0 ? 'bg-sky-50' : 'bg-slate-50'}`}>
+                                                    <span className="text-[8.5px] font-bold text-slate-400 uppercase leading-none">Get</span>
+                                                    <span className={`text-[13px] font-extrabold whitespace-nowrap leading-tight ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>
+                                                        ৳{fmt(r.get)}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Desktop table */}
+                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full min-w-[760px] text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3">Company</th>
+                                            <th className="px-3 py-3">Phone</th>
+                                            <th className="px-3 py-3">Address</th>
+                                            <th className="px-3 py-3 text-right">Pay Amount</th>
+                                            <th className="px-3 py-3 text-right">Get Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {current.map((r, i) => (
+                                            <tr key={r.key} className="hover:bg-slate-50">
+                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.company || 'N/A'}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-slate-600">
+                                                    {r.phone || <span className="text-slate-300 italic">N/A</span>}
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-600 max-w-[320px] truncate" title={r.address}>
+                                                    {r.address || <span className="text-slate-300 italic">N/A</span>}
+                                                </td>
+                                                <td className={`px-3 py-3 text-right whitespace-nowrap font-extrabold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                                                    ৳{fmt(r.pay)}
+                                                </td>
+                                                <td className={`px-3 py-3 text-right whitespace-nowrap font-extrabold ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>
+                                                    ৳{fmt(r.get)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="px-1 py-1">
+                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

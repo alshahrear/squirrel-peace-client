@@ -1,3 +1,4 @@
+// PurchaseReportAll.jsx
 import React, { useState, useEffect } from 'react';
 import { FaFileInvoice, FaBoxes, FaCalendarAlt, FaClipboardList, FaTrophy, FaBook, FaUndoAlt, FaMoneyBillWave } from 'react-icons/fa';
 import PurchaseWiseRepo from './PurInvoiceWiseRepo';
@@ -10,7 +11,6 @@ import PurCompanyDueRepo from './PurCompanyDueRepo';
 import PurCompanyReturnRepo from './PurCompanyReturnRepo';
 import { useClientAuth } from '../../../../../hooks/ClientAuthContext';
 import { hasAction } from '../../../../../hooks/permissionConfig';
-import TabBar from '../../../../../hooks/TabBar';
 
 const ALL_TABS = [
     { key: 'purchase', label: 'Invoice Wise Purchase', icon: FaFileInvoice },
@@ -39,12 +39,10 @@ const PurchaseReportAll = () => {
     const TABS = ALL_TABS.filter(
         (t) => !clientUser?.isStaff || hasAction(clientUser.permissions, TAB_MODULE[t.key], 'get')
     );
-    const [activeTab, setActiveTab] = useState(
-        () => {
-            const s = sessionStorage.getItem('purchaseReportActiveTab');
-            return TABS.some((t) => t.key === s) ? s : TABS[0]?.key || 'purchase';
-        }
-    );
+    const [activeTab, setActiveTab] = useState(() => {
+        const s = sessionStorage.getItem('purchaseReportActiveTab');
+        return TABS.some((t) => t.key === s) ? s : TABS[0]?.key || 'purchase';
+    });
 
     useEffect(() => {
         sessionStorage.setItem('purchaseReportActiveTab', activeTab);
@@ -64,19 +62,45 @@ const PurchaseReportAll = () => {
         }
         sessionStorage.setItem('purchaseReportMounted', '1');
         return () => sessionStorage.removeItem('purchaseReportMounted');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-
-    const tabs = TABS.map((t) => ({
-        key: t.key,
-        label: t.label,
-        icon: t.icon,
-        active: activeTab === t.key,
-        onClick: () => setActiveTab(t.key),
-    }));
 
     return (
         <div>
-            <TabBar tabs={tabs} wrap />
+            {/* Tab bar: mobile e 2 line, duita line ekshathe scroll hobe */}
+            <div className="px-3 sm:px-5 md:px-8 pt-3 sm:pt-5 md:pt-8 -mb-1 sm:-mb-2 md:-mb-4">
+                <div className="max-w-[1600px] mx-auto">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-2">
+                        <div className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                            <div
+                                role="tablist"
+                                className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 w-max md:flex md:flex-wrap md:w-auto md:gap-2"
+                            >
+                                {TABS.map((t) => {
+                                    const Icon = t.icon;
+                                    const active = activeTab === t.key;
+                                    return (
+                                        <button
+                                            key={t.key}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active}
+                                            onClick={() => setActiveTab(t.key)}
+                                            className={`h-9 sm:h-10 px-3 sm:px-4 inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border text-[11px] sm:text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${active
+                                                ? 'bg-brand-600 border-brand-600 text-white shadow-sm'
+                                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-700'
+                                                }`}
+                                        >
+                                            <Icon size={12} className={active ? 'text-white' : 'text-slate-400'} />
+                                            {t.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             {activeTab === 'purchase' && <PurchaseWiseRepo />}
             {activeTab === 'product' && <ProductWisePurchaseRepo />}

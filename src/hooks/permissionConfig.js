@@ -16,6 +16,7 @@ export const PERMISSION_GROUPS = [
     modules: [
       { key: "wholesale", label: "Wholesale", routes: ["/wholesale", "/sales-details"] },
       { key: "create_order", label: "Create Order", routes: ["/create-order"] },
+      { key: "sales_delivery", label: "Sales Delivery", routes: ["/create-order"] },
       { key: "sales_return", label: "Sales Return", routes: ["/sales-return", "/sales-return-details", "/sales-return-view"] },
       { key: "sales_bulk_return", label: "Sales Bulk Return", routes: ["/sales-bulk-return", "/sales-bulk-return-form", "/sales-bulk-return-view"] },
       { key: "sales_due_payment", label: "Sales Due Payment", routes: ["/sales-due-payment"] },
@@ -26,7 +27,8 @@ export const PERMISSION_GROUPS = [
     key: "purchase", label: "Purchase",
     modules: [
       { key: "purchase_all", label: "All Purchase", routes: ["/purchase", "/purchase-details"] },
-      { key: "purchase_all", label: "All Purchase", routes: ["/purchase", "/purchase-details"] },
+      { key: "purchase_add", label: "Add Purchase", routes: ["/add-purchase"] },
+      { key: "purchase_receive", label: "Purchase Receive", routes: ["/add-purchase"] },
       { key: "purchase_return", label: "Purchase Return", routes: ["/purchase-return", "/purchase-return-details", "/purchase-return-view"] },
       { key: "purchase_bulk_return", label: "Purchase Bulk Return", routes: ["/purchase-bulk-return", "/purchase-bulk-return-form", "/purchase-bulk-return-view"] },
       { key: "purchase_due_payment", label: "Purchase Due Payment", routes: ["/purchase-due-payment"] },

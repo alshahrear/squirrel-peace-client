@@ -19,14 +19,13 @@ import {
     FiX,
     FiRotateCcw
 } from 'react-icons/fi';
-import { FaRoute } from 'react-icons/fa';
+import { FaRoute, FaSyncAlt } from 'react-icons/fa';
 import { IoWalletOutline } from 'react-icons/io5';
 import { getBatchCostPerPcs } from '../Inventory/Stock/StockPurchase';
 
 // প্রতি কত সেকেন্ড পর পর ডাটা অটো-রিফ্রেশ হবে (পেজ রিলোড ছাড়াই)
 const POLL_INTERVAL = 5000;
 
-// ৪টা ট্যাব কনফিগ (Accounts ডিফল্ট)
 // Parent tab গুলো — নতুন parent tab যোগ করতে এখানে নতুন object দিন
 const TABS = [
     {
@@ -68,6 +67,8 @@ const TABS = [
 ];
 
 // ---------- Shared account balance (PurchaseAdd o eta use kore) ----------
+// Same-name party: show phone with the name (screen only, R7 #57)
+const withPhone = (name, phone) => (phone ? `${name || ''} (${phone})` : name);
 const ACC_BAL_API = 'http://localhost:5000';
 const accBalSafe = (url) =>
     fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
@@ -174,7 +175,7 @@ export const getDamageReturnEffect = (row) => {
 
 // Fresh data fetch kore, nirdishto account e ekhon koto taka ache ta dey
 // paymentAccount = { bankName, accountNumber, accountBranch } / { accountName, accountNumber } / { accountName: 'Cash' }
-export const fetchAccountBalance = async (paymentAccount, excludePurchaseId = null, excludeSaleId = null) => {
+export const fetchAccountBalance = async (paymentAccount, excludePurchaseId = null, excludeSaleId = null, excl = {}) => {
     const [inv, adj, inc, exp, rexp, tr, pur, bulk, stk, dmgRet, dueP, salesList, salesBulkList, salesDmgList, salesDueList] = await Promise.all([
         accBalSafe(`${ACC_BAL_API}/investment`),
         accBalSafe(`${ACC_BAL_API}/adjustment`),
@@ -205,8 +206,8 @@ export const fetchAccountBalance = async (paymentAccount, excludePurchaseId = nu
     });
 
     inc.forEach((i) => { if (accBalKeyOf(i) === target) bal += Number(i.amount) || 0; });
-    exp.forEach((i) => { if (accBalKeyOf(i) === target) bal -= Number(i.amount) || 0; });
-    rexp.forEach((i) => { if (accBalKeyOf(i) === target) bal -= Number(i.amount) || 0; });
+    exp.forEach((i) => { if (excl.expenseId && String(i._id) === String(excl.expenseId)) return; if (accBalKeyOf(i) === target) bal -= Number(i.amount) || 0; });
+    rexp.forEach((i) => { if (excl.routeExpenseId && String(i._id) === String(excl.routeExpenseId)) return; if (accBalKeyOf(i) === target) bal -= Number(i.amount) || 0; });
 
     const resolve = (type, label) => {
         if (label === 'Cash') {
@@ -217,6 +218,7 @@ export const fetchAccountBalance = async (paymentAccount, excludePurchaseId = nu
         return a ? accBalKeyOf(a) : null;
     };
     tr.forEach((t) => {
+        if (excl.transferId && String(t._id) === String(excl.transferId)) return;
         const amt = Number(t.amount) || 0;
         if (resolve(t.transferFrom, t.fromAccount) === target) bal -= amt;
         if (resolve(t.transferTo, t.toAccount) === target) bal += amt;
@@ -305,6 +307,273 @@ export const fetchAccountBalance = async (paymentAccount, excludePurchaseId = nu
     return Math.round(bal * 100) / 100;
 };
 
+// ======================= UI helpers (component er baire, tai re-render e remount hoy na) =======================
+const formatAmount = (amount) =>
+    Number(amount || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
+
+const money = (n) => `${Number(n) < 0 ? '-' : ''}৳${formatAmount(Math.abs(Number(n) || 0))}`;
+
+const HERO_TONES = {
+    indigo: 'from-indigo-600 via-violet-600 to-purple-600',
+    violet: 'from-violet-600 via-purple-600 to-fuchsia-600',
+    fuchsia: 'from-fuchsia-600 via-purple-600 to-indigo-600',
+    emerald: 'from-emerald-600 via-teal-600 to-cyan-600',
+    teal: 'from-teal-600 via-emerald-600 to-cyan-600',
+    rose: 'from-rose-600 via-red-600 to-orange-600',
+    orange: 'from-rose-600 via-orange-500 to-amber-500',
+    sky: 'from-sky-600 via-indigo-600 to-violet-600',
+    cyan: 'from-cyan-600 via-blue-600 to-sky-600',
+    pink: 'from-rose-600 via-pink-600 to-fuchsia-600',
+};
+
+const CAT_META = {
+    cash: { label: 'Cash', short: 'Cash', icon: <FiDollarSign />, accent: 'bg-emerald-500', bar: 'bg-emerald-500', box: 'bg-emerald-50/60 border-emerald-100' },
+    mobile: { label: 'Mobile Banking', short: 'Mobile', icon: <FiSmartphone />, accent: 'bg-amber-500', bar: 'bg-amber-500', box: 'bg-amber-50/60 border-amber-100' },
+    bank: { label: 'Bank', short: 'Bank', icon: <FiCreditCard />, accent: 'bg-indigo-500', bar: 'bg-indigo-500', box: 'bg-indigo-50/60 border-indigo-100' },
+};
+
+const FLOW_COLORS = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#ef4444', '#14b8a6', '#84cc16', '#f97316'];
+
+const Card = ({ className = '', children }) => (
+    <div className={`bg-white rounded-2xl border border-slate-200 ${className}`}>{children}</div>
+);
+
+const EmptyBox = ({ text }) => (
+    <div className="text-center py-10 sm:py-12 text-slate-400 text-sm font-medium bg-white rounded-2xl border border-slate-200">
+        {text}
+    </div>
+);
+
+const Hero = ({ tone = 'indigo', icon, label, amount, note, noteCls = 'text-emerald-200', lines = [] }) => (
+    <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-r ${HERO_TONES[tone]} p-4 sm:p-6 text-white`}>
+        <div className="absolute -right-8 -top-8 w-32 h-32 sm:w-44 sm:h-44 bg-white/10 rounded-full" />
+        <div className="absolute right-16 -bottom-14 w-24 h-24 sm:w-32 sm:h-32 bg-white/10 rounded-full" />
+        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                <div className="w-11 h-11 sm:w-14 sm:h-14 shrink-0 rounded-xl sm:rounded-2xl bg-white/20 flex items-center justify-center text-xl sm:text-2xl">
+                    {icon}
+                </div>
+                <div className="min-w-0">
+                    <p className="text-white/80 text-xs sm:text-sm font-medium leading-snug">{label}</p>
+                    <p className="text-2xl sm:text-4xl font-extrabold tracking-tight break-words leading-tight">{money(amount)}</p>
+                    {note && <p className={`text-xs sm:text-sm font-bold mt-0.5 ${noteCls}`}>{note}</p>}
+                </div>
+            </div>
+            {lines.length > 0 && (
+                <div className="flex flex-wrap md:flex-col md:items-end gap-x-4 gap-y-1 text-[11px] sm:text-sm text-white/80 font-medium">
+                    {lines.map((l, i) => (
+                        <span key={i} className={`inline-flex items-center gap-1.5 ${l.cls || ''}`}>
+                            {l.icon} {l.text}
+                        </span>
+                    ))}
+                </div>
+            )}
+        </div>
+    </div>
+);
+
+const StatCard = ({ cat, amount, count }) => {
+    const m = CAT_META[cat];
+    return (
+        <div className="relative bg-white rounded-xl sm:rounded-2xl border border-slate-200 pl-2.5 sm:pl-4 pr-1.5 sm:pr-3 py-2 sm:py-4 overflow-hidden min-w-0">
+            <span className={`absolute left-0 top-0 bottom-0 w-1 ${m.bar}`} />
+            <div className="flex items-center justify-between gap-1">
+                <p className="text-[8.5px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wide leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
+                    <span className="sm:hidden">{m.short}</span>
+                    <span className="hidden sm:inline">{m.label}</span>
+                </p>
+                {count > 0 && (
+                    <span className="hidden sm:inline text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full whitespace-nowrap">
+                        {count} A/C
+                    </span>
+                )}
+            </div>
+            <p className={`text-[12px] sm:text-2xl font-extrabold mt-0.5 sm:mt-1 leading-tight whitespace-nowrap overflow-hidden text-ellipsis ${Number(amount) < 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                {money(amount)}
+            </p>
+        </div>
+    );
+};
+
+const DetailPanel = ({ cat, title, accounts, total, showNumberBranch, amountColor = 'text-emerald-600', dynamicColor = false }) => {
+    if (accounts.length === 0) return null;
+    const m = CAT_META[cat];
+    return (
+        <div className={`rounded-2xl border p-3 sm:p-4 ${m.box}`}>
+            <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-white">
+                <div className="flex items-center gap-2 min-w-0">
+                    <span className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-lg sm:rounded-xl flex items-center justify-center text-white ${m.accent}`}>
+                        {m.icon}
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-800 truncate">{title}</h3>
+                </div>
+                <span className={`text-sm font-extrabold whitespace-nowrap ${dynamicColor && total < 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                    {money(total)}
+                </span>
+            </div>
+            <div className="space-y-1.5">
+                {accounts.map((acc, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-white border border-slate-100 text-xs">
+                        <div className="min-w-0">
+                            <p className="font-semibold text-slate-800 break-words">{acc.accountName}</p>
+                            {showNumberBranch && (acc.accountNumber || acc.accountBranch) && (
+                                <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-x-2 flex-wrap">
+                                    {acc.accountNumber && (
+                                        <span className="flex items-center gap-1">
+                                            <FiHash className="w-3 h-3" /> {acc.accountNumber}
+                                        </span>
+                                    )}
+                                    {acc.accountBranch && (
+                                        <span className="flex items-center gap-1">
+                                            <FiMapPin className="w-3 h-3" /> {acc.accountBranch}
+                                        </span>
+                                    )}
+                                </p>
+                            )}
+                        </div>
+                        <p className={`font-extrabold whitespace-nowrap text-right ${dynamicColor ? (acc.amount < 0 ? 'text-rose-600' : 'text-emerald-600') : amountColor}`}>
+                            {money(acc.amount)}
+                            {acc.note && (
+                                <span className={`block text-[10px] font-bold ${acc.noteColor || 'text-slate-500'}`}>{acc.note}</span>
+                            )}
+                        </p>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+// Ekta tab er pura layout: Hero + 3 ta stat card + 3 ta panel
+const AccountTab = ({
+    tone,
+    icon,
+    label,
+    amount,
+    note,
+    noteCls,
+    lines,
+    cash,
+    mobile,
+    bank,
+    panelNames,
+    dynamicColor = false,
+    amountColor,
+    emptyText,
+    isEmpty,
+    children,
+}) => (
+    <div className="space-y-3 sm:space-y-4">
+        <Hero tone={tone} icon={icon} label={label} amount={amount} note={note} noteCls={noteCls} lines={lines} />
+
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+            <StatCard cat="cash" amount={cash.total} count={cash.accounts.length} />
+            <StatCard cat="mobile" amount={mobile.total} count={mobile.accounts.length} />
+            <StatCard cat="bank" amount={bank.total} count={bank.accounts.length} />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 items-start">
+            <DetailPanel cat="cash" title={panelNames[0]} accounts={cash.accounts} total={cash.total} showNumberBranch={false} dynamicColor={dynamicColor} amountColor={amountColor} />
+            <DetailPanel cat="mobile" title={panelNames[1]} accounts={mobile.accounts} total={mobile.total} showNumberBranch dynamicColor={dynamicColor} amountColor={amountColor} />
+            <DetailPanel cat="bank" title={panelNames[2]} accounts={bank.accounts} total={bank.total} showNumberBranch dynamicColor={dynamicColor} amountColor={amountColor} />
+        </div>
+
+        {children}
+
+        {isEmpty && <EmptyBox text={emptyText} />}
+    </div>
+);
+
+const NodeLabel = ({ label, align }) => (
+    <div className={`${align} leading-tight`}>
+        {label.split(' - ').map((part, index) => (
+            <div key={index} className={index === 0 ? 'font-bold text-slate-700 text-[11px]' : 'text-[10px] text-slate-500'}>
+                {index === 0 ? part : `(${part})`}
+            </div>
+        ))}
+    </div>
+);
+
+const FlowDiagram = ({ fromNodes, toNodes, pairs }) => {
+    if (pairs.length === 0) {
+        return <div className="text-center py-10 text-slate-400 font-medium text-sm">No transfer flow to show!</div>;
+    }
+
+    const svgWidth = 640;
+    const nodeCount = Math.max(fromNodes.length, toNodes.length, 1);
+    const svgHeight = Math.max(220, nodeCount * 62 + 50);
+    const leftX = 140;
+    const rightX = svgWidth - 140;
+    const maxAmount = Math.max(...pairs.map((p) => p.amount), 1);
+
+    const getY = (index, total) => {
+        if (total <= 1) return svgHeight / 2;
+        const usableHeight = svgHeight - 60;
+        return 30 + (usableHeight / (total - 1)) * index;
+    };
+
+    const fromYMap = {};
+    fromNodes.forEach((node, i) => {
+        fromYMap[node.key] = getY(i, fromNodes.length);
+    });
+    const toYMap = {};
+    toNodes.forEach((node, i) => {
+        toYMap[node.key] = getY(i, toNodes.length);
+    });
+
+    return (
+        <div className="overflow-x-auto">
+            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} width="100%" height={svgHeight} style={{ overflow: 'visible', minWidth: '520px' }}>
+                {pairs.map((pair, idx) => {
+                    const fromY = fromYMap[pair.fromKey];
+                    const toY = toYMap[pair.toKey];
+                    const strokeWidth = 2 + (pair.amount / maxAmount) * 8;
+                    const color = FLOW_COLORS[idx % FLOW_COLORS.length];
+                    const path = `M ${leftX} ${fromY} C ${leftX + 130} ${fromY}, ${rightX - 130} ${toY}, ${rightX} ${toY}`;
+                    return (
+                        <path key={idx} d={path} fill="none" stroke={color} strokeWidth={strokeWidth} strokeOpacity="0.55" strokeLinecap="round">
+                            <title>{`${pair.fromLabel} → ${pair.toLabel}: ৳${pair.amount.toLocaleString()}`}</title>
+                        </path>
+                    );
+                })}
+
+                {fromNodes.map((node, i) => {
+                    const y = getY(i, fromNodes.length);
+                    return (
+                        <g key={node.key}>
+                            <circle cx={leftX} cy={y} r="5" fill="#4f46e5" />
+                            <foreignObject x={leftX - 145} y={y - 25} width="135" height="55">
+                                <NodeLabel label={node.label} align="text-right" />
+                            </foreignObject>
+                            <text x={leftX - 12} y={y + 10} textAnchor="end" fontSize="9" fill="#9ca3af">
+                                ৳{node.total.toLocaleString()}
+                            </text>
+                        </g>
+                    );
+                })}
+
+                {toNodes.map((node, i) => {
+                    const y = getY(i, toNodes.length);
+                    return (
+                        <g key={node.key}>
+                            <circle cx={rightX} cy={y} r="5" fill="#db2777" />
+                            <foreignObject x={rightX + 12} y={y - 25} width="135" height="55">
+                                <NodeLabel label={node.label} align="text-left" />
+                            </foreignObject>
+                            <text x={rightX + 12} y={y + 10} textAnchor="start" fontSize="9" fill="#9ca3af">
+                                ৳{node.total.toLocaleString()}
+                            </text>
+                        </g>
+                    );
+                })}
+            </svg>
+        </div>
+    );
+};
+
+const hideScroll = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+
+// ======================= Main component =======================
 const AccountBalance = () => {
     const [investments, setInvestments] = useState([]);
     const [adjustments, setAdjustments] = useState([]);
@@ -324,7 +593,8 @@ const AccountBalance = () => {
     const [salesDmgPays, setSalesDmgPays] = useState([]);
     const [salesDuePays, setSalesDuePays] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState('accounts');
+    const [refreshing, setRefreshing] = useState(false);
+    const [activeTab, setActiveTab] = useState(null);
     const [activeParent, setActiveParent] = useState(null);
     const isFirstLoad = useRef(true);
 
@@ -339,8 +609,9 @@ const AccountBalance = () => {
     const [notifVisible, setNotifVisible] = useState(false);
 
     // Investment + Adjustment + Income + Expense + Route Expense ডাটা fetch করা (silent background refresh সাপোর্ট করে)
-    const fetchAllData = useCallback(async () => {
+    const fetchAllData = useCallback(async (manual = false) => {
         try {
+            if (manual) setRefreshing(true);
             const [invRes, adjRes, incomeRes, expenseRes, routeExpenseRes, purchaseRes, transferRes, bulkRes, stockRes, dmgRes] = await Promise.all([
                 fetch('http://localhost:5000/investment'),
                 fetch('http://localhost:5000/adjustment'),
@@ -374,7 +645,7 @@ const AccountBalance = () => {
                         accountBranch: a.accountBranch || '',
                         amount: Number(p.paidAmount) || 0,
                         isOut: (Number(p.payableAmount) || 0) >= 0,
-                        company: p.company,
+                        company: withPhone(p.company, p.phone || p.companyContact),
                     };
                 });
 
@@ -384,8 +655,6 @@ const AccountBalance = () => {
             const safeExpense = Array.isArray(expenseData) ? expenseData : [];
             const safeRouteExpense = Array.isArray(routeExpenseData) ? routeExpenseData : [];
             const safeTransfer = Array.isArray(transferData) ? transferData : [];
-
-
 
             setInvestments(safeInv);
             setAdjustments(safeAdj);
@@ -410,7 +679,7 @@ const AccountBalance = () => {
                         accountNumber: a.accountNumber || '',
                         accountBranch: a.accountBranch || '',
                         amount: Number(pay.amount) || 0,
-                        company: p.company,
+                        company: withPhone(p.company, p.phone || p.companyContact),
                     });
                 });
             });
@@ -438,7 +707,7 @@ const AccountBalance = () => {
                     amount: eff.total,
                     paid: eff.paid,
                     profit: eff.profit,
-                    company: r.company,
+                    company: withPhone(r.company, r.phone || r.companyContact),
                 });
             });
             setBulkPays(safeBulkPays);
@@ -455,7 +724,7 @@ const AccountBalance = () => {
                         createdAt: r.approvedAt || r.editedAt || r.createdAt,
                         amount: eff.total,
                         profit: eff.profit,
-                        company: r.company,
+                        company: withPhone(r.company, r.phone || r.companyContact),
                     });
                     return;
                 }
@@ -471,7 +740,7 @@ const AccountBalance = () => {
                     amount: eff.total,
                     paid: eff.paid,
                     profit: eff.profit,
-                    company: r.company,
+                    company: withPhone(r.company, r.phone || r.companyContact),
                 });
             });
             setDmgPays(safeDmgPays);
@@ -493,7 +762,7 @@ const AccountBalance = () => {
                         accountBranch: a.accountBranch || '',
                         amount: Number(p.amount) || 0,
                         isGet: accBalIsGetDue(p),
-                        company: p.company,
+                        company: withPhone(p.company, p.companyContact || p.phone),
                     };
                 });
             setDuePays(safeDuePays);
@@ -515,7 +784,7 @@ const AccountBalance = () => {
                         accountBranch: a.accountBranch || '',
                         amount: Number(s.paidAmount) || 0,
                         isOut: (Number(s.payableAmount) || 0) < 0,
-                        company: s.customer,
+                        company: withPhone(s.customer, s.phone),
                     };
                 });
             setSalesPays(safeSalesPays);
@@ -535,7 +804,7 @@ const AccountBalance = () => {
                         accountNumber: a.accountNumber || '',
                         accountBranch: a.accountBranch || '',
                         amount: Number(pay.amount) || 0,
-                        company: s.customer,
+                        company: withPhone(s.customer, s.phone),
                     });
                 });
             });
@@ -558,7 +827,7 @@ const AccountBalance = () => {
                     accountNumber: a.accountNumber || '',
                     accountBranch: a.accountBranch || '',
                     amount: Number(pay.amount) || 0,
-                    company: r.customer,
+                    company: withPhone(r.customer, r.phone),
                 });
             });
             setSalesBulkPays(safeSalesBulkPays);
@@ -581,7 +850,7 @@ const AccountBalance = () => {
                     accountNumber: a.accountNumber || '',
                     accountBranch: a.accountBranch || '',
                     amount: Number(pay.amount) || 0,
-                    company: d.customer,
+                    company: withPhone(d.customer, d.phone),
                 });
             });
             setSalesDmgPays(safeSalesDmgPays);
@@ -602,13 +871,14 @@ const AccountBalance = () => {
                         accountBranch: a.accountBranch || '',
                         amount: Number(p.amount) || 0,
                         isGet: !accBalIsPaySalesDue(p),
-                        company: p.customer,
+                        company: withPhone(p.customer, p.customerContact || p.phone),
                     };
                 });
             setSalesDuePays(safeSalesDuePays);
         } catch (error) {
             console.error('Error fetching balance data:', error);
         } finally {
+            setRefreshing(false);
             if (isFirstLoad.current) {
                 setLoading(false);
                 isFirstLoad.current = false;
@@ -691,7 +961,7 @@ const AccountBalance = () => {
         return Object.values(grouped).sort((a, b) => b.amount - a.amount);
     };
 
-    // ---- Account-wise Net Remaining Balance (Investment + Income - Expense - Route Expense), একই account key দিয়ে গ্রুপ করা ----
+    // ---- Account-wise Net Remaining Balance (Investment + Income - Expense - Route Expense ...), একই account key দিয়ে গ্রুপ করা ----
     const groupNetRemainingByAccount = (category) => {
         const grouped = {};
 
@@ -821,78 +1091,51 @@ const AccountBalance = () => {
         return Object.values(grouped).sort((a, b) => b.amount - a.amount);
     };
 
-
-
-    // ---- Investment (Accounts tab) breakdown ----
-    const cashAccounts = groupByAccount('cash');
-    const mobileAccounts = groupByAccount('mobile');
-    const bankAccounts = groupByAccount('bank');
-
     const sumOf = (accounts) => accounts.reduce((sum, acc) => sum + acc.amount, 0);
 
-    const cashTotal = sumOf(cashAccounts);
-    const mobileTotal = sumOf(mobileAccounts);
-    const bankTotal = sumOf(bankAccounts);
-    const grandTotal = cashTotal + mobileTotal + bankTotal;
+    // 3 ta category ke {accounts,total} object e bhange dey
+    const triple = (build) => {
+        const mk = (cat) => {
+            const accounts = build(cat);
+            return { accounts, total: sumOf(accounts) };
+        };
+        return { cash: mk('cash'), mobile: mk('mobile'), bank: mk('bank') };
+    };
 
-    // ---- Income breakdown ----
-    const incomeCashAccounts = groupTransactionsByAccount(incomes, 'cash');
-    const incomeMobileAccounts = groupTransactionsByAccount(incomes, 'mobile');
-    const incomeBankAccounts = groupTransactionsByAccount(incomes, 'bank');
+    // ---- Investment (Accounts tab) breakdown ----
+    const acc = triple(groupByAccount);
+    const grandTotal = acc.cash.total + acc.mobile.total + acc.bank.total;
 
-    const incomeCashTotal = sumOf(incomeCashAccounts);
-    const incomeMobileTotal = sumOf(incomeMobileAccounts);
-    const incomeBankTotal = sumOf(incomeBankAccounts);
-    const incomeGrandTotal = incomeCashTotal + incomeMobileTotal + incomeBankTotal;
+    // ---- Income ----
+    const inc = triple((c) => groupTransactionsByAccount(incomes, c));
+    const incomeGrandTotal = inc.cash.total + inc.mobile.total + inc.bank.total;
 
-    // ---- Expense breakdown ----
-    const expenseCashAccounts = groupTransactionsByAccount(expenses, 'cash');
-    const expenseMobileAccounts = groupTransactionsByAccount(expenses, 'mobile');
-    const expenseBankAccounts = groupTransactionsByAccount(expenses, 'bank');
+    // ---- Expense ----
+    const exp = triple((c) => groupTransactionsByAccount(expenses, c));
+    const expenseGrandTotal = exp.cash.total + exp.mobile.total + exp.bank.total;
 
-    const expenseCashTotal = sumOf(expenseCashAccounts);
-    const expenseMobileTotal = sumOf(expenseMobileAccounts);
-    const expenseBankTotal = sumOf(expenseBankAccounts);
-    const expenseGrandTotal = expenseCashTotal + expenseMobileTotal + expenseBankTotal;
-
-    // ---- Route Expense breakdown ----
-    const routeExpenseCashAccounts = groupTransactionsByAccount(routeExpenses, 'cash');
-    const routeExpenseMobileAccounts = groupTransactionsByAccount(routeExpenses, 'mobile');
-    const routeExpenseBankAccounts = groupTransactionsByAccount(routeExpenses, 'bank');
-
-    const routeExpenseCashTotal = sumOf(routeExpenseCashAccounts);
-    const routeExpenseMobileTotal = sumOf(routeExpenseMobileAccounts);
-    const routeExpenseBankTotal = sumOf(routeExpenseBankAccounts);
-    const routeExpenseGrandTotal = routeExpenseCashTotal + routeExpenseMobileTotal + routeExpenseBankTotal;
+    // ---- Route Expense ----
+    const rexp = triple((c) => groupTransactionsByAccount(routeExpenses, c));
+    const routeExpenseGrandTotal = rexp.cash.total + rexp.mobile.total + rexp.bank.total;
 
     const transferGrandTotal = transfers.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
-    // ---- Purchase breakdown (signed: paid = minus, received = plus) ----
+    // ---- Purchase (signed: paid = minus, received = plus) ----
     const purchaseSigned = purchasePays.map((p) => ({ ...p, amount: p.isOut ? -p.amount : p.amount }));
-    const purchaseCashAccounts = groupTransactionsByAccount(purchaseSigned, 'cash');
-    const purchaseMobileAccounts = groupTransactionsByAccount(purchaseSigned, 'mobile');
-    const purchaseBankAccounts = groupTransactionsByAccount(purchaseSigned, 'bank');
-    const purchaseCashTotal = sumOf(purchaseCashAccounts);
-    const purchaseMobileTotal = sumOf(purchaseMobileAccounts);
-    const purchaseBankTotal = sumOf(purchaseBankAccounts);
-    const purchaseNetTotal = purchaseCashTotal + purchaseMobileTotal + purchaseBankTotal;
+    const pur = triple((c) => groupTransactionsByAccount(purchaseSigned, c));
+    const purchaseNetTotal = pur.cash.total + pur.mobile.total + pur.bank.total;
     const purchasePaidTotal = purchasePays.filter((p) => p.isOut).reduce((s, p) => s + p.amount, 0);
     const purchaseReceivedTotal = purchasePays.filter((p) => !p.isOut).reduce((s, p) => s + p.amount, 0);
 
-    // ---- Purchase Return breakdown (company theke asha taka) ----
-    const returnCashAccounts = groupTransactionsByAccount(returnPays, 'cash');
-    const returnMobileAccounts = groupTransactionsByAccount(returnPays, 'mobile');
-    const returnBankAccounts = groupTransactionsByAccount(returnPays, 'bank');
-    const returnCashTotal = sumOf(returnCashAccounts);
-    const returnMobileTotal = sumOf(returnMobileAccounts);
-    const returnBankTotal = sumOf(returnBankAccounts);
-    const returnGrandTotal = returnCashTotal + returnMobileTotal + returnBankTotal;
+    // ---- Purchase Return (company theke asha taka) ----
+    const ret = triple((c) => groupTransactionsByAccount(returnPays, c));
+    const returnGrandTotal = ret.cash.total + ret.mobile.total + ret.bank.total;
 
-    // ---- Purchase Bulk Return breakdown (payment +/- profit/loss) ----
-    const groupBulkByAccount = (category) => {
+    // ---- Bulk / Damage Return grouping (payment +/- profit/loss) ----
+    const groupPaidProfitByAccount = (list, category) => {
         const fmtN = (n) => Number(n || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
         const grouped = {};
-        bulkPays.forEach((item) => {
+        list.forEach((item) => {
             if (getCategory(item.accountType) !== category) return;
             const accountName = item.accountName || item.bankName || 'Cash';
             const accountNumber = item.accountNumber || '';
@@ -917,179 +1160,88 @@ const AccountBalance = () => {
             })
             .sort((a, b) => b.amount - a.amount);
     };
-    const bulkCashAccounts = groupBulkByAccount('cash');
-    const bulkMobileAccounts = groupBulkByAccount('mobile');
-    const bulkBankAccounts = groupBulkByAccount('bank');
-    const bulkCashTotal = sumOf(bulkCashAccounts);
-    const bulkMobileTotal = sumOf(bulkMobileAccounts);
-    const bulkBankTotal = sumOf(bulkBankAccounts);
-    const bulkGrandTotal = bulkCashTotal + bulkMobileTotal + bulkBankTotal;
+
+    const bulk = triple((c) => groupPaidProfitByAccount(bulkPays, c));
+    const bulkGrandTotal = bulk.cash.total + bulk.mobile.total + bulk.bank.total;
     const bulkPaidTotal = bulkPays.reduce((s, i) => s + i.paid, 0);
     const bulkProfitTotal = Math.round(bulkPays.reduce((s, i) => s + i.profit, 0) * 100) / 100;
 
-    // ---- Damage Return breakdown (payment +/- profit/loss) ----
-    const groupDmgByAccount = (category) => {
-        const fmtN = (n) => Number(n || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
-        const grouped = {};
-        dmgPays.forEach((item) => {
-            if (getCategory(item.accountType) !== category) return;
-            const accountName = item.accountName || item.bankName || 'Cash';
-            const accountNumber = item.accountNumber || '';
-            const accountBranch = item.accountBranch || '';
-            const key = `${accountName}||${accountNumber}||${accountBranch}`;
-            if (!grouped[key]) {
-                grouped[key] = { accountName, accountNumber, accountBranch, amount: 0, paid: 0, profit: 0 };
-            }
-            grouped[key].amount += item.amount;
-            grouped[key].paid += item.paid;
-            grouped[key].profit += item.profit;
-        });
-        return Object.values(grouped)
-            .map((g) => {
-                const profit = Math.round(g.profit * 100) / 100;
-                return {
-                    ...g,
-                    profit,
-                    note: profit !== 0 ? `(${fmtN(g.paid)}${profit > 0 ? '+' : '-'}${fmtN(Math.abs(profit))})` : '',
-                    noteColor: profit > 0 ? 'text-emerald-500' : 'text-rose-500',
-                };
-            })
-            .sort((a, b) => b.amount - a.amount);
-    };
-    const dmgCashAccounts = groupDmgByAccount('cash');
-    const dmgMobileAccounts = groupDmgByAccount('mobile');
-    const dmgBankAccounts = groupDmgByAccount('bank');
-    const dmgCashTotal = sumOf(dmgCashAccounts);
-    const dmgMobileTotal = sumOf(dmgMobileAccounts);
-    const dmgBankTotal = sumOf(dmgBankAccounts);
+    const dmg = triple((c) => groupPaidProfitByAccount(dmgPays, c));
     const dmgAdjTotal = Math.round(dmgAdjPays.reduce((s, i) => s + i.amount, 0) * 100) / 100;
-    const dmgGrandTotal = dmgCashTotal + dmgMobileTotal + dmgBankTotal + dmgAdjTotal;
+    const dmgGrandTotal = dmg.cash.total + dmg.mobile.total + dmg.bank.total + dmgAdjTotal;
     const dmgPaidTotal = dmgPays.reduce((s, i) => s + i.paid, 0);
     const dmgProfitTotal = Math.round((dmgPays.reduce((s, i) => s + i.profit, 0) + dmgAdjPays.reduce((s, i) => s + i.profit, 0)) * 100) / 100;
-    // ---- Purchase Due Payment breakdown (Get = plus, Pay = minus) ----
+
+    // ---- Purchase Due Payment (Get = plus, Pay = minus) ----
     const dueSigned = duePays.map((p) => ({ ...p, amount: p.isGet ? p.amount : -p.amount }));
-    const dueCashAccounts = groupTransactionsByAccount(dueSigned, 'cash');
-    const dueMobileAccounts = groupTransactionsByAccount(dueSigned, 'mobile');
-    const dueBankAccounts = groupTransactionsByAccount(dueSigned, 'bank');
-    const dueCashTotal = sumOf(dueCashAccounts);
-    const dueMobileTotal = sumOf(dueMobileAccounts);
-    const dueBankTotal = sumOf(dueBankAccounts);
-    const dueNetTotal = dueCashTotal + dueMobileTotal + dueBankTotal;
+    const due = triple((c) => groupTransactionsByAccount(dueSigned, c));
+    const dueNetTotal = due.cash.total + due.mobile.total + due.bank.total;
     const dueGetTotal = duePays.filter((p) => p.isGet).reduce((s, p) => s + p.amount, 0);
     const duePayTotal = duePays.filter((p) => !p.isGet).reduce((s, p) => s + p.amount, 0);
 
-    // ---- Sales (Wholesale) breakdown (received = plus, paid = minus) ----
+    // ---- Sales (Wholesale) (received = plus, paid = minus) ----
     const salesSigned = salesPays.map((p) => ({ ...p, amount: p.isOut ? -p.amount : p.amount }));
-    const salesCashAccounts = groupTransactionsByAccount(salesSigned, 'cash');
-    const salesMobileAccounts = groupTransactionsByAccount(salesSigned, 'mobile');
-    const salesBankAccounts = groupTransactionsByAccount(salesSigned, 'bank');
-    const salesCashTotal = sumOf(salesCashAccounts);
-    const salesMobileTotal = sumOf(salesMobileAccounts);
-    const salesBankTotal = sumOf(salesBankAccounts);
-    const salesNetTotal = salesCashTotal + salesMobileTotal + salesBankTotal;
+    const sal = triple((c) => groupTransactionsByAccount(salesSigned, c));
+    const salesNetTotal = sal.cash.total + sal.mobile.total + sal.bank.total;
     const salesReceivedTotal = salesPays.filter((p) => !p.isOut).reduce((s, p) => s + p.amount, 0);
     const salesPaidTotal = salesPays.filter((p) => p.isOut).reduce((s, p) => s + p.amount, 0);
 
-    // ---- Sales Return breakdown (customer ke dewa taka, account theke minus) ----
+    // ---- Sales Return (customer ke dewa taka, account theke minus) ----
     const salesReturnSigned = salesReturnPays.map((p) => ({ ...p, amount: -p.amount }));
-    const salesReturnCashAccounts = groupTransactionsByAccount(salesReturnSigned, 'cash');
-    const salesReturnMobileAccounts = groupTransactionsByAccount(salesReturnSigned, 'mobile');
-    const salesReturnBankAccounts = groupTransactionsByAccount(salesReturnSigned, 'bank');
-    const salesReturnCashTotal = sumOf(salesReturnCashAccounts);
-    const salesReturnMobileTotal = sumOf(salesReturnMobileAccounts);
-    const salesReturnBankTotal = sumOf(salesReturnBankAccounts);
-    const salesReturnNetTotal = salesReturnCashTotal + salesReturnMobileTotal + salesReturnBankTotal;
+    const sret = triple((c) => groupTransactionsByAccount(salesReturnSigned, c));
     const salesReturnPaidTotal = salesReturnPays.reduce((s, p) => s + p.amount, 0);
 
-    // ---- Sales Bulk Return breakdown (customer ke dewa taka, account theke minus) ----
+    // ---- Sales Bulk Return ----
     const salesBulkSigned = salesBulkPays.map((p) => ({ ...p, amount: -p.amount }));
-    const salesBulkCashAccounts = groupTransactionsByAccount(salesBulkSigned, 'cash');
-    const salesBulkMobileAccounts = groupTransactionsByAccount(salesBulkSigned, 'mobile');
-    const salesBulkBankAccounts = groupTransactionsByAccount(salesBulkSigned, 'bank');
-    const salesBulkCashTotal = sumOf(salesBulkCashAccounts);
-    const salesBulkMobileTotal = sumOf(salesBulkMobileAccounts);
-    const salesBulkBankTotal = sumOf(salesBulkBankAccounts);
+    const sbulk = triple((c) => groupTransactionsByAccount(salesBulkSigned, c));
     const salesBulkPaidTotal = salesBulkPays.reduce((s, p) => s + p.amount, 0);
 
-    // ---- Sales Damage Return breakdown (customer ke dewa taka, account theke minus) ----
+    // ---- Sales Damage Return ----
     const salesDmgSigned = salesDmgPays.map((p) => ({ ...p, amount: -p.amount }));
-    const salesDmgCashAccounts = groupTransactionsByAccount(salesDmgSigned, 'cash');
-    const salesDmgMobileAccounts = groupTransactionsByAccount(salesDmgSigned, 'mobile');
-    const salesDmgBankAccounts = groupTransactionsByAccount(salesDmgSigned, 'bank');
-    const salesDmgCashTotal = sumOf(salesDmgCashAccounts);
-    const salesDmgMobileTotal = sumOf(salesDmgMobileAccounts);
-    const salesDmgBankTotal = sumOf(salesDmgBankAccounts);
+    const sdmg = triple((c) => groupTransactionsByAccount(salesDmgSigned, c));
     const salesDmgPaidTotal = salesDmgPays.reduce((s, p) => s + p.amount, 0);
 
-    // ---- Sales Due Payment breakdown (Get = plus, Pay = minus) ----
+    // ---- Sales Due Payment (Get = plus, Pay = minus) ----
     const salesDueSigned = salesDuePays.map((p) => ({ ...p, amount: p.isGet ? p.amount : -p.amount }));
-    const salesDueCashAccounts = groupTransactionsByAccount(salesDueSigned, 'cash');
-    const salesDueMobileAccounts = groupTransactionsByAccount(salesDueSigned, 'mobile');
-    const salesDueBankAccounts = groupTransactionsByAccount(salesDueSigned, 'bank');
-    const salesDueCashTotal = sumOf(salesDueCashAccounts);
-    const salesDueMobileTotal = sumOf(salesDueMobileAccounts);
-    const salesDueBankTotal = sumOf(salesDueBankAccounts);
-    const salesDueNetTotal = salesDueCashTotal + salesDueMobileTotal + salesDueBankTotal;
+    const sdue = triple((c) => groupTransactionsByAccount(salesDueSigned, c));
+    const salesDueNetTotal = sdue.cash.total + sdue.mobile.total + sdue.bank.total;
     const salesDueGetTotal = salesDuePays.filter((p) => p.isGet).reduce((s, p) => s + p.amount, 0);
     const salesDuePayTotal = salesDuePays.filter((p) => !p.isGet).reduce((s, p) => s + p.amount, 0);
 
     // ---- Flow Data: kon account theke kon account e koto taka gese ----
-
     const getFlowData = () => {
-
         const pairs = {};
-
         const fromNodesMap = {};
-
         const toNodesMap = {};
 
         transfers.forEach((item) => {
-
             const fromLabel = item.fromAccount || item.transferFrom || 'Cash';
-
             const toLabel = item.toAccount || item.transferTo || 'Cash';
-
             const amount = Number(item.amount) || 0;
-
             const fromKey = `${item.transferFrom || 'Others'}::${fromLabel}`;
-
             const toKey = `${item.transferTo || 'Others'}::${toLabel}`;
-
             const pairKey = `${fromKey}=>${toKey}`;
 
             if (!pairs[pairKey]) {
-
                 pairs[pairKey] = { fromKey, toKey, fromLabel, toLabel, amount: 0 };
-
             }
-
             pairs[pairKey].amount += amount;
 
             if (!fromNodesMap[fromKey]) fromNodesMap[fromKey] = { key: fromKey, label: fromLabel, total: 0 };
-
             fromNodesMap[fromKey].total += amount;
 
             if (!toNodesMap[toKey]) toNodesMap[toKey] = { key: toKey, label: toLabel, total: 0 };
-
             toNodesMap[toKey].total += amount;
-
         });
 
         return {
-
             pairs: Object.values(pairs).sort((a, b) => b.amount - a.amount),
-
             fromNodes: Object.values(fromNodesMap).sort((a, b) => b.total - a.total),
-
             toNodes: Object.values(toNodesMap).sort((a, b) => b.total - a.total),
-
         };
-
     };
 
     const flowData = getFlowData();
-
-    const flowColors = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#ef4444', '#14b8a6', '#84cc16', '#f97316'];
 
     // ---- Notification Bell er jonno unread count ----
     // Database er data theke latest 30 ta notification (notun upore)
@@ -1297,7 +1449,6 @@ const AccountBalance = () => {
         setTimeout(() => setShowNotifications(false), 250);
     };
 
-
     const formatNotifTime = (date) => {
         try {
             return new Date(date).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -1306,7 +1457,7 @@ const AccountBalance = () => {
         }
     };
 
-    // ---- Total Remaining Balance = (Accounts + Income) - (Expense + Route Expense) ----
+    // ---- Total Remaining Balance ----
     const totalRemainingBalance =
         (grandTotal + incomeGrandTotal) - (expenseGrandTotal + routeExpenseGrandTotal) +
         purchasePays.reduce((s, i) => s + (i.isOut ? -i.amount : i.amount), 0) +
@@ -1321,282 +1472,86 @@ const AccountBalance = () => {
         salesDmgPays.reduce((s, i) => s + i.amount, 0) +
         salesDuePays.reduce((s, i) => s + (i.isGet ? i.amount : -i.amount), 0);
 
-    // ---- Account-wise Net Remaining Balance breakdown (Cash / Mobile Banking / Bank, প্রতিটা account আলাদা করে) ----
-    const remainingCashAccounts = groupNetRemainingByAccount('cash');
-    const remainingMobileAccounts = groupNetRemainingByAccount('mobile');
-    const remainingBankAccounts = groupNetRemainingByAccount('bank');
-
-    const remainingCashTotal = sumOf(remainingCashAccounts);
-    const remainingMobileTotal = sumOf(remainingMobileAccounts);
-    const remainingBankTotal = sumOf(remainingBankAccounts);
-
-    const formatAmount = (amount) =>
-        Number(amount || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
-
-    // সামারি কার্ড কম্পোনেন্ট
-    const SummaryCard = ({ title, amount, icon, gradient, count }) => (
-        <div className={`relative overflow-hidden rounded-3xl shadow-xl p-6 text-white ${gradient}`}>
-            <div className="absolute -right-6 -top-6 w-28 h-28 bg-white/10 rounded-full"></div>
-            <div className="absolute -right-2 -bottom-8 w-20 h-20 bg-white/10 rounded-full"></div>
-            <div className="relative flex items-center justify-between mb-4">
-                <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-xl">
-                    {icon}
-                </div>
-                {count > 0 && (
-                    <span className="text-[11px] font-semibold bg-white/20 px-2.5 py-1 rounded-full">
-                        {count} Account{count > 1 ? 's' : ''}
-                    </span>
-                )}
-            </div>
-            <p className="relative text-sm font-medium text-white/80">{title}</p>
-            <p className="relative text-2xl md:text-3xl font-extrabold mt-1 tracking-tight">
-                ৳ {formatAmount(amount)}
-            </p>
-        </div>
-    );
-
-    // ডিটেইল লিস্ট প্যানেল (Mobile Banking / Bank / Cash ব্রেকডাউন)
-    // dynamicColor = true দিলে প্রতিটা row এর amount পজিটিভ/নেগেটিভ অনুযায়ী রঙ বদলাবে (Account-wise Remaining Balance এর জন্য)
-    const DetailPanel = ({ title, icon, accounts, total, accentColor, showNumberBranch, amountColor = 'text-emerald-600', dynamicColor = false }) => {
-        if (accounts.length === 0) return null;
-        return (
-            <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-white p-6 md:p-7">
-                <div className="flex items-center justify-between mb-5 pb-4 border-b border-gray-100">
-                    <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-white shadow-md ${accentColor}`}>
-                            {icon}
-                        </div>
-                        <h3 className="text-lg font-bold text-gray-800">{title}</h3>
-                    </div>
-                    <span className={`text-sm font-bold ${dynamicColor ? (total < 0 ? 'text-rose-600' : 'text-gray-700') : 'text-gray-700'}`}>
-                        ৳ {formatAmount(total)}
-                    </span>
-                </div>
-
-                <div className="space-y-3">
-                    {accounts.map((acc, idx) => (
-                        <div
-                            key={idx}
-                            className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-gray-50/70 hover:bg-gray-100/80 transition duration-150 border border-gray-100"
-                        >
-                            <div className="min-w-0">
-                                <p className="font-bold text-gray-800 text-sm truncate">{acc.accountName}</p>
-                                {showNumberBranch && (acc.accountNumber || acc.accountBranch) && (
-                                    <p className="text-xs text-gray-500 mt-1 flex items-center gap-3 flex-wrap">
-                                        {acc.accountNumber && (
-                                            <span className="flex items-center gap-1">
-                                                <FiHash className="w-3 h-3" /> {acc.accountNumber}
-                                            </span>
-                                        )}
-                                        {acc.accountBranch && (
-                                            <span className="flex items-center gap-1">
-                                                <FiMapPin className="w-3 h-3" /> {acc.accountBranch}
-                                            </span>
-                                        )}
-                                    </p>
-                                )}
-                            </div>
-                            <p className={`font-extrabold whitespace-nowrap text-sm md:text-base ${dynamicColor ? (acc.amount < 0 ? 'text-rose-600' : 'text-emerald-600') : amountColor}`}>
-                                ৳ {formatAmount(acc.amount)}
-                                {acc.note && (
-                                    <span className={`block text-[11px] font-bold text-right ${acc.noteColor || 'text-gray-500'}`}>
-                                        {acc.note}
-                                    </span>
-                                )}
-                            </p>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        );
-    };
-
-
-    // Flow Diagram Component
-    const FlowDiagram = ({ fromNodes, toNodes, pairs }) => {
-        if (pairs.length === 0) {
-            return (
-                <div className="text-center py-10 text-gray-400 font-medium text-sm">No transfer flow to show!</div>
-            );
-        }
-
-        const svgWidth = 640;
-        const nodeCount = Math.max(fromNodes.length, toNodes.length, 1);
-        const svgHeight = Math.max(220, nodeCount * 62 + 50);
-        const leftX = 140;
-        const rightX = svgWidth - 140;
-        const maxAmount = Math.max(...pairs.map((p) => p.amount), 1);
-
-        const getY = (index, total) => {
-            if (total <= 1) return svgHeight / 2;
-            const usableHeight = svgHeight - 60;
-            return 30 + (usableHeight / (total - 1)) * index;
-        };
-
-        const fromYMap = {};
-        fromNodes.forEach((node, i) => {
-            fromYMap[node.key] = getY(i, fromNodes.length);
-        });
-
-        const toYMap = {};
-        toNodes.forEach((node, i) => {
-            toYMap[node.key] = getY(i, toNodes.length);
-        });
-
-        return (
-            <div className="overflow-x-auto">
-                <svg
-                    viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                    width="100%"
-                    height={svgHeight}
-                    style={{ overflow: 'visible', minWidth: '520px' }}
-                >
-                    {pairs.map((pair, idx) => {
-                        const fromY = fromYMap[pair.fromKey];
-                        const toY = toYMap[pair.toKey];
-                        const strokeWidth = 2 + (pair.amount / maxAmount) * 8;
-                        const color = flowColors[idx % flowColors.length];
-                        const path = `M ${leftX} ${fromY} C ${leftX + 130} ${fromY}, ${rightX - 130} ${toY}, ${rightX} ${toY}`;
-                        return (
-                            <path
-                                key={idx}
-                                d={path}
-                                fill="none"
-                                stroke={color}
-                                strokeWidth={strokeWidth}
-                                strokeOpacity="0.55"
-                                strokeLinecap="round"
-                            >
-                                <title>{`${pair.fromLabel} → ${pair.toLabel}: ৳${pair.amount.toLocaleString()}`}</title>
-                            </path>
-                        );
-                    })}
-
-                    {fromNodes.map((node, i) => {
-                        const y = getY(i, fromNodes.length);
-                        return (
-                            <g key={node.key}>
-                                <circle cx={leftX} cy={y} r="5" fill="#4f46e5" />
-                                <foreignObject x={leftX - 145} y={y - 25} width="135" height="55">
-                                    <div className="text-right leading-tight">
-                                        {node.label.split(' - ').map((part, index) => (
-                                            <div
-                                                key={index}
-                                                className={index === 0 ? "font-bold text-gray-700 text-[11px]" : "text-[10px] text-gray-500"}
-                                            >
-                                                {index === 0 ? part : `(${part})`}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </foreignObject>
-                                <text x={leftX - 12} y={y + 10} textAnchor="end" fontSize="9" fill="#9ca3af">
-                                    ৳{node.total.toLocaleString()}
-                                </text>
-                            </g>
-                        );
-                    })}
-
-                    {toNodes.map((node, i) => {
-                        const y = getY(i, toNodes.length);
-                        return (
-                            <g key={node.key}>
-                                <circle cx={rightX} cy={y} r="5" fill="#db2777" />
-                                <foreignObject x={rightX + 12} y={y - 25} width="135" height="55">
-                                    <div className="text-left leading-tight">
-                                        {node.label.split(' - ').map((part, index) => (
-                                            <div
-                                                key={index}
-                                                className={index === 0 ? "font-bold text-gray-700 text-[11px]" : "text-[10px] text-gray-500"}
-                                            >
-                                                {index === 0 ? part : `(${part})`}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </foreignObject>
-                                <text x={rightX + 12} y={y + 10} textAnchor="start" fontSize="9" fill="#9ca3af">
-                                    ৳{node.total.toLocaleString()}
-                                </text>
-                            </g>
-                        );
-                    })}
-                </svg>
-            </div>
-        );
-    };
+    // ---- Account-wise Net Remaining Balance breakdown ----
+    const rem = triple(groupNetRemainingByAccount);
+    const remainingEmpty = rem.cash.accounts.length === 0 && rem.mobile.accounts.length === 0 && rem.bank.accounts.length === 0;
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 flex items-center justify-center">
-                <p className="text-gray-500 font-medium">Loading account balance...</p>
+            <div className="min-h-screen p-3 sm:p-5 md:p-8">
+                <div className="max-w-[1600px] mx-auto space-y-3 sm:space-y-4" aria-busy="true">
+                    <div className="h-20 rounded-2xl bg-slate-100 animate-pulse" />
+                    <div className="h-28 rounded-2xl bg-slate-100 animate-pulse" />
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+                        {[0, 1, 2].map((i) => (
+                            <div key={i} className="h-16 sm:h-24 rounded-xl bg-slate-100 animate-pulse" />
+                        ))}
+                    </div>
+                    <div className="h-40 rounded-2xl bg-slate-100 animate-pulse" />
+                </div>
             </div>
         );
     }
 
-
-
     return (
-        <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 p-6 md:p-8 relative">
-
+        <div className="min-h-screen p-3 sm:p-5 md:p-8">
             {/* Notifications Modal */}
             {showNotifications && (
                 <div
-                    className={`fixed inset-0 z-[60] flex items-center justify-center p-4 transition-all duration-300 ${notifVisible ? 'bg-black/40 backdrop-blur-sm opacity-100' : 'bg-black/0 opacity-0'}`}
+                    className={`fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 transition-all duration-300 ${notifVisible ? 'bg-black/40 opacity-100' : 'bg-black/0 opacity-0'}`}
                     onClick={closeNotifications}
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className={`bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-white overflow-hidden transform transition-all duration-300 ${notifVisible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-4'}`}
+                        className={`bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] transform transition-all duration-300 ${notifVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}`}
                     >
-                        <div className="bg-gradient-to-r from-indigo-600 to-pink-600 px-6 py-5 flex items-center justify-between">
-                            <div>
-                                <h3 className="text-lg font-bold text-white">Notifications</h3>
-                                <p className="text-indigo-100 text-xs mt-0.5">সাম্প্রতিক সব transaction ও update এর তালিকা</p>
+                        <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-slate-200 bg-brand-50/60">
+                            <div className="min-w-0">
+                                <h3 className="text-base font-bold text-slate-800">Notifications</h3>
+                                <p className="text-xs text-slate-500">সাম্প্রতিক সব transaction ও update এর তালিকা</p>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    onClick={closeNotifications}
-                                    className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-xl transition duration-200 cursor-pointer"
-                                >
-                                    <FiX className="w-4 h-4" />
-                                </button>
-                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={closeNotifications}
+                                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-600 cursor-pointer"
+                            >
+                                <FiX className="w-4 h-4" />
+                            </button>
                         </div>
 
-                        <div className="p-6 space-y-3 max-h-[70vh] overflow-y-auto">
+                        <div className="p-3 sm:p-4 space-y-1.5 overflow-y-auto">
                             {notifications.length === 0 ? (
-                                <div className="text-center py-10 text-gray-400 font-medium text-sm">No notifications yet!</div>
+                                <div className="text-center py-10 text-slate-400 font-medium text-sm">No notifications yet!</div>
                             ) : (
                                 notifications.map((n) => (
-                                    <div
-                                        key={n.id}
-                                        className="grid grid-cols-3 items-start gap-3 p-4 rounded-2xl bg-gray-50/70 border border-gray-100"
-                                    >
-                                        <div className="min-w-0">
-                                            <p className="text-[10px] font-bold text-indigo-500 uppercase tracking-wide">{n.tab}</p>
-                                            <p className="text-[10px] text-gray-400 mt-0.5">{formatNotifTime(n.time)}</p>
+                                    <div key={n.id} className="flex items-start gap-3 p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-100">
+                                        <div className="w-[84px] sm:w-28 shrink-0">
+                                            <p className="text-[10px] font-bold text-brand-700 uppercase tracking-wide leading-tight">{n.tab}</p>
+                                            <p className="text-[10px] text-slate-400 mt-0.5">{formatNotifTime(n.time)}</p>
                                         </div>
                                         {n.isTransfer ? (
-                                            <div className="min-w-0 text-xs font-semibold text-gray-700 space-y-1">
+                                            <div className="min-w-0 flex-1 text-xs font-semibold text-slate-700 space-y-0.5">
                                                 <div className="truncate">{n.fromLabel}</div>
-                                                <FiArrowRight className="w-3 h-3 text-gray-400 rotate-90" />
+                                                <FiArrowRight className="w-3 h-3 text-slate-400 rotate-90" />
                                                 <div className="truncate">{n.toLabel}</div>
                                             </div>
                                         ) : (
-                                            <div className="min-w-0">
-                                                <p className="font-bold text-gray-800 text-sm truncate">{n.accountName}</p>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-bold text-slate-800 text-[13px] break-words leading-tight">{n.accountName}</p>
                                                 {n.accountNumber && (
-                                                    <p className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1 truncate">
-                                                        <FiHash className="w-3 h-3 flex-shrink-0" /> {n.accountNumber}
+                                                    <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 truncate">
+                                                        <FiHash className="w-3 h-3 shrink-0" /> {n.accountNumber}
                                                     </p>
                                                 )}
                                             </div>
                                         )}
-                                        <div className="text-right">
+                                        <div className="text-right shrink-0">
                                             {n.isTransfer ? (
-                                                <span className="font-extrabold text-indigo-700 text-sm whitespace-nowrap">৳ {n.amount.toLocaleString()}</span>
+                                                <span className="font-extrabold text-brand-700 text-[13px] whitespace-nowrap">৳{n.amount.toLocaleString()}</span>
                                             ) : (
-                                                <span className={`font-extrabold text-sm whitespace-nowrap ${n.isPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                    {n.isPositive ? '+' : '-'}৳ {n.amount.toLocaleString()}
+                                                <span className={`font-extrabold text-[13px] whitespace-nowrap ${n.isPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                    {n.isPositive ? '+' : '-'}৳{n.amount.toLocaleString()}
                                                 </span>
                                             )}
                                         </div>
@@ -1608,156 +1563,103 @@ const AccountBalance = () => {
                 </div>
             )}
 
-            <div className="max-w-6xl mx-auto space-y-8">
-
+            <div className="max-w-[1600px] mx-auto space-y-3 sm:space-y-4">
                 {/* Header */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white flex flex-col md:flex-row justify-between items-center gap-4">
-                    <div>
-                        <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                            Account Balance
-                        </h2>
-                        <p className="text-gray-500 text-sm mt-1">Live overview of Cash, Mobile Banking & Bank balances</p>
+                <Card className="p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <IoWalletOutline size={18} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-2xl font-bold text-slate-800 leading-tight">Account Balance</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                                Cash, Mobile Banking ও Bank balance এর live overview
+                            </p>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 shrink-0">
+                        <span className="hidden sm:inline-flex items-center gap-2 px-3 h-10 bg-emerald-50 border border-emerald-100 text-emerald-600 font-semibold text-xs rounded-xl">
+                            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                            Live
+                        </span>
                         <button
-                            onClick={openNotifications}
-                            className="relative w-11 h-11 flex items-center justify-center bg-white border border-gray-100 text-indigo-600 rounded-2xl shadow-sm hover:bg-indigo-50 transition duration-200 cursor-pointer"
-                            title="Notifications"
+                            type="button"
+                            onClick={() => fetchAllData(true)}
+                            aria-label="Refresh"
+                            className="h-9 w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
                         >
-                            <FiBell className="w-5 h-5" />
+                            <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={openNotifications}
+                            aria-label="Notifications"
+                            className="relative h-9 w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-brand-700 hover:bg-brand-50 cursor-pointer"
+                        >
+                            <FiBell className="w-4 h-4 sm:w-5 sm:h-5" />
                             {unreadCount > 0 && (
-                                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 flex items-center justify-center bg-rose-500 text-white text-[10px] font-bold rounded-full shadow-md">
+                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-rose-500 text-white text-[10px] font-bold rounded-full">
                                     {unreadCount > 99 ? '99+' : unreadCount}
                                 </span>
                             )}
                         </button>
-                        <span className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-100 text-emerald-600 font-semibold text-xs rounded-full shadow-sm">
-                            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
-                            Live Updating
-                        </span>
                     </div>
+                </Card>
+
+                {/* Total Remaining Balance */}
+                <Hero
+                    tone="fuchsia"
+                    icon={<IoWalletOutline />}
+                    label="Total Remaining Balance"
+                    amount={totalRemainingBalance}
+                    lines={[
+                        { icon: <FiLayers className="w-3.5 h-3.5" />, text: `Accounts: ${money(grandTotal)}` },
+                        { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `+ Income: ${money(incomeGrandTotal)}`, cls: 'text-emerald-200' },
+                        { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `- Expense: ${money(expenseGrandTotal)}`, cls: 'text-rose-200' },
+                        { icon: <FaRoute className="w-3.5 h-3.5" />, text: `- Route Expense: ${money(routeExpenseGrandTotal)}`, cls: 'text-rose-200' },
+                    ]}
+                />
+
+                {/* Account-wise Remaining Balance */}
+                <div className="space-y-3 sm:space-y-4">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+                        <StatCard cat="cash" amount={rem.cash.total} count={rem.cash.accounts.length} />
+                        <StatCard cat="mobile" amount={rem.mobile.total} count={rem.mobile.accounts.length} />
+                        <StatCard cat="bank" amount={rem.bank.total} count={rem.bank.accounts.length} />
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 items-start">
+                        <DetailPanel cat="cash" title="Cash Wise Remaining" accounts={rem.cash.accounts} total={rem.cash.total} showNumberBranch={false} dynamicColor />
+                        <DetailPanel cat="mobile" title="Mobile Banking Wise Remaining" accounts={rem.mobile.accounts} total={rem.mobile.total} showNumberBranch dynamicColor />
+                        <DetailPanel cat="bank" title="Bank Wise Remaining" accounts={rem.bank.accounts} total={rem.bank.total} showNumberBranch dynamicColor />
+                    </div>
+
+                    {remainingEmpty && <EmptyBox text="No account-wise remaining balance data found yet!" />}
                 </div>
 
-                {/* Total Remaining Balance Hero = (Accounts + Income) - (Expense + Route Expense) - সবসময় ভিসিবল, রিফ্রেশ ছাড়াই আপডেট হয় */}
-                <div className="relative overflow-hidden bg-gradient-to-r from-fuchsia-600 via-purple-600 to-indigo-700 rounded-3xl shadow-2xl p-8 text-white">
-                    <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                    <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                    <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-center gap-4">
-                            <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                <IoWalletOutline />
-                            </div>
-                            <div>
-                                <p className="text-white/80 text-sm font-medium">Total Remaining Balance</p>
-                                <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                    ৳ {formatAmount(totalRemainingBalance)}
-                                </p>
-                            </div>
-                        </div>
-                        <div className="flex flex-col items-start md:items-end gap-1 text-xs md:text-sm text-white/70 font-medium">
-                            <span className="flex items-center gap-1.5">
-                                <FiLayers className="w-3.5 h-3.5" /> Accounts: ৳ {formatAmount(grandTotal)}
-                            </span>
-                            <span className="flex items-center gap-1.5 text-emerald-300">
-                                <FiTrendingUp className="w-3.5 h-3.5" /> + Income: ৳ {formatAmount(incomeGrandTotal)}
-                            </span>
-                            <span className="flex items-center gap-1.5 text-rose-300">
-                                <FiTrendingDown className="w-3.5 h-3.5" /> - Expense: ৳ {formatAmount(expenseGrandTotal)}
-                            </span>
-                            <span className="flex items-center gap-1.5 text-rose-300">
-                                <FaRoute className="w-3.5 h-3.5" /> - Route Expense: ৳ {formatAmount(routeExpenseGrandTotal)}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* ================= Account-wise Remaining Balance (Cash / Mobile Banking / Bank, প্রতিটা account আলাদা) ================= */}
-                <div className="space-y-6">
-
-
-                    {/* Account-wise Summary Cards */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                        <SummaryCard
-                            title="Remaining - Cash"
-                            amount={remainingCashTotal}
-                            count={remainingCashAccounts.length}
-                            icon={<FiDollarSign />}
-                            gradient="bg-gradient-to-br from-fuchsia-500 via-pink-500 to-rose-500"
-                        />
-                        <SummaryCard
-                            title="Remaining - Mobile Banking"
-                            amount={remainingMobileTotal}
-                            count={remainingMobileAccounts.length}
-                            icon={<FiSmartphone />}
-                            gradient="bg-gradient-to-br from-violet-500 via-purple-500 to-indigo-600"
-                        />
-                        <SummaryCard
-                            title="Remaining - Bank"
-                            amount={remainingBankTotal}
-                            count={remainingBankAccounts.length}
-                            icon={<FiCreditCard />}
-                            gradient="bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600"
-                        />
-                    </div>
-
-                    {/* Account-wise Detail Breakdown (প্রতিটা account/bank/mobile banking provider আলাদা করে) */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <DetailPanel
-                            title="Cash Wise Remaining"
-                            icon={<FiDollarSign />}
-                            accounts={remainingCashAccounts}
-                            total={remainingCashTotal}
-                            accentColor="bg-gradient-to-tr from-fuchsia-500 via-pink-500 to-rose-500"
-                            showNumberBranch={false}
-                            dynamicColor
-                        />
-                        <DetailPanel
-                            title="Mobile Banking Wise Remaining"
-                            icon={<FiSmartphone />}
-                            accounts={remainingMobileAccounts}
-                            total={remainingMobileTotal}
-                            accentColor="bg-gradient-to-tr from-violet-500 via-purple-500 to-indigo-600"
-                            showNumberBranch
-                            dynamicColor
-                        />
-                        <DetailPanel
-                            title="Bank Wise Remaining"
-                            icon={<FiCreditCard />}
-                            accounts={remainingBankAccounts}
-                            total={remainingBankTotal}
-                            accentColor="bg-gradient-to-tr from-sky-500 via-blue-500 to-indigo-600"
-                            showNumberBranch
-                            dynamicColor
-                        />
-                    </div>
-
-                    {remainingCashAccounts.length === 0 && remainingMobileAccounts.length === 0 && remainingBankAccounts.length === 0 && (
-                        <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                            No account-wise remaining balance data found yet!
-                        </div>
-                    )}
-                </div>
-
-                {/* Parent Tab Switcher (click করলে child tab খুলবে / বন্ধ হবে) */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-white p-2 space-y-2">
-                    <div className="flex flex-wrap gap-2">
+                {/* Parent / Child Tab Switcher */}
+                <Card className="p-1.5 sm:p-2 space-y-1.5 sm:space-y-2">
+                    <div className={`flex gap-1.5 sm:gap-2 overflow-x-auto ${hideScroll}`}>
                         {TABS.map((parent) => {
                             const isOpen = activeParent === parent.key;
                             const hasActiveChild = parent.children.some((c) => c.key === activeTab);
+                            const on = isOpen || hasActiveChild;
                             return (
                                 <button
                                     key={parent.key}
+                                    type="button"
                                     onClick={() => {
                                         if (isOpen) {
                                             setActiveParent(null);
+                                            setActiveTab(null);
                                         } else {
                                             setActiveParent(parent.key);
                                             if (!hasActiveChild) setActiveTab(parent.children[0].key);
                                         }
                                     }}
-                                    className={`flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-bold text-sm transition duration-200 cursor-pointer ${isOpen || hasActiveChild
-                                        ? 'bg-gradient-to-r from-indigo-600 to-pink-600 text-white shadow-lg shadow-indigo-200'
-                                        : 'text-gray-500 hover:bg-gray-100'
+                                    className={`shrink-0 flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 h-10 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap cursor-pointer transition ${on
+                                        ? 'bg-brand-600 text-white'
+                                        : 'text-slate-600 bg-slate-50 border border-slate-200 hover:bg-brand-50'
                                         }`}
                                 >
                                     {parent.icon}
@@ -1768,16 +1670,16 @@ const AccountBalance = () => {
                         })}
                     </div>
 
-                    {/* Child Tabs (ছোট সাইজ) */}
                     {TABS.filter((p) => p.key === activeParent).map((parent) => (
-                        <div key={parent.key} className="flex flex-wrap gap-1.5 pt-2 border-t border-gray-100">
+                        <div key={parent.key} className={`flex gap-1.5 pt-1.5 sm:pt-2 border-t border-slate-100 overflow-x-auto ${hideScroll}`}>
                             {parent.children.map((child) => (
                                 <button
                                     key={child.key}
+                                    type="button"
                                     onClick={() => setActiveTab(child.key)}
-                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs transition duration-200 cursor-pointer ${activeTab === child.key
-                                        ? 'bg-indigo-100 text-indigo-700 border border-indigo-200'
-                                        : 'text-gray-500 bg-gray-50 border border-gray-100 hover:bg-gray-100'
+                                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 h-9 rounded-lg font-semibold text-xs whitespace-nowrap cursor-pointer transition ${activeTab === child.key
+                                        ? 'bg-brand-100 text-brand-700 border border-brand-200'
+                                        : 'text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100'
                                         }`}
                                 >
                                     {child.icon}
@@ -1786,1398 +1688,393 @@ const AccountBalance = () => {
                             ))}
                         </div>
                     ))}
-                </div>
+                </Card>
 
                 {/* ================= Purchase Tab ================= */}
                 {activeTab === 'purchase' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiShoppingCart />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Net Purchase Payment (Paid - Received)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(purchaseNetTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex flex-col items-start md:items-end gap-1 text-xs md:text-sm text-white/80 font-medium">
-                                    <span className="flex items-center gap-1.5 text-rose-300">
-                                        <FiTrendingDown className="w-3.5 h-3.5" /> - Paid: ৳ {formatAmount(purchasePaidTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5 text-emerald-300">
-                                        <FiTrendingUp className="w-3.5 h-3.5" /> + Received: ৳ {formatAmount(purchaseReceivedTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <FiShoppingCart className="w-3.5 h-3.5" />
-                                        {purchasePays.length} total purchase payment record{purchasePays.length !== 1 ? 's' : ''}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Purchase - Cash"
-                                amount={purchaseCashTotal}
-                                count={purchaseCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-violet-500 to-purple-600"
-                            />
-                            <SummaryCard
-                                title="Purchase - Mobile Banking"
-                                amount={purchaseMobileTotal}
-                                count={purchaseMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-purple-500 to-fuchsia-600"
-                            />
-                            <SummaryCard
-                                title="Purchase - Bank"
-                                amount={purchaseBankTotal}
-                                count={purchaseBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-fuchsia-500 to-pink-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Purchase"
-                                icon={<FiDollarSign />}
-                                accounts={purchaseCashAccounts}
-                                total={purchaseCashTotal}
-                                accentColor="bg-gradient-to-tr from-violet-500 to-purple-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Purchase"
-                                icon={<FiSmartphone />}
-                                accounts={purchaseMobileAccounts}
-                                total={purchaseMobileTotal}
-                                accentColor="bg-gradient-to-tr from-purple-500 to-fuchsia-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Purchase"
-                                icon={<FiCreditCard />}
-                                accounts={purchaseBankAccounts}
-                                total={purchaseBankTotal}
-                                accentColor="bg-gradient-to-tr from-fuchsia-500 to-pink-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {purchasePays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No purchase payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="violet"
+                        icon={<FiShoppingCart />}
+                        label="Net Purchase Payment (Paid - Received)"
+                        amount={purchaseNetTotal}
+                        lines={[
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `- Paid: ${money(purchasePaidTotal)}`, cls: 'text-rose-200' },
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `+ Received: ${money(purchaseReceivedTotal)}`, cls: 'text-emerald-200' },
+                            { icon: <FiShoppingCart className="w-3.5 h-3.5" />, text: `${purchasePays.length} purchase payment record${purchasePays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={pur.cash}
+                        mobile={pur.mobile}
+                        bank={pur.bank}
+                        panelNames={['Cash Purchase', 'Mobile Banking Purchase', 'Bank Purchase']}
+                        dynamicColor
+                        isEmpty={purchasePays.length === 0}
+                        emptyText="No purchase payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Purchase Bulk Return Tab ================= */}
                 {activeTab === 'purchaseBulkReturn' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-fuchsia-600 via-purple-600 to-indigo-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiLayers />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Bulk Return (Received ± Profit/Loss)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(bulkGrandTotal)}
-                                        </p>
-                                        {bulkProfitTotal !== 0 && (
-                                            <p className={`text-sm font-bold mt-1 ${bulkProfitTotal > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                                                ({formatAmount(bulkPaidTotal)}{bulkProfitTotal > 0 ? '+' : '-'}{formatAmount(Math.abs(bulkProfitTotal))})
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="flex flex-col items-start md:items-end gap-1 text-xs md:text-sm text-white/80 font-medium">
-                                    <span className="flex items-center gap-1.5 text-emerald-300">
-                                        <FiTrendingUp className="w-3.5 h-3.5" /> Received: ৳ {formatAmount(bulkPaidTotal)}
-                                    </span>
-                                    <span className={`flex items-center gap-1.5 ${bulkProfitTotal >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                                        {bulkProfitTotal >= 0 ? <FiTrendingUp className="w-3.5 h-3.5" /> : <FiTrendingDown className="w-3.5 h-3.5" />}
-                                        {bulkProfitTotal >= 0 ? 'Profit' : 'Loss'}: ৳ {formatAmount(Math.abs(bulkProfitTotal))}
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <FiLayers className="w-3.5 h-3.5" />
-                                        {bulkPays.length} total bulk return payment record{bulkPays.length !== 1 ? 's' : ''}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Bulk Return - Cash"
-                                amount={bulkCashTotal}
-                                count={bulkCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-fuchsia-500 to-purple-600"
-                            />
-                            <SummaryCard
-                                title="Bulk Return - Mobile Banking"
-                                amount={bulkMobileTotal}
-                                count={bulkMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-purple-500 to-indigo-600"
-                            />
-                            <SummaryCard
-                                title="Bulk Return - Bank"
-                                amount={bulkBankTotal}
-                                count={bulkBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-indigo-500 to-blue-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Bulk Return"
-                                icon={<FiDollarSign />}
-                                accounts={bulkCashAccounts}
-                                total={bulkCashTotal}
-                                accentColor="bg-gradient-to-tr from-fuchsia-500 to-purple-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Bulk Return"
-                                icon={<FiSmartphone />}
-                                accounts={bulkMobileAccounts}
-                                total={bulkMobileTotal}
-                                accentColor="bg-gradient-to-tr from-purple-500 to-indigo-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Bulk Return"
-                                icon={<FiCreditCard />}
-                                accounts={bulkBankAccounts}
-                                total={bulkBankTotal}
-                                accentColor="bg-gradient-to-tr from-indigo-500 to-blue-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {bulkPays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No bulk return payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="fuchsia"
+                        icon={<FiLayers />}
+                        label="Total Bulk Return (Received ± Profit/Loss)"
+                        amount={bulkGrandTotal}
+                        note={bulkProfitTotal !== 0 ? `(${formatAmount(bulkPaidTotal)}${bulkProfitTotal > 0 ? '+' : '-'}${formatAmount(Math.abs(bulkProfitTotal))})` : ''}
+                        noteCls={bulkProfitTotal > 0 ? 'text-emerald-200' : 'text-rose-200'}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `Received: ${money(bulkPaidTotal)}`, cls: 'text-emerald-200' },
+                            {
+                                icon: bulkProfitTotal >= 0 ? <FiTrendingUp className="w-3.5 h-3.5" /> : <FiTrendingDown className="w-3.5 h-3.5" />,
+                                text: `${bulkProfitTotal >= 0 ? 'Profit' : 'Loss'}: ${money(Math.abs(bulkProfitTotal))}`,
+                                cls: bulkProfitTotal >= 0 ? 'text-emerald-200' : 'text-rose-200',
+                            },
+                            { icon: <FiLayers className="w-3.5 h-3.5" />, text: `${bulkPays.length} bulk return record${bulkPays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={bulk.cash}
+                        mobile={bulk.mobile}
+                        bank={bulk.bank}
+                        panelNames={['Cash Bulk Return', 'Mobile Banking Bulk Return', 'Bank Bulk Return']}
+                        dynamicColor
+                        isEmpty={bulkPays.length === 0}
+                        emptyText="No bulk return payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Purchase Damage Return Tab ================= */}
                 {activeTab === 'purchaseDamageReturn' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-rose-600 via-red-600 to-orange-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiLayers />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Damage Return (Received ± Profit/Loss)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(dmgGrandTotal)}
-                                        </p>
-                                        {dmgProfitTotal !== 0 && (
-                                            <p className={`text-sm font-bold mt-1 ${dmgProfitTotal > 0 ? 'text-emerald-300' : 'text-yellow-200'}`}>
-                                                ({formatAmount(dmgPaidTotal)}{dmgProfitTotal > 0 ? '+' : '-'}{formatAmount(Math.abs(dmgProfitTotal))})
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="flex flex-col items-start md:items-end gap-1 text-xs md:text-sm text-white/80 font-medium">
-                                    <span className="flex items-center gap-1.5 text-emerald-300">
-                                        <FiTrendingUp className="w-3.5 h-3.5" /> Received: ৳ {formatAmount(dmgPaidTotal)}
-                                    </span>
-                                    <span className={`flex items-center gap-1.5 ${dmgProfitTotal >= 0 ? 'text-emerald-300' : 'text-yellow-200'}`}>
-                                        {dmgProfitTotal >= 0 ? <FiTrendingUp className="w-3.5 h-3.5" /> : <FiTrendingDown className="w-3.5 h-3.5" />}
-                                        {dmgProfitTotal >= 0 ? 'Profit' : 'Loss'}: ৳ {formatAmount(Math.abs(dmgProfitTotal))}
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <FiLayers className="w-3.5 h-3.5" />
-                                        {dmgPays.length + dmgAdjPays.length} total damage return record{dmgPays.length + dmgAdjPays.length !== 1 ? 's' : ''}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Damage Return - Cash"
-                                amount={dmgCashTotal}
-                                count={dmgCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-rose-500 to-red-600"
-                            />
-                            <SummaryCard
-                                title="Damage Return - Mobile Banking"
-                                amount={dmgMobileTotal}
-                                count={dmgMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-red-500 to-orange-600"
-                            />
-                            <SummaryCard
-                                title="Damage Return - Bank"
-                                amount={dmgBankTotal}
-                                count={dmgBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-orange-500 to-amber-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Damage Return"
-                                icon={<FiDollarSign />}
-                                accounts={dmgCashAccounts}
-                                total={dmgCashTotal}
-                                accentColor="bg-gradient-to-tr from-rose-500 to-red-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Damage Return"
-                                icon={<FiSmartphone />}
-                                accounts={dmgMobileAccounts}
-                                total={dmgMobileTotal}
-                                accentColor="bg-gradient-to-tr from-red-500 to-orange-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Damage Return"
-                                icon={<FiCreditCard />}
-                                accounts={dmgBankAccounts}
-                                total={dmgBankTotal}
-                                accentColor="bg-gradient-to-tr from-orange-500 to-amber-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
+                    <AccountTab
+                        tone="rose"
+                        icon={<FiLayers />}
+                        label="Total Damage Return (Received ± Profit/Loss)"
+                        amount={dmgGrandTotal}
+                        note={dmgProfitTotal !== 0 ? `(${formatAmount(dmgPaidTotal)}${dmgProfitTotal > 0 ? '+' : '-'}${formatAmount(Math.abs(dmgProfitTotal))})` : ''}
+                        noteCls={dmgProfitTotal > 0 ? 'text-emerald-200' : 'text-yellow-200'}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `Received: ${money(dmgPaidTotal)}`, cls: 'text-emerald-200' },
+                            {
+                                icon: dmgProfitTotal >= 0 ? <FiTrendingUp className="w-3.5 h-3.5" /> : <FiTrendingDown className="w-3.5 h-3.5" />,
+                                text: `${dmgProfitTotal >= 0 ? 'Profit' : 'Loss'}: ${money(Math.abs(dmgProfitTotal))}`,
+                                cls: dmgProfitTotal >= 0 ? 'text-emerald-200' : 'text-yellow-200',
+                            },
+                            {
+                                icon: <FiLayers className="w-3.5 h-3.5" />,
+                                text: `${dmgPays.length + dmgAdjPays.length} damage return record${dmgPays.length + dmgAdjPays.length !== 1 ? 's' : ''}`,
+                            },
+                        ]}
+                        cash={dmg.cash}
+                        mobile={dmg.mobile}
+                        bank={dmg.bank}
+                        panelNames={['Cash Damage Return', 'Mobile Banking Damage Return', 'Bank Damage Return']}
+                        dynamicColor
+                        isEmpty={dmgPays.length === 0 && dmgAdjPays.length === 0}
+                        emptyText="No damage return payment data found yet!"
+                    >
                         {dmgAdjPays.length > 0 && (
-                            <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-white p-6 md:p-7">
-                                <div className="flex items-center justify-between mb-4 pb-3 border-b border-gray-100">
-                                    <h3 className="text-lg font-bold text-gray-800">No Account (Profit / Loss only)</h3>
-                                    <span className={`text-sm font-bold ${dmgAdjTotal < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                        {dmgAdjTotal < 0 ? '-' : '+'}৳ {formatAmount(Math.abs(dmgAdjTotal))}
+                            <Card className="p-3 sm:p-4">
+                                <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100">
+                                    <h3 className="text-sm font-bold text-slate-800">No Account (Profit / Loss only)</h3>
+                                    <span className={`text-sm font-extrabold whitespace-nowrap ${dmgAdjTotal < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                        {dmgAdjTotal < 0 ? '-' : '+'}৳{formatAmount(Math.abs(dmgAdjTotal))}
                                     </span>
                                 </div>
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     {dmgAdjPays.map((item) => (
-                                        <div key={item._id} className="flex items-center justify-between gap-4 p-3 rounded-2xl bg-gray-50/70 border border-gray-100 text-sm">
-                                            <span className="font-semibold text-gray-700 truncate">{item.company}</span>
+                                        <div key={item._id} className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs">
+                                            <span className="font-semibold text-slate-700 break-words min-w-0">{item.company}</span>
                                             <span className={`font-extrabold whitespace-nowrap ${item.amount < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                                {item.amount < 0 ? '-' : '+'}৳ {formatAmount(Math.abs(item.amount))}
+                                                {item.amount < 0 ? '-' : '+'}৳{formatAmount(Math.abs(item.amount))}
                                             </span>
                                         </div>
                                     ))}
                                 </div>
-                            </div>
+                            </Card>
                         )}
-
-                        {dmgPays.length === 0 && dmgAdjPays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No damage return payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    </AccountTab>
                 )}
 
                 {/* ================= Purchase Due Payment Tab ================= */}
                 {activeTab === 'purchaseDue' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-sky-600 via-indigo-600 to-violet-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiCreditCard />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Net Due Payment (Get - Pay)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(dueNetTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex flex-col items-start md:items-end gap-1 text-xs md:text-sm text-white/80 font-medium">
-                                    <span className="flex items-center gap-1.5 text-emerald-300">
-                                        <FiTrendingUp className="w-3.5 h-3.5" /> + Get: ৳ {formatAmount(dueGetTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5 text-rose-300">
-                                        <FiTrendingDown className="w-3.5 h-3.5" /> - Pay: ৳ {formatAmount(duePayTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <FiCreditCard className="w-3.5 h-3.5" />
-                                        {duePays.length} total due payment record{duePays.length !== 1 ? 's' : ''}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Due Payment - Cash"
-                                amount={dueCashTotal}
-                                count={dueCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-sky-500 to-indigo-600"
-                            />
-                            <SummaryCard
-                                title="Due Payment - Mobile Banking"
-                                amount={dueMobileTotal}
-                                count={dueMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-indigo-500 to-violet-600"
-                            />
-                            <SummaryCard
-                                title="Due Payment - Bank"
-                                amount={dueBankTotal}
-                                count={dueBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-violet-500 to-purple-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Due Payment"
-                                icon={<FiDollarSign />}
-                                accounts={dueCashAccounts}
-                                total={dueCashTotal}
-                                accentColor="bg-gradient-to-tr from-sky-500 to-indigo-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Due Payment"
-                                icon={<FiSmartphone />}
-                                accounts={dueMobileAccounts}
-                                total={dueMobileTotal}
-                                accentColor="bg-gradient-to-tr from-indigo-500 to-violet-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Due Payment"
-                                icon={<FiCreditCard />}
-                                accounts={dueBankAccounts}
-                                total={dueBankTotal}
-                                accentColor="bg-gradient-to-tr from-violet-500 to-purple-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {duePays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No due payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="sky"
+                        icon={<FiCreditCard />}
+                        label="Net Due Payment (Get - Pay)"
+                        amount={dueNetTotal}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `+ Get: ${money(dueGetTotal)}`, cls: 'text-emerald-200' },
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `- Pay: ${money(duePayTotal)}`, cls: 'text-rose-200' },
+                            { icon: <FiCreditCard className="w-3.5 h-3.5" />, text: `${duePays.length} due payment record${duePays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={due.cash}
+                        mobile={due.mobile}
+                        bank={due.bank}
+                        panelNames={['Cash Due Payment', 'Mobile Banking Due Payment', 'Bank Due Payment']}
+                        dynamicColor
+                        isEmpty={duePays.length === 0}
+                        emptyText="No due payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Sales (Wholesale) Tab ================= */}
                 {activeTab === 'sales' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-emerald-600 to-cyan-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiShoppingBag />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Net Sales Payment (Received - Paid)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(salesNetTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex flex-col items-start md:items-end gap-1 text-xs md:text-sm text-white/80 font-medium">
-                                    <span className="flex items-center gap-1.5 text-emerald-300">
-                                        <FiTrendingUp className="w-3.5 h-3.5" /> + Received: ৳ {formatAmount(salesReceivedTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5 text-rose-300">
-                                        <FiTrendingDown className="w-3.5 h-3.5" /> - Paid: ৳ {formatAmount(salesPaidTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <FiShoppingBag className="w-3.5 h-3.5" />
-                                        {salesPays.length} total sales payment record{salesPays.length !== 1 ? 's' : ''}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Sales - Cash"
-                                amount={salesCashTotal}
-                                count={salesCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-teal-500 to-emerald-600"
-                            />
-                            <SummaryCard
-                                title="Sales - Mobile Banking"
-                                amount={salesMobileTotal}
-                                count={salesMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-emerald-500 to-cyan-600"
-                            />
-                            <SummaryCard
-                                title="Sales - Bank"
-                                amount={salesBankTotal}
-                                count={salesBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-cyan-500 to-sky-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Sales"
-                                icon={<FiDollarSign />}
-                                accounts={salesCashAccounts}
-                                total={salesCashTotal}
-                                accentColor="bg-gradient-to-tr from-teal-500 to-emerald-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Sales"
-                                icon={<FiSmartphone />}
-                                accounts={salesMobileAccounts}
-                                total={salesMobileTotal}
-                                accentColor="bg-gradient-to-tr from-emerald-500 to-cyan-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Sales"
-                                icon={<FiCreditCard />}
-                                accounts={salesBankAccounts}
-                                total={salesBankTotal}
-                                accentColor="bg-gradient-to-tr from-cyan-500 to-sky-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {salesPays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No sales payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="teal"
+                        icon={<FiShoppingBag />}
+                        label="Net Sales Payment (Received - Paid)"
+                        amount={salesNetTotal}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `+ Received: ${money(salesReceivedTotal)}`, cls: 'text-emerald-200' },
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `- Paid: ${money(salesPaidTotal)}`, cls: 'text-rose-200' },
+                            { icon: <FiShoppingBag className="w-3.5 h-3.5" />, text: `${salesPays.length} sales payment record${salesPays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={sal.cash}
+                        mobile={sal.mobile}
+                        bank={sal.bank}
+                        panelNames={['Cash Sales', 'Mobile Banking Sales', 'Bank Sales']}
+                        dynamicColor
+                        isEmpty={salesPays.length === 0}
+                        emptyText="No sales payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Sales Return Tab ================= */}
                 {activeTab === 'salesReturn' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-rose-600 via-orange-600 to-amber-500 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiRotateCcw />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Sales Return Paid (Customer ke dewa)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(salesReturnPaidTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingDown className="w-4 h-4" />
-                                    {salesReturnPays.length} total sales return payment record{salesReturnPays.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Sales Return - Cash"
-                                amount={salesReturnCashTotal}
-                                count={salesReturnCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-rose-500 to-red-600"
-                            />
-                            <SummaryCard
-                                title="Sales Return - Mobile Banking"
-                                amount={salesReturnMobileTotal}
-                                count={salesReturnMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-orange-500 to-rose-600"
-                            />
-                            <SummaryCard
-                                title="Sales Return - Bank"
-                                amount={salesReturnBankTotal}
-                                count={salesReturnBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-amber-500 to-orange-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Sales Return"
-                                icon={<FiDollarSign />}
-                                accounts={salesReturnCashAccounts}
-                                total={salesReturnCashTotal}
-                                accentColor="bg-gradient-to-tr from-rose-500 to-red-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Sales Return"
-                                icon={<FiSmartphone />}
-                                accounts={salesReturnMobileAccounts}
-                                total={salesReturnMobileTotal}
-                                accentColor="bg-gradient-to-tr from-orange-500 to-rose-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Sales Return"
-                                icon={<FiCreditCard />}
-                                accounts={salesReturnBankAccounts}
-                                total={salesReturnBankTotal}
-                                accentColor="bg-gradient-to-tr from-amber-500 to-orange-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {salesReturnPays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No sales return payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="orange"
+                        icon={<FiRotateCcw />}
+                        label="Total Sales Return Paid (Customer ke dewa)"
+                        amount={salesReturnPaidTotal}
+                        lines={[
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `${salesReturnPays.length} sales return payment record${salesReturnPays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={sret.cash}
+                        mobile={sret.mobile}
+                        bank={sret.bank}
+                        panelNames={['Cash Sales Return', 'Mobile Banking Sales Return', 'Bank Sales Return']}
+                        dynamicColor
+                        isEmpty={salesReturnPays.length === 0}
+                        emptyText="No sales return payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Sales Bulk Return Tab ================= */}
                 {activeTab === 'salesBulkReturn' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-rose-600 via-pink-600 to-fuchsia-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiLayers />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Sales Bulk Return Paid (Customer ke dewa)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(salesBulkPaidTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingDown className="w-4 h-4" />
-                                    {salesBulkPays.length} total sales bulk return payment record{salesBulkPays.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Sales Bulk Return - Cash"
-                                amount={salesBulkCashTotal}
-                                count={salesBulkCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-rose-500 to-red-600"
-                            />
-                            <SummaryCard
-                                title="Sales Bulk Return - Mobile Banking"
-                                amount={salesBulkMobileTotal}
-                                count={salesBulkMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-pink-500 to-rose-600"
-                            />
-                            <SummaryCard
-                                title="Sales Bulk Return - Bank"
-                                amount={salesBulkBankTotal}
-                                count={salesBulkBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-fuchsia-500 to-pink-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Sales Bulk Return"
-                                icon={<FiDollarSign />}
-                                accounts={salesBulkCashAccounts}
-                                total={salesBulkCashTotal}
-                                accentColor="bg-gradient-to-tr from-rose-500 to-red-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Sales Bulk Return"
-                                icon={<FiSmartphone />}
-                                accounts={salesBulkMobileAccounts}
-                                total={salesBulkMobileTotal}
-                                accentColor="bg-gradient-to-tr from-pink-500 to-rose-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Sales Bulk Return"
-                                icon={<FiCreditCard />}
-                                accounts={salesBulkBankAccounts}
-                                total={salesBulkBankTotal}
-                                accentColor="bg-gradient-to-tr from-fuchsia-500 to-pink-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {salesBulkPays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No sales bulk return payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="pink"
+                        icon={<FiLayers />}
+                        label="Total Sales Bulk Return Paid (Customer ke dewa)"
+                        amount={salesBulkPaidTotal}
+                        lines={[
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `${salesBulkPays.length} sales bulk return payment record${salesBulkPays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={sbulk.cash}
+                        mobile={sbulk.mobile}
+                        bank={sbulk.bank}
+                        panelNames={['Cash Sales Bulk Return', 'Mobile Banking Sales Bulk Return', 'Bank Sales Bulk Return']}
+                        dynamicColor
+                        isEmpty={salesBulkPays.length === 0}
+                        emptyText="No sales bulk return payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Sales Damage Return Tab ================= */}
                 {activeTab === 'salesDamageReturn' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiLayers />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Sales Damage Return Paid (Customer ke dewa)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(salesDmgPaidTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingDown className="w-4 h-4" />
-                                    {salesDmgPays.length} total sales damage return payment record{salesDmgPays.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Sales Damage Return - Cash"
-                                amount={salesDmgCashTotal}
-                                count={salesDmgCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-red-500 to-rose-600"
-                            />
-                            <SummaryCard
-                                title="Sales Damage Return - Mobile Banking"
-                                amount={salesDmgMobileTotal}
-                                count={salesDmgMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-rose-500 to-orange-600"
-                            />
-                            <SummaryCard
-                                title="Sales Damage Return - Bank"
-                                amount={salesDmgBankTotal}
-                                count={salesDmgBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-orange-500 to-amber-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Sales Damage Return"
-                                icon={<FiDollarSign />}
-                                accounts={salesDmgCashAccounts}
-                                total={salesDmgCashTotal}
-                                accentColor="bg-gradient-to-tr from-red-500 to-rose-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Sales Damage Return"
-                                icon={<FiSmartphone />}
-                                accounts={salesDmgMobileAccounts}
-                                total={salesDmgMobileTotal}
-                                accentColor="bg-gradient-to-tr from-rose-500 to-orange-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Sales Damage Return"
-                                icon={<FiCreditCard />}
-                                accounts={salesDmgBankAccounts}
-                                total={salesDmgBankTotal}
-                                accentColor="bg-gradient-to-tr from-orange-500 to-amber-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {salesDmgPays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No sales damage return payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="rose"
+                        icon={<FiLayers />}
+                        label="Total Sales Damage Return Paid (Customer ke dewa)"
+                        amount={salesDmgPaidTotal}
+                        lines={[
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `${salesDmgPays.length} sales damage return payment record${salesDmgPays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={sdmg.cash}
+                        mobile={sdmg.mobile}
+                        bank={sdmg.bank}
+                        panelNames={['Cash Sales Damage Return', 'Mobile Banking Sales Damage Return', 'Bank Sales Damage Return']}
+                        dynamicColor
+                        isEmpty={salesDmgPays.length === 0}
+                        emptyText="No sales damage return payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Sales Due Payment Tab ================= */}
                 {activeTab === 'salesDue' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-sky-600 via-cyan-600 to-teal-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiCreditCard />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Net Sales Due Payment (Get - Pay)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(salesDueNetTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex flex-col items-start md:items-end gap-1 text-xs md:text-sm text-white/80 font-medium">
-                                    <span className="flex items-center gap-1.5 text-emerald-300">
-                                        <FiTrendingUp className="w-3.5 h-3.5" /> + Get: ৳ {formatAmount(salesDueGetTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5 text-rose-300">
-                                        <FiTrendingDown className="w-3.5 h-3.5" /> - Pay: ৳ {formatAmount(salesDuePayTotal)}
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <FiCreditCard className="w-3.5 h-3.5" />
-                                        {salesDuePays.length} total sales due payment record{salesDuePays.length !== 1 ? 's' : ''}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Sales Due - Cash"
-                                amount={salesDueCashTotal}
-                                count={salesDueCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-sky-500 to-cyan-600"
-                            />
-                            <SummaryCard
-                                title="Sales Due - Mobile Banking"
-                                amount={salesDueMobileTotal}
-                                count={salesDueMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-cyan-500 to-teal-600"
-                            />
-                            <SummaryCard
-                                title="Sales Due - Bank"
-                                amount={salesDueBankTotal}
-                                count={salesDueBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-teal-500 to-emerald-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Sales Due"
-                                icon={<FiDollarSign />}
-                                accounts={salesDueCashAccounts}
-                                total={salesDueCashTotal}
-                                accentColor="bg-gradient-to-tr from-sky-500 to-cyan-600"
-                                showNumberBranch={false}
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Sales Due"
-                                icon={<FiSmartphone />}
-                                accounts={salesDueMobileAccounts}
-                                total={salesDueMobileTotal}
-                                accentColor="bg-gradient-to-tr from-cyan-500 to-teal-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                            <DetailPanel
-                                title="Bank Sales Due"
-                                icon={<FiCreditCard />}
-                                accounts={salesDueBankAccounts}
-                                total={salesDueBankTotal}
-                                accentColor="bg-gradient-to-tr from-teal-500 to-emerald-600"
-                                showNumberBranch
-                                dynamicColor
-                            />
-                        </div>
-
-                        {salesDuePays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No sales due payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="cyan"
+                        icon={<FiCreditCard />}
+                        label="Net Sales Due Payment (Get - Pay)"
+                        amount={salesDueNetTotal}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `+ Get: ${money(salesDueGetTotal)}`, cls: 'text-emerald-200' },
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `- Pay: ${money(salesDuePayTotal)}`, cls: 'text-rose-200' },
+                            { icon: <FiCreditCard className="w-3.5 h-3.5" />, text: `${salesDuePays.length} sales due payment record${salesDuePays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={sdue.cash}
+                        mobile={sdue.mobile}
+                        bank={sdue.bank}
+                        panelNames={['Cash Sales Due', 'Mobile Banking Sales Due', 'Bank Sales Due']}
+                        dynamicColor
+                        isEmpty={salesDuePays.length === 0}
+                        emptyText="No sales due payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Purchase Return Tab ================= */}
                 {activeTab === 'purchaseReturn' && (
-                    <div className="space-y-6">
-                        <div className="relative overflow-hidden bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiRotateCcw />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Purchase Return Received</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(returnGrandTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingUp className="w-4 h-4" />
-                                    {returnPays.length} total return payment record{returnPays.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Return - Cash"
-                                amount={returnCashTotal}
-                                count={returnCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-emerald-500 to-teal-600"
-                            />
-                            <SummaryCard
-                                title="Return - Mobile Banking"
-                                amount={returnMobileTotal}
-                                count={returnMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-amber-500 to-orange-600"
-                            />
-                            <SummaryCard
-                                title="Return - Bank"
-                                amount={returnBankTotal}
-                                count={returnBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-teal-500 to-cyan-600"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Return"
-                                icon={<FiDollarSign />}
-                                accounts={returnCashAccounts}
-                                total={returnCashTotal}
-                                accentColor="bg-gradient-to-tr from-emerald-500 to-teal-600"
-                                showNumberBranch={false}
-                                amountColor="text-emerald-600"
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Return"
-                                icon={<FiSmartphone />}
-                                accounts={returnMobileAccounts}
-                                total={returnMobileTotal}
-                                accentColor="bg-gradient-to-tr from-amber-500 to-orange-600"
-                                showNumberBranch
-                                amountColor="text-emerald-600"
-                            />
-                            <DetailPanel
-                                title="Bank Return"
-                                icon={<FiCreditCard />}
-                                accounts={returnBankAccounts}
-                                total={returnBankTotal}
-                                accentColor="bg-gradient-to-tr from-teal-500 to-cyan-600"
-                                showNumberBranch
-                                amountColor="text-emerald-600"
-                            />
-                        </div>
-
-                        {returnPays.length === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No purchase return payment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="emerald"
+                        icon={<FiRotateCcw />}
+                        label="Total Purchase Return Received"
+                        amount={returnGrandTotal}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `${returnPays.length} return payment record${returnPays.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={ret.cash}
+                        mobile={ret.mobile}
+                        bank={ret.bank}
+                        panelNames={['Cash Return', 'Mobile Banking Return', 'Bank Return']}
+                        amountColor="text-emerald-600"
+                        isEmpty={returnPays.length === 0}
+                        emptyText="No purchase return payment data found yet!"
+                    />
                 )}
 
                 {/* ================= Accounts Tab ================= */}
                 {activeTab === 'accounts' && (
-                    <div className="space-y-6">
-                        {/* Accounts Sub Hero */}
-                        <div className="relative overflow-hidden bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <IoWalletOutline />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Balance (All Accounts)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(grandTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingUp className="w-4 h-4" />
-                                    {investments.length} total investment record{investments.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Summary Cards - Investment (Account Balance) */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Total Cash"
-                                amount={cashTotal}
-                                count={cashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-emerald-500 to-teal-600"
-                            />
-                            <SummaryCard
-                                title="Total Mobile Banking"
-                                amount={mobileTotal}
-                                count={mobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-amber-500 to-orange-600"
-                            />
-                            <SummaryCard
-                                title="Total Bank"
-                                amount={bankTotal}
-                                count={bankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-indigo-500 to-blue-600"
-                            />
-                        </div>
-
-                        {/* Detail Breakdown - Investment (Account Balance) */}
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Accounts"
-                                icon={<FiDollarSign />}
-                                accounts={cashAccounts}
-                                total={cashTotal}
-                                accentColor="bg-gradient-to-tr from-emerald-500 to-teal-600"
-                                showNumberBranch={false}
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Accounts"
-                                icon={<FiSmartphone />}
-                                accounts={mobileAccounts}
-                                total={mobileTotal}
-                                accentColor="bg-gradient-to-tr from-amber-500 to-orange-600"
-                                showNumberBranch
-                            />
-                            <DetailPanel
-                                title="Bank Accounts"
-                                icon={<FiCreditCard />}
-                                accounts={bankAccounts}
-                                total={bankTotal}
-                                accentColor="bg-gradient-to-tr from-indigo-500 to-blue-600"
-                                showNumberBranch
-                            />
-                        </div>
-
-                        {grandTotal === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No investment data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="indigo"
+                        icon={<IoWalletOutline />}
+                        label="Total Balance (All Accounts)"
+                        amount={grandTotal}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `${investments.length} investment record${investments.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={acc.cash}
+                        mobile={acc.mobile}
+                        bank={acc.bank}
+                        panelNames={['Cash Accounts', 'Mobile Banking Accounts', 'Bank Accounts']}
+                        isEmpty={grandTotal === 0}
+                        emptyText="No investment data found yet!"
+                    />
                 )}
 
                 {/* ================= Income Tab ================= */}
                 {activeTab === 'income' && (
-                    <div className="space-y-6">
-                        {/* Income Sub Hero */}
-                        <div className="relative overflow-hidden bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiTrendingUp />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Income (All Sources)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(incomeGrandTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingUp className="w-4 h-4" />
-                                    {incomes.length} total income record{incomes.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Income Summary Cards */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Income - Cash"
-                                amount={incomeCashTotal}
-                                count={incomeCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-emerald-500 to-teal-600"
-                            />
-                            <SummaryCard
-                                title="Income - Mobile Banking"
-                                amount={incomeMobileTotal}
-                                count={incomeMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-amber-500 to-orange-600"
-                            />
-                            <SummaryCard
-                                title="Income - Bank"
-                                amount={incomeBankTotal}
-                                count={incomeBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-teal-500 to-cyan-600"
-                            />
-                        </div>
-
-                        {/* Income Detail Breakdown */}
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Income"
-                                icon={<FiDollarSign />}
-                                accounts={incomeCashAccounts}
-                                total={incomeCashTotal}
-                                accentColor="bg-gradient-to-tr from-emerald-500 to-teal-600"
-                                showNumberBranch={false}
-                                amountColor="text-emerald-600"
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Income"
-                                icon={<FiSmartphone />}
-                                accounts={incomeMobileAccounts}
-                                total={incomeMobileTotal}
-                                accentColor="bg-gradient-to-tr from-amber-500 to-orange-600"
-                                showNumberBranch
-                                amountColor="text-emerald-600"
-                            />
-                            <DetailPanel
-                                title="Bank Income"
-                                icon={<FiCreditCard />}
-                                accounts={incomeBankAccounts}
-                                total={incomeBankTotal}
-                                accentColor="bg-gradient-to-tr from-teal-500 to-cyan-600"
-                                showNumberBranch
-                                amountColor="text-emerald-600"
-                            />
-                        </div>
-
-                        {incomeGrandTotal === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No income data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="emerald"
+                        icon={<FiTrendingUp />}
+                        label="Total Income (All Sources)"
+                        amount={incomeGrandTotal}
+                        lines={[
+                            { icon: <FiTrendingUp className="w-3.5 h-3.5" />, text: `${incomes.length} income record${incomes.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={inc.cash}
+                        mobile={inc.mobile}
+                        bank={inc.bank}
+                        panelNames={['Cash Income', 'Mobile Banking Income', 'Bank Income']}
+                        amountColor="text-emerald-600"
+                        isEmpty={incomeGrandTotal === 0}
+                        emptyText="No income data found yet!"
+                    />
                 )}
 
                 {/* ================= Expense Tab ================= */}
                 {activeTab === 'expense' && (
-                    <div className="space-y-6">
-                        {/* Expense Sub Hero */}
-                        <div className="relative overflow-hidden bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiTrendingDown />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Expense (All Sources)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(expenseGrandTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingDown className="w-4 h-4" />
-                                    {expenses.length} total expense record{expenses.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Expense Summary Cards */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Expense - Cash"
-                                amount={expenseCashTotal}
-                                count={expenseCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-rose-500 to-red-600"
-                            />
-                            <SummaryCard
-                                title="Expense - Mobile Banking"
-                                amount={expenseMobileTotal}
-                                count={expenseMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-orange-500 to-amber-600"
-                            />
-                            <SummaryCard
-                                title="Expense - Bank"
-                                amount={expenseBankTotal}
-                                count={expenseBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-rose-600 to-orange-600"
-                            />
-                        </div>
-
-                        {/* Expense Detail Breakdown */}
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Expense"
-                                icon={<FiDollarSign />}
-                                accounts={expenseCashAccounts}
-                                total={expenseCashTotal}
-                                accentColor="bg-gradient-to-tr from-rose-500 to-red-600"
-                                showNumberBranch={false}
-                                amountColor="text-rose-600"
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Expense"
-                                icon={<FiSmartphone />}
-                                accounts={expenseMobileAccounts}
-                                total={expenseMobileTotal}
-                                accentColor="bg-gradient-to-tr from-orange-500 to-amber-600"
-                                showNumberBranch
-                                amountColor="text-rose-600"
-                            />
-                            <DetailPanel
-                                title="Bank Expense"
-                                icon={<FiCreditCard />}
-                                accounts={expenseBankAccounts}
-                                total={expenseBankTotal}
-                                accentColor="bg-gradient-to-tr from-rose-600 to-orange-600"
-                                showNumberBranch
-                                amountColor="text-rose-600"
-                            />
-                        </div>
-
-                        {expenseGrandTotal === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No expense data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="orange"
+                        icon={<FiTrendingDown />}
+                        label="Total Expense (All Sources)"
+                        amount={expenseGrandTotal}
+                        lines={[
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `${expenses.length} expense record${expenses.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={exp.cash}
+                        mobile={exp.mobile}
+                        bank={exp.bank}
+                        panelNames={['Cash Expense', 'Mobile Banking Expense', 'Bank Expense']}
+                        amountColor="text-rose-600"
+                        isEmpty={expenseGrandTotal === 0}
+                        emptyText="No expense data found yet!"
+                    />
                 )}
 
                 {/* ================= Route Expense Tab ================= */}
                 {activeTab === 'routeExpense' && (
-                    <div className="space-y-6">
-                        {/* Route Expense Sub Hero */}
-                        <div className="relative overflow-hidden bg-gradient-to-r from-cyan-600 via-blue-600 to-sky-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FaRoute />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Route Expense (All Sources)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(routeExpenseGrandTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiTrendingDown className="w-4 h-4" />
-                                    {routeExpenses.length} total route expense record{routeExpenses.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Route Expense Summary Cards */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                            <SummaryCard
-                                title="Route Expense - Cash"
-                                amount={routeExpenseCashTotal}
-                                count={routeExpenseCashAccounts.length}
-                                icon={<FiDollarSign />}
-                                gradient="bg-gradient-to-br from-cyan-500 to-blue-600"
-                            />
-                            <SummaryCard
-                                title="Route Expense - Mobile Banking"
-                                amount={routeExpenseMobileTotal}
-                                count={routeExpenseMobileAccounts.length}
-                                icon={<FiSmartphone />}
-                                gradient="bg-gradient-to-br from-sky-500 to-blue-600"
-                            />
-                            <SummaryCard
-                                title="Route Expense - Bank"
-                                amount={routeExpenseBankTotal}
-                                count={routeExpenseBankAccounts.length}
-                                icon={<FiCreditCard />}
-                                gradient="bg-gradient-to-br from-blue-500 to-indigo-600"
-                            />
-                        </div>
-
-                        {/* Route Expense Detail Breakdown */}
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <DetailPanel
-                                title="Cash Route Expense"
-                                icon={<FiDollarSign />}
-                                accounts={routeExpenseCashAccounts}
-                                total={routeExpenseCashTotal}
-                                accentColor="bg-gradient-to-tr from-cyan-500 to-blue-600"
-                                showNumberBranch={false}
-                                amountColor="text-cyan-600"
-                            />
-                            <DetailPanel
-                                title="Mobile Banking Route Expense"
-                                icon={<FiSmartphone />}
-                                accounts={routeExpenseMobileAccounts}
-                                total={routeExpenseMobileTotal}
-                                accentColor="bg-gradient-to-tr from-sky-500 to-blue-600"
-                                showNumberBranch
-                                amountColor="text-cyan-600"
-                            />
-                            <DetailPanel
-                                title="Bank Route Expense"
-                                icon={<FiCreditCard />}
-                                accounts={routeExpenseBankAccounts}
-                                total={routeExpenseBankTotal}
-                                accentColor="bg-gradient-to-tr from-blue-500 to-indigo-600"
-                                showNumberBranch
-                                amountColor="text-cyan-600"
-                            />
-                        </div>
-
-                        {routeExpenseGrandTotal === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No route expense data found yet!
-                            </div>
-                        )}
-                    </div>
+                    <AccountTab
+                        tone="cyan"
+                        icon={<FaRoute />}
+                        label="Total Route Expense (All Sources)"
+                        amount={routeExpenseGrandTotal}
+                        lines={[
+                            { icon: <FiTrendingDown className="w-3.5 h-3.5" />, text: `${routeExpenses.length} route expense record${routeExpenses.length !== 1 ? 's' : ''}` },
+                        ]}
+                        cash={rexp.cash}
+                        mobile={rexp.mobile}
+                        bank={rexp.bank}
+                        panelNames={['Cash Route Expense', 'Mobile Banking Route Expense', 'Bank Route Expense']}
+                        amountColor="text-cyan-600"
+                        isEmpty={routeExpenseGrandTotal === 0}
+                        emptyText="No route expense data found yet!"
+                    />
                 )}
 
                 {/* ================= Transfer Tab ================= */}
                 {activeTab === 'transfer' && (
-                    <div className="space-y-6">
-                        {/* Transfer Sub Hero */}
-                        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-emerald-600 to-lime-600 rounded-3xl shadow-2xl p-8 text-white">
-                            <div className="absolute -right-10 -top-10 w-48 h-48 bg-white/10 rounded-full"></div>
-                            <div className="absolute right-20 -bottom-16 w-36 h-36 bg-white/10 rounded-full"></div>
-                            <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl">
-                                        <FiRepeat />
-                                    </div>
-                                    <div>
-                                        <p className="text-white/80 text-sm font-medium">Total Transferred (All Accounts)</p>
-                                        <p className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                                            ৳ {formatAmount(transferGrandTotal)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2 text-white/80 text-sm font-medium">
-                                    <FiRepeat className="w-4 h-4" />
-                                    {transfers.length} total transfer record{transfers.length !== 1 ? 's' : ''}
-                                </div>
-                            </div>
-                        </div>
+                    <div className="space-y-3 sm:space-y-4">
+                        <Hero
+                            tone="teal"
+                            icon={<FiRepeat />}
+                            label="Total Transferred (All Accounts)"
+                            amount={transferGrandTotal}
+                            lines={[
+                                { icon: <FiRepeat className="w-3.5 h-3.5" />, text: `${transfers.length} transfer record${transfers.length !== 1 ? 's' : ''}` },
+                            ]}
+                        />
 
-                        {/* Flow Diagram Section */}
-                        <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-white p-6 md:p-7">
-                            <p className="text-xs font-bold text-indigo-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 bg-indigo-500 rounded-full"></span>
+                        <Card className="p-3 sm:p-5">
+                            <p className="text-xs font-bold text-brand-700 uppercase tracking-wide mb-3 flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 bg-brand-600 rounded-full" />
                                 Transfer Flow Diagram
                             </p>
-                            <div className="bg-gray-50/70 rounded-2xl border border-gray-100 p-4">
-                                <FlowDiagram
-                                    fromNodes={flowData.fromNodes}
-                                    toNodes={flowData.toNodes}
-                                    pairs={flowData.pairs}
-                                />
+                            <div className="bg-slate-50 rounded-xl border border-slate-100 p-2 sm:p-4">
+                                <FlowDiagram fromNodes={flowData.fromNodes} toNodes={flowData.toNodes} pairs={flowData.pairs} />
                             </div>
-                        </div>
+                        </Card>
 
-                        {/* Flow List Section (exact from -> to amount) */}
-                        <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-white p-6 md:p-7">
-                            <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 bg-gray-500 rounded-full"></span>
+                        <Card className="p-3 sm:p-5">
+                            <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 bg-slate-500 rounded-full" />
                                 Flow List (Exact Amount)
                             </p>
                             {flowData.pairs.length === 0 ? (
-                                <div className="text-center py-6 text-gray-400 font-medium text-sm">No data to show!</div>
+                                <div className="text-center py-6 text-slate-400 font-medium text-sm">No data to show!</div>
                             ) : (
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     {flowData.pairs.map((pair, idx) => (
                                         <div
                                             key={idx}
-                                            className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-50/70 border border-gray-100 text-xs"
+                                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs"
                                         >
-                                            <div className="flex items-center gap-2 min-w-0 font-semibold text-gray-700">
+                                            <div className="flex items-center gap-2 min-w-0 font-semibold text-slate-700">
                                                 <span
-                                                    className="w-2 h-2 rounded-full flex-shrink-0"
-                                                    style={{ backgroundColor: flowColors[idx % flowColors.length] }}
-                                                ></span>
+                                                    className="w-2 h-2 rounded-full shrink-0"
+                                                    style={{ backgroundColor: FLOW_COLORS[idx % FLOW_COLORS.length] }}
+                                                />
                                                 <span className="truncate">{pair.fromLabel}</span>
-                                                <FiArrowRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                                                <FiArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                                 <span className="truncate">{pair.toLabel}</span>
                                             </div>
-                                            <span className="font-bold text-indigo-700 whitespace-nowrap">
-                                                ৳ {pair.amount.toLocaleString()}
+                                            <span className="font-bold text-brand-700 whitespace-nowrap pl-4 sm:pl-0">
+                                                ৳{pair.amount.toLocaleString()}
                                             </span>
                                         </div>
                                     ))}
                                 </div>
                             )}
-                        </div>
+                        </Card>
 
-                        {transferGrandTotal === 0 && (
-                            <div className="text-center py-12 text-gray-400 font-medium bg-white/60 rounded-3xl border border-white shadow-sm">
-                                No transfer data found yet!
-                            </div>
-                        )}
+                        {transferGrandTotal === 0 && <EmptyBox text="No transfer data found yet!" />}
                     </div>
                 )}
-
             </div>
         </div>
     );

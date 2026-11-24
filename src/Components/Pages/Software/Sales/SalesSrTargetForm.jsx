@@ -267,7 +267,7 @@ const SalesSrTargetForm = ({
                         setFormData((prev) => ({ ...prev, srId: '', sr: '' }));
                     }}
                     onPick={(o) => {
-                        setSrSearch(personName(o.raw));
+                        setSrSearch(`${personName(o.raw)}${o.raw.phone || o.raw.contactNumber ? ` (${o.raw.phone || o.raw.contactNumber})` : ''}`);
                         setFormData((prev) => ({ ...prev, srId: o.raw._id, sr: personName(o.raw) }));
                     }}
                 />

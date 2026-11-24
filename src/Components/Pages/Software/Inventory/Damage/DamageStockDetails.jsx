@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FileText } from 'lucide-react';
+import { FileText, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
 // path: Software/Inventory/Damage/ থেকে Purchase ফোল্ডারে যায়। ফোল্ডার আলাদা হলে শুধু এই লাইন ঠিক করুন
-import { PrintPage, ActionBar, Paper, BusinessHeader, PartySection, InfoLine, InvTag, TableBox, headCls, LoadingState, NotFoundState, CardList, ItemCard, Qty } from '../../Purchase/PurchasePrintUi';
+import { PrintPage, ActionBar, Paper, TableBox, headCls, LoadingState, NotFoundState, CardList, ItemCard, Qty } from '../../Purchase/PurchasePrintUi';
 
 const money = (n) => `৳${Number(n || 0).toFixed(2)}`;
 
@@ -90,24 +90,62 @@ const DamageStockDetails = () => {
             <ActionBar backLabel="Back to Damage" onBack={() => navigate('/damage-stock-invoice')} onPrint={handlePrint} />
 
             <Paper>
-                <BusinessHeader badge="Damage" />
+                <div className="p-3 sm:p-5 border-b border-slate-200 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                            <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0 print:hidden">
+                                <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
+                            </div>
+                            <div className="min-w-0">
+                                <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-0.5 sm:mb-1 uppercase">Damage</span>
+                                <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">ইসরাইল এন্টারপ্রাইজ</h1>
+                                <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
+                                    <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px print:hidden" /> শাহজী পাড়া, বড় বাজার, মেহেরপুর
+                                </p>
+                            </div>
+                        </div>
+                        <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
+                            <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> 01997074920</p>
+                            <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> jakoberjak2017@gmail.com</p>
+                        </div>
+                    </div>
 
-                <PartySection
-                    from={{
-                        name: damage.customer || 'Stock Damage (No Customer)',
-                        phone: damage.phone,
-                        address: damage.address,
-                    }}
-                    showShipping={false}
-                >
-                    <InfoLine tone="orange">Damage Date: {damage.damageDate || 'N/A'}</InfoLine>
-                    {damage.company && (
-                        <p className="text-xs text-slate-500 sm:text-right">
-                            Company: <span className="font-semibold text-slate-700">{damage.company}</span>
-                        </p>
-                    )}
-                    <InvTag no={damage.invoiceNo} />
-                </PartySection>
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
+                        <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
+                            <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill From</span>
+                            <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{damage.customer || 'Stock Damage (No Customer)'}</p>
+                            <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">{damage.phone}</p>
+                            <p className="text-[10px] sm:text-xs text-slate-600 break-words">{damage.address}</p>
+                        </div>
+                        <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
+                            <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
+                                <div className="min-w-0">
+                                    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill To</span>
+                                    <p className="text-xs sm:text-base font-bold text-slate-800">Demo Enterprise</p>
+                                    <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">01612002913</p>
+                                    {damage.collectedBy && (
+                                        <p className="text-[10px] sm:text-xs text-slate-500 mt-1 break-words">
+                                            Collected By: <span className="font-semibold text-slate-700">{`${damage.collectedBy}${damage.collectedByRole ? ` (${damage.collectedByRole})` : ''}`}</span>
+                                        </p>
+                                    )}
+                                    {damage.company && (
+                                        <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5 break-words">
+                                            Company: <span className="font-semibold text-slate-700">{damage.company}</span>
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="sm:text-right space-y-1">
+                                    <p className="text-[10px] sm:text-xs text-orange-600 flex items-center sm:justify-end gap-1">
+                                        <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" /> Damage Date: {damage.damageDate || 'N/A'}
+                                    </p>
+                                    <p className="text-[10px] sm:text-xs font-semibold text-slate-700 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
+                                        Inv: <span className="text-brand-700">{damage.invoiceNo}</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
                 {/* Products */}
                 <div className="p-4 sm:p-6">
@@ -118,7 +156,7 @@ const DamageStockDetails = () => {
                                 key={index}
                                 index={index + 1}
                                 title={item.productName}
-                                sub={item.company}
+                                sub={`${item.company || ''}${item.companyContact ? ` (${item.companyContact})` : ''}`}
                                 total={money(item.itemTotal ?? item.subtotal ?? 0)}
                                 totalCls="text-rose-600"
                                 boxes={[
@@ -180,7 +218,7 @@ const DamageStockDetails = () => {
                                 <tr key={index} className="hover:bg-slate-50/70 transition-colors">
                                     <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                     <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                    <td className={`${td} text-slate-600`}>{item.company}</td>
+                                    <td className={`${td} text-slate-600`}>{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</td>
                                     <td className={`${td} text-right font-medium text-slate-600`}>{priceNode(item)}</td>
                                     <td className={`${td} text-center font-semibold text-orange-600`}>
                                         {Number(item.unitQty) || 0} {item.unit}{' '}

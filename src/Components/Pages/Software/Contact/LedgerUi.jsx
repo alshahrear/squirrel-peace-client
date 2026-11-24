@@ -96,7 +96,7 @@ export const LedgerShell = ({ title, subtitle, children }) => (
 // ---------- Company / Customer select ----------
 export const EntitySelector = ({
     label, icon: Icon, placeholder, query, onQuery, onClear,
-    options, selected, onPick, loading, chips = [],
+    options, selected, selectedPhone = '', onPick, loading, chips = [],
 }) => {
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
@@ -170,12 +170,12 @@ export const EntitySelector = ({
                         ) : options.length > 0 ? (
                             options.map((o) => (
                                 <div
-                                    key={o.name}
+                                    key={`${o.name}|${o.phone || ''}`}
                                     onClick={() => {
-                                        onPick(o.name);
+                                        onPick(o);
                                         setOpen(false);
                                     }}
-                                    className={`px-3 py-2.5 min-h-[44px] cursor-pointer border-b border-slate-100 last:border-none flex items-center gap-2 hover:bg-brand-50 ${same(o.name, selected) ? 'bg-brand-50' : ''}`}
+                                    className={`px-3 py-2.5 min-h-[44px] cursor-pointer border-b border-slate-100 last:border-none flex items-center gap-2 hover:bg-brand-50 ${same(o.name, selected) && (!selectedPhone || String(o.phone || '').trim() === String(selectedPhone).trim()) ? 'bg-brand-50' : ''}`}
                                 >
                                     <Icon size={11} className="text-slate-300 shrink-0" />
                                     <div className="min-w-0">

@@ -2,8 +2,26 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
+import { DateInput } from '../../Product/ProductUi';
+import { ComboField, FilterPanel } from '../../Purchase/PurchaseUi';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+const parseToLocalDate = (dateStr) => {
+    if (!dateStr) return null;
+    const datePart = String(dateStr).split(',')[0].trim();
+    if (datePart.includes('/')) {
+        const [d, m, y] = datePart.split('/');
+        if (!d || !m || !y) return null;
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
+        const [y, m, d] = datePart.split('-');
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    const parsed = new Date(datePart);
+    return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+};
 
 // Qty এর Bundle/Pcs ভাগ করার helper (Return-এর আগের মূল সংখ্যা দিয়ে হিসাব)
 const getPerSub = (b) => (b.parentMode === true ? Number(b.pcsPerSub) || 0 : 0);
@@ -439,22 +457,6 @@ const calcProfit = (b, sales, unitCost) => {
     };
 };
 
-const spInputCls =
-    'w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
-
-const SP_TONE = {
-    brand: 'bg-brand-50 border-brand-100 text-brand-700',
-    emerald: 'bg-emerald-50 border-emerald-100 text-emerald-700',
-    violet: 'bg-violet-50 border-violet-100 text-violet-700',
-    amber: 'bg-amber-50 border-amber-100 text-amber-700',
-};
-const SpStat = ({ label, value, tone = 'brand' }) => (
-    <div className={`rounded-xl border px-2.5 sm:px-3 py-1.5 sm:py-2.5 min-w-0 ${SP_TONE[tone]}`}>
-        <div className="text-[10px] sm:text-[11px] font-medium opacity-80 truncate">{label}</div>
-        <div className="text-[13px] sm:text-lg font-bold truncate">{value}</div>
-    </div>
-);
-
 const SpPager = ({ page, total, onChange }) => (
     <div className="flex items-center justify-between gap-3 pt-3">
         <span className="text-xs text-slate-500">
@@ -495,7 +497,16 @@ const StockPurchase = () => {
     const focusEvent = location.state?.focusEvent || null;
     const [batches, setBatches] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState('');
+    const emptyFilters = { startDate: '', endDate: '', product: '', company: '', companyContact: '', batchNo: '' };
+    const [filters, setFilters] = useState(emptyFilters);
+    const handleFilterChange = (e) => {
+        setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+        setCurrentPage(1);
+    };
+    const handleClearFilters = () => {
+        setFilters(emptyFilters);
+        setCurrentPage(1);
+    };
     const [openOrders, setOpenOrders] = useState({});
     const [purchases, setPurchases] = useState([]);
     const [sales, setSales] = useState([]);
@@ -818,6 +829,7 @@ const StockPurchase = () => {
                 availableQty: availPaid + availFree,
                 availPaidQty: availPaid,
                 availFreeQty: availFree,
+                companyContact: (b.companyContact || purchase?.phone || purchase?.companyContact || '').toString().trim(),
                 hasReturn: retTotal > 0,
                 profitInfo: calcProfit(b, sales, origPaid > 0 ? r2(netCostFixed / origPaid) : 0),
                 sbPaid: sb.paid,
@@ -829,14 +841,60 @@ const StockPurchase = () => {
         });
     }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]);
 
-    // Order (purchaseId) onujayi group + search filter
+    // Filter dropdown options (stockRows theke)
+    const filterOptions = useMemo(() => {
+        const comp = new Map();
+        const prod = new Map();
+        const bat = [];
+        stockRows.forEach((b) => {
+            const company = (b.company || '').toString().trim();
+            const phone = (b.companyContact || '').toString().trim();
+            const name = (b.productName || '').toString().trim();
+            if (company) {
+                const k = `${company.toLowerCase()}|${phone}`;
+                if (!comp.has(k)) comp.set(k, { key: k, title: company, sub: phone ? `📞 ${phone}` : '', raw: { company, phone } });
+            }
+            if (name) {
+                const k = `${name.toLowerCase()}|${company.toLowerCase()}|${phone}`;
+                if (!prod.has(k)) prod.set(k, { key: k, title: name, sub: `${company || 'N/A'}${phone ? ` | ${phone}` : ''}`, raw: { name, company, phone } });
+            }
+            if (b.batchNo) {
+                bat.push({ key: String(b._id), title: String(b.batchNo), sub: `${name}${company ? ` | ${company}` : ''}`, raw: b });
+            }
+        });
+        return { companies: [...comp.values()], products: [...prod.values()], batches: bat };
+    }, [stockRows]);
+
+    const lc = (v) => (v || '').toString().toLowerCase();
+    const companyComboOptions = filterOptions.companies.filter(
+        (o) => lc(o.title).includes(lc(filters.company).trim()) || lc(o.raw.phone).includes(lc(filters.company).trim())
+    );
+    const productComboOptions = filterOptions.products.filter(
+        (o) => lc(o.title).includes(lc(filters.product).trim()) || lc(o.raw.company).includes(lc(filters.product).trim())
+    );
+    const batchComboOptions = filterOptions.batches.filter(
+        (o) => lc(o.title).includes(lc(filters.batchNo).trim()) || lc(o.sub).includes(lc(filters.batchNo).trim())
+    );
+    const activeCount = ['startDate', 'endDate', 'product', 'company', 'batchNo'].filter((k) => filters[k]).length;
+
+    // Order (purchaseId) onujayi group + filter
     const orders = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        const filtered = stockRows.filter((b) =>
-            !q ||
-            [b.batchNo, b.company, b.productName, b.invoiceNo]
-                .some((f) => (f || '').toString().toLowerCase().includes(q))
-        );
+        const sd = parseToLocalDate(filters.startDate);
+        const ed = parseToLocalDate(filters.endDate);
+        const low = (v) => (v || '').toString().toLowerCase();
+        const filtered = stockRows.filter((b) => {
+            if (sd || ed) {
+                const d = parseToLocalDate(b.purchaseDate);
+                if (!d) return false;
+                if (sd && d < sd) return false;
+                if (ed && d > ed) return false;
+            }
+            if (filters.product && !low(b.productName).includes(low(filters.product).trim())) return false;
+            if (filters.company && !low(b.company).includes(low(filters.company).trim())) return false;
+            if (filters.companyContact && b.companyContact && b.companyContact !== filters.companyContact) return false;
+            if (filters.batchNo && !low(b.batchNo).includes(low(filters.batchNo).trim())) return false;
+            return true;
+        });
 
         const map = new Map();
         filtered.forEach((b) => {
@@ -846,6 +904,7 @@ const StockPurchase = () => {
                     key,
                     invoiceNo: b.invoiceNo,
                     company: b.company,
+                    companyContact: b.companyContact,
                     purchaseDate: b.purchaseDate,
                     receiveDate: b.receiveDate,
                     rows: [],
@@ -865,7 +924,7 @@ const StockPurchase = () => {
                 totalSoldPcs: o.rows.reduce((s, r) => s + (r.profitInfo?.pcs || 0), 0),
             }))
             .reverse(); // notun order upore
-    }, [stockRows, search]);
+    }, [stockRows, filters]);
 
     // ===== Overall History (notification style, latest 30) =====
     const historyEvents = useMemo(() => {
@@ -983,7 +1042,7 @@ const StockPurchase = () => {
         setTimeout(() => setHistoryOpen(false), 300);
     };
     const openHistoryItem = (e) => {
-        setSearch('');
+        setFilters(emptyFilters);
         setOpenOrders((prev) => {
             const n = { ...prev };
             e.orderKeys.forEach((k) => (n[k] = true));
@@ -1001,7 +1060,7 @@ const StockPurchase = () => {
     useEffect(() => {
         if (!focusEvent) return;
         const e = focusEvent;
-        setSearch('');
+        setFilters(emptyFilters);
         setOpenOrders((prev) => {
             const n = { ...prev };
             e.orderKeys.forEach((k) => (n[k] = true));
@@ -1161,39 +1220,135 @@ const StockPurchase = () => {
 
                         {/* Header + totals */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
-                            <h2 className="text-xl sm:text-2xl font-bold text-slate-800 mb-2 sm:mb-3">Stock Purchase</h2>
-                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2.5">
-                                <SpStat label="Available Qty" value={`${fmt(grandQty)} pcs`} tone="brand" />
-                                <SpStat label="Free Qty" value={`${fmt(grandFree)} pcs`} tone="emerald" />
-                                <SpStat label="Others Free Qty" value={`${fmt(grandOthersFree)} pcs`} tone="violet" />
-                                <SpStat label="Stock Value" value={`৳${fmt(grandValue)}`} tone="amber" />
-                            </div>
+                             <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Batch</h2>
                         </div>
+
+                        {/* Filter */}
+                        <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-5">
+                            <div>
+                                <span className="block text-slate-600 text-xs font-medium mb-1">Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className="block text-slate-600 text-xs font-medium mb-1">End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <ComboField
+                                label="Product"
+                                value={filters.product}
+                                placeholder="Search product..."
+                                options={productComboOptions}
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, product: v }));
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, product: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters((prev) => ({
+                                        ...prev,
+                                        product: o.raw.name,
+                                        company: o.raw.company || '',
+                                        companyContact: o.raw.phone || '',
+                                    }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                            <ComboField
+                                label="Company"
+                                value={filters.company}
+                                placeholder="Search company..."
+                                options={companyComboOptions}
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters((prev) => ({
+                                        ...prev,
+                                        company: o.raw.company,
+                                        companyContact: o.raw.phone || '',
+                                        product: '',
+                                    }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                            <ComboField
+                                label="Batch"
+                                value={filters.batchNo}
+                                placeholder="Search batch..."
+                                options={batchComboOptions}
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, batchNo: v }));
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, batchNo: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters((prev) => ({ ...prev, batchNo: o.title }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </FilterPanel>
 
                         {/* List card */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
                             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3 px-1.5 pt-1 sm:p-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-base sm:text-lg font-bold text-slate-800">Batch Directory</h3>
-                                    <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full">
-                                        {orders.length} orders / {orders.reduce((s, o) => s + o.rows.length, 0)} batches
-                                    </span>
+                                    <div className="w-full flex items-center justify-between gap-2 sm:w-auto sm:justify-start">
+                                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                            <h3 className="text-base sm:text-lg font-bold text-slate-800">Batch Directory</h3>
+                                            <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full">
+                                                {orders.length} orders / {orders.reduce((s, o) => s + o.rows.length, 0)} batches
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={openHistory}
+                                            className="h-9 px-4 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold sm:hidden"
+                                        >
+                                            History
+                                        </button>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                                        <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-[11px] sm:text-xs font-bold">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
+                                            Available
+                                            <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandQty)} pcs</span>
+                                        </span>
+                                        <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] sm:text-xs font-bold">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                            Free
+                                            <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandFree)} pcs</span>
+                                        </span>
+                                        <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200 text-[11px] sm:text-xs font-bold">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-violet-500" />
+                                            Others Free
+                                            <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">{fmt(grandOthersFree)} pcs</span>
+                                        </span>
+                                        <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-amber-50 text-amber-700 border-amber-200 text-[11px] sm:text-xs font-bold">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                            Value
+                                            <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">৳{fmt(grandValue)}</span>
+                                        </span>
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={openHistory}
-                                        className="h-9 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
+                                        className="hidden sm:inline-flex items-center h-9 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
                                     >
                                         History
                                     </button>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <input
-                                        type="text"
-                                        value={search}
-                                        onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                                        placeholder="Search batch, company, product..."
-                                        className={`${spInputCls} lg:w-72`}
-                                    />
                                     <button
                                         type="button"
                                         onClick={toggleAll}
@@ -1232,7 +1387,7 @@ const StockPurchase = () => {
                                                     <div className="flex items-start gap-2">
                                                         {/* Left: info */}
                                                         <div className="min-w-0 flex-1 flex flex-col gap-1">
-                                                            <div className="font-bold text-[13px] text-brand-700 leading-tight break-words">{order.company}</div>
+                                                            <div className="font-bold text-[13px] text-brand-700 leading-tight break-words">{order.company}{order.companyContact ? ` (${order.companyContact})` : ''}</div>
                                                             <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                                                 <span className="uppercase text-slate-400 font-bold">Purchase: </span>
                                                                 {order.purchaseDate || 'N/A'}
@@ -1283,7 +1438,7 @@ const StockPurchase = () => {
                                                                                 <span className="ml-2 px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 text-[10px] font-bold">Others Free</span>
                                                                             )}
                                                                         </div>
-                                                                        <div className="text-[11px] text-slate-500">{b.company}</div>
+                                                                        <div className="text-[11px] text-slate-500">{b.company}{b.companyContact ? ` (${b.companyContact})` : ''}</div>
                                                                     </div>
                                                                     <button
                                                                         type="button"
@@ -1355,7 +1510,7 @@ const StockPurchase = () => {
                                                                 <span>Received: {order.receiveDate || 'N/A'}</span>
                                                             </div>
                                                         </td>
-                                                        <td className="py-3 px-3 text-sm font-bold text-slate-800 whitespace-nowrap">{order.company}</td>
+                                                        <td className="py-3 px-3 text-sm font-bold text-slate-800 whitespace-nowrap">{order.company}{order.companyContact ? ` (${order.companyContact})` : ''}</td>
                                                         <td className="py-3 px-3 whitespace-nowrap">
                                                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-600 text-white text-xs font-semibold">
                                                                 {order.rows.length} product <SpChevron open={isOpen} />
@@ -1381,7 +1536,7 @@ const StockPurchase = () => {
                                                                 className={`${highlight[b._id] ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : 'bg-white hover:bg-slate-50/70'} border-l-4 border-brand-200 text-sm text-slate-700 transition-colors`}
                                                             >
                                                                 <td className="py-2.5 px-3"></td>
-                                                                <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{b.company}</td>
+                                                                <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{b.company}{b.companyContact ? ` (${b.companyContact})` : ''}</td>
                                                                 <td className="py-2.5 px-3 font-semibold text-slate-800">
                                                                     <div className="flex flex-wrap items-center gap-2">
                                                                         <span>{b.productName}</span>

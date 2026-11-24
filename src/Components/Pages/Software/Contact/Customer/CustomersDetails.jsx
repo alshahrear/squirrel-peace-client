@@ -138,7 +138,7 @@ const CustomersDetails = () => {
 
                 {/* Info */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <InfoCard icon={<FaStore size={15} />} label="Business Name">{customer.businessName || <NA />}</InfoCard>
+                    <InfoCard icon={<FaStore size={15} />} label="Customer Name">{customer.businessName || <NA />}</InfoCard>
                     <InfoCard icon={<FaUser size={15} />} label="Contact Name" iconBg="bg-violet-50 text-violet-600">{customer.contactName || <NA />}</InfoCard>
                     <InfoCard icon={<FaPhoneAlt size={15} />} label="Contact Number" iconBg="bg-emerald-50 text-emerald-600">{customer.contactNumber || <NA />}</InfoCard>
                     <InfoCard icon={<FaEnvelope size={15} />} label="Email" iconBg="bg-sky-50 text-sky-600">{customer.email || <NA />}</InfoCard>

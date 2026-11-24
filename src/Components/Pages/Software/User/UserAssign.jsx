@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import Swal from "sweetalert2";
-import { FaUserShield, FaSearch, FaSave, FaCheckDouble, FaEraser, FaUsers } from "react-icons/fa";
+import { FaUserShield, FaSearch, FaSave, FaCheckDouble, FaEraser, FaUsers, FaTimes } from "react-icons/fa";
+import { FiChevronDown } from "react-icons/fi";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import { ACTIONS, PERMISSION_GROUPS, ALL_MODULES, hasAction } from "../../../../hooks/permissionConfig";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
@@ -44,6 +45,18 @@ const UserAssign = () => {
     const [saving, setSaving] = useState(false);
     const [pageSearch, setPageSearch] = useState("");
     const reqRef = useRef(0);
+    const [isNameOpen, setIsNameOpen] = useState(false);
+    const nameFilterRef = useRef(null);
+
+    useEffect(() => {
+        const handleOutside = (event) => {
+            if (nameFilterRef.current && !nameFilterRef.current.contains(event.target)) {
+                setIsNameOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleOutside);
+        return () => document.removeEventListener("mousedown", handleOutside);
+    }, []);
     const permRef = useRef(null);
 
     const dirty = selected ? snap(perms) !== original : false;
@@ -101,6 +114,10 @@ const UserAssign = () => {
                 u.role?.toLowerCase().includes(s)
         );
     }, [users, userSearch]);
+
+    const nameSelected =
+        !!userSearch && users.some((u) => (u.name || "").toLowerCase() === userSearch.trim().toLowerCase());
+    const nameOptions = nameSelected ? users : filteredUsers;
 
     const selectUser = async (u) => {
         if (selected?._id === u._id) return;
@@ -264,17 +281,69 @@ const UserAssign = () => {
                                 {users.length}
                             </span>
                         </div>
-                        <div className="relative">
-                            <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
-                                <FaSearch size={13} />
-                            </span>
-                            <input
-                                type="text"
-                                value={userSearch}
-                                onChange={(e) => setUserSearch(e.target.value)}
-                                placeholder="Search user..."
-                                className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                            />
+                        <div className="relative" ref={nameFilterRef}>
+                            <label className="block text-slate-600 text-xs font-medium mb-1">Name</label>
+                            <div className="relative">
+                                <input
+                                    type="text"
+                                    name="name"
+                                    placeholder="Search or select user..."
+                                    value={userSearch}
+                                    onChange={(e) => {
+                                        setUserSearch(e.target.value);
+                                        setIsNameOpen(true);
+                                    }}
+                                    onFocus={() => setIsNameOpen(true)}
+                                    autoComplete="off"
+                                    className="w-full px-3 py-2 pr-14 text-sm rounded-xl border border-slate-300 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                                />
+                                <FiChevronDown
+                                    className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isNameOpen ? "rotate-180" : ""}`}
+                                />
+                                {userSearch && (
+                                    <button
+                                        type="button"
+                                        aria-label="Clear name"
+                                        onClick={() => {
+                                            setUserSearch("");
+                                            setIsNameOpen(false);
+                                        }}
+                                        className="absolute right-8 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                    >
+                                        <FaTimes size={12} />
+                                    </button>
+                                )}
+                            </div>
+                            {isNameOpen && (
+                                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                                    {nameOptions.length > 0 ? (
+                                        nameOptions.map((u) => (
+                                            <div
+                                                key={u._id}
+                                                onClick={() => {
+                                                    setUserSearch(u.name || "");
+                                                    setIsNameOpen(false);
+                                                }}
+                                                className="px-3 py-2 hover:bg-brand-50 cursor-pointer border-b border-slate-100 last:border-none"
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <p className="text-xs font-semibold text-slate-800 truncate">{u.name}</p>
+                                                    {u.role && (
+                                                        <span className="shrink-0 px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full font-semibold text-[10px]">
+                                                            {u.role}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                                    {u.phone ? `📞 ${u.phone}` : ""}{u.phone && u.email ? " | " : ""}{u.email ? `✉️ ${u.email}` : ""}
+                                                </p>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="px-3 py-2 text-xs text-slate-400 text-center">No user found</div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="max-h-[240px] lg:max-h-[560px] overflow-y-auto space-y-2 pr-1">

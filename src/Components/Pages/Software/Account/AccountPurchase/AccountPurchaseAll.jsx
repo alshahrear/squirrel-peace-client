@@ -10,11 +10,11 @@ import { hasAction } from '../../../../../hooks/permissionConfig';
 import TabBar from '../../../../../hooks/TabBar';
 
 const TABS = [
-    { key: 'purchaseaccountmon', label: 'Purchase Account', icon: FaMoneyCheckAlt },
+    { key: 'purchaseaccountmon', label: 'Purchase', icon: FaMoneyCheckAlt },
     { key: 'purchasereturnacmon', label: 'Purchase Return', icon: FaMoneyCheckAlt },
-    { key: 'purchasebulkreturnacmon', label: 'Bulk Return', icon: FaMoneyCheckAlt },
-    { key: 'purchasedamagereturnacmon', label: 'Damage Return', icon: FaMoneyCheckAlt },
-    { key: 'purchasecompanydueacmon', label: 'Due Payment', icon: FaMoneyCheckAlt },
+    { key: 'purchasebulkreturnacmon', label: 'Purchase Bulk Return', icon: FaMoneyCheckAlt },
+    { key: 'purchasedamagereturnacmon', label: 'Purchase Damage Return', icon: FaMoneyCheckAlt },
+    { key: 'purchasecompanydueacmon', label: 'Purchase Due Payment', icon: FaMoneyCheckAlt },
 ];
 
 const TAB_MODULE = {

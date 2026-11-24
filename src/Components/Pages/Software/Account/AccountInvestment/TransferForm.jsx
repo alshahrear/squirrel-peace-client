@@ -1,7 +1,18 @@
+// TransferForm.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import { FaTimes } from 'react-icons/fa';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import { FiRepeat, FiEdit3, FiCalendar, FiCheck, FiX, FiArrowRight, FiArrowDown } from 'react-icons/fi';
+import { inputCls, labelCls } from '../../Product/ProductUi';
+import { fetchAccountBalance } from '../AccountBalance';
+
+const SOURCE_TYPES = [
+    { value: 'Cash', on: 'border-emerald-300 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-100' },
+    { value: 'Mobile Banking', on: 'border-amber-300 bg-amber-50 text-amber-700 ring-2 ring-amber-100' },
+    { value: 'Bank', on: 'border-indigo-300 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-100' },
+];
+
+const readOnlyCls = `${inputCls} !bg-slate-50 cursor-not-allowed`;
 
 const TransferForm = ({
     showToast,
@@ -13,7 +24,7 @@ const TransferForm = ({
 }) => {
     const isEditing = Boolean(editingTransfer && editingTransfer._id);
 
-    // আজকের ডেট ফরম্যাট করার ফাংশন (যেমন: "03 Sep 2026")
+    // আজকের ডেট ফরম্যাট (যেমন: "03 Sep 2026")
     const getFormattedToday = () => {
         const today = new Date();
         return today.toLocaleDateString('en-GB', {
@@ -46,7 +57,7 @@ const TransferForm = ({
             }
     );
 
-        const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(false);
     const { canAdd, canEdit } = useCan('account_transfer');
     const [accounts, setAccounts] = useState([]);
     const [allInvestments, setAllInvestments] = useState([]);
@@ -57,7 +68,7 @@ const TransferForm = ({
     const [transfers, setTransfers] = useState([]);
     const dateInputRef = useRef(null);
 
-    // Fetch accounts + balance-related data from API
+    // Accounts + balance সংক্রান্ত সব ডেটা ফেচ
     useEffect(() => {
         const fetchAccounts = async () => {
             try {
@@ -77,19 +88,15 @@ const TransferForm = ({
                 const routeExpenseData = routeExpenseRes.ok ? await routeExpenseRes.json() : [];
                 const transferData = transferRes.ok ? await transferRes.json() : [];
 
-                // Filter unique items where accountType, accountName, accountNumber and bankName match
                 const uniqueAccounts = data.reduce((acc, current) => {
-                    const x = acc.find(item =>
-                        item.accountType === current.accountType &&
-                        item.accountName === current.accountName &&
-                        item.accountNumber === current.accountNumber &&
-                        item.bankName === current.bankName
+                    const x = acc.find(
+                        (item) =>
+                            item.accountType === current.accountType &&
+                            item.accountName === current.accountName &&
+                            item.accountNumber === current.accountNumber &&
+                            item.bankName === current.bankName
                     );
-                    if (!x) {
-                        return acc.concat([current]);
-                    } else {
-                        return acc;
-                    }
+                    return x ? acc : acc.concat([current]);
                 }, []);
 
                 setAccounts(uniqueAccounts);
@@ -107,9 +114,15 @@ const TransferForm = ({
         fetchAccounts();
     }, []);
 
+    const openPicker = () => {
+        try {
+            dateInputRef.current?.showPicker?.();
+        } catch (e) {
+            /* পুরনো browser এ native click ই কাজ করে */
+        }
+    };
 
-
-    // ক্যালেন্ডার থেকে ডেট সিলেক্ট করলে সেটি ফরম্যাট হয়ে যাবে
+    // ক্যালেন্ডার থেকে ডেট সিলেক্ট করলে ফরম্যাট হয়ে যাবে
     const handleDateChange = (e) => {
         const rawDate = e.target.value; // yyyy-mm-dd
         if (rawDate) {
@@ -132,13 +145,8 @@ const TransferForm = ({
         setFormData((prev) => {
             const updated = { ...prev, [name]: value };
 
-            // Transfer From পরিবর্তন হলে
             if (name === 'transferFrom') {
-                if (value === 'Cash') {
-                    updated.fromAccount = 'Cash';
-                } else {
-                    updated.fromAccount = '';
-                }
+                updated.fromAccount = value === 'Cash' ? 'Cash' : '';
 
                 if (value === 'Cash' && prev.transferTo === 'Cash') {
                     updated.transferTo = '';
@@ -146,16 +154,10 @@ const TransferForm = ({
                 }
             }
 
-            // Transfer To পরিবর্তন হলে
             if (name === 'transferTo') {
-                if (value === 'Cash') {
-                    updated.toAccount = 'Cash';
-                } else {
-                    updated.toAccount = '';
-                }
+                updated.toAccount = value === 'Cash' ? 'Cash' : '';
             }
 
-            // যদি fromAccount এবং toAccount একই হয়ে যায়, তবে toAccount রিসেট করে দেব
             if (name === 'fromAccount' && value === prev.toAccount && value !== 'Cash') {
                 updated.toAccount = '';
             }
@@ -164,16 +166,132 @@ const TransferForm = ({
         });
     };
 
-        const handleSubmit = async (e) => {
+    // Type button click handlers (select এর বদলে)
+    const handleFromTypeClick = (value) => {
+        if (formData.transferFrom === value) return;
+        handleChange({ target: { name: 'transferFrom', value } });
+    };
+
+    const handleToTypeClick = (value) => {
+        if (formData.transferTo === value) return;
+        handleChange({ target: { name: 'transferTo', value } });
+    };
+
+    // Account label
+    const getAccountLabel = (acc) => {
+        if (acc.accountType === 'Cash') return 'Cash';
+        if (acc.accountType === 'Mobile Banking') {
+            return `${acc.accountName} (${acc.accountNumber})`;
+        }
+        if (acc.accountType === 'Bank') {
+            return `${acc.bankName} - ${acc.accountNumber} (${acc.accountBranch || 'Main'})`;
+        }
+        return acc.accountNumber || acc.accountType;
+    };
+
+    const getCategory = (accountType = '') => {
+        const type = accountType.toLowerCase();
+        if (type.includes('cash')) return 'cash';
+        if (type.includes('mobile')) return 'mobile';
+        if (type.includes('bank')) return 'bank';
+        return 'others';
+    };
+
+    // AccountBalance পেজের সাথে মিলিয়ে account key
+    const getAccountKey = (item) => {
+        const accountName = item.accountName || item.bankName || 'N/A';
+        const accountNumber = item.accountNumber || '';
+        const accountBranch = item.accountBranch || '';
+        return `${accountName}||${accountNumber}||${accountBranch}`;
+    };
+
+    const getRemainingInvestment = (investment) => {
+        const relatedAdjustments = adjustments.filter((adj) => adj.adjustmentID === investment._id);
+        const totalDeposit = relatedAdjustments
+            .filter((adj) => adj.mode === 'Deposit')
+            .reduce((sum, adj) => sum + Number(adj.amount || 0), 0);
+        const totalWithdraw = relatedAdjustments
+            .filter((adj) => adj.mode === 'Withdraw')
+            .reduce((sum, adj) => sum + Number(adj.amount || 0), 0);
+        return Number(investment.amount || 0) + totalDeposit - totalWithdraw;
+    };
+
+    const resolveTransferKey = (transferType, transferLabel) => {
+        if (transferLabel === 'Cash') {
+            const cashAcc = allInvestments.find((a) => getCategory(a.accountType) === 'cash');
+            return cashAcc ? getAccountKey(cashAcc) : 'N/A||||';
+        }
+        const acc = allInvestments.find((a) => a.accountType === transferType && getAccountLabel(a) === transferLabel);
+        return acc ? getAccountKey(acc) : null;
+    };
+
+    const getAccountBalance = (type, label) => {
+        if (!type || !label) return 0;
+
+        const matchedKey = resolveTransferKey(type, label);
+        if (!matchedKey) return 0;
+
+        let balance = 0;
+
+        allInvestments.forEach((inv) => {
+            if (getAccountKey(inv) === matchedKey) balance += getRemainingInvestment(inv);
+        });
+
+        incomes.forEach((item) => {
+            if (getAccountKey(item) === matchedKey) balance += Number(item.amount) || 0;
+        });
+
+        expenses.forEach((item) => {
+            if (getAccountKey(item) === matchedKey) balance -= Number(item.amount) || 0;
+        });
+
+        routeExpenses.forEach((item) => {
+            if (getAccountKey(item) === matchedKey) balance -= Number(item.amount) || 0;
+        });
+
+        transfers.forEach((item) => {
+            // Edit মোডে থাকা transfer টা বাদ, কারণ সেটার effect আগে থেকেই ধরা আছে
+            if (editingTransfer && item._id === editingTransfer._id) return;
+
+            const amt = Number(item.amount) || 0;
+
+            const fromKey = resolveTransferKey(item.transferFrom, item.fromAccount);
+            if (fromKey && fromKey === matchedKey) balance -= amt;
+
+            const toKey = resolveTransferKey(item.transferTo, item.toAccount);
+            if (toKey && toKey === matchedKey) balance += amt;
+        });
+
+        return balance;
+    };
+
+    const handleCancelEdit = () => {
+        clearDraft(draftKey);
+        setEditingTransfer(null);
+        setShowForm(false);
+        if (scrollToTable) {
+            scrollToTable();
+        }
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
         if (!((editingTransfer && editingTransfer._id) ? canEdit : canAdd)) {
-            e.preventDefault();
             showToast('আপনার Add / Edit করার অনুমতি নেই!', 'error');
             return;
         }
-        e.preventDefault();
+        if (loading) return;
 
-        // Selected "From" account এ পর্যাপ্ত ব্যালেন্স আছে কিনা চেক করা হচ্ছে
-        const availableBalance = getAccountBalance(formData.transferFrom, formData.fromAccount);
+        // Selected "From" account এ পর্যাপ্ত ব্যালেন্স আছে কিনা চেক
+        const fromObj =
+            formData.transferFrom === 'Cash'
+                ? {}
+                : allInvestments.find((a) => a.accountType === formData.transferFrom && getAccountLabel(a) === formData.fromAccount);
+        if (!fromObj) {
+            showToast('From account পাওয়া যায়নি!', 'error');
+            return;
+        }
+        const availableBalance = await fetchAccountBalance(fromObj, null, null, { transferId: editingTransfer?._id });
         if (Number(formData.amount) > availableBalance) {
             showToast('Insufficient balance in the selected account!', 'error');
             return;
@@ -198,10 +316,7 @@ const TransferForm = ({
             });
 
             if (response.ok) {
-                showToast(
-                    isEditing ? 'Transfer updated successfully!' : 'Transfer created successfully!',
-                    'success'
-                );
+                showToast(isEditing ? 'Transfer updated successfully!' : 'Transfer created successfully!', 'success');
 
                 if (fetchTransfers) {
                     await fetchTransfers();
@@ -215,10 +330,7 @@ const TransferForm = ({
                     scrollToTable();
                 }
             } else {
-                showToast(
-                    isEditing ? 'Failed to update transfer!' : 'Something went wrong, please try again.',
-                    'error'
-                );
+                showToast(isEditing ? 'Failed to update transfer!' : 'Something went wrong, please try again.', 'error');
             }
         } catch (error) {
             console.error('Error:', error);
@@ -228,113 +340,18 @@ const TransferForm = ({
         }
     };
 
-    const handleCancelEdit = () => {
-        clearDraft(draftKey);
-        setEditingTransfer(null);
-        setShowForm(false);
-        if (scrollToTable) {
-            scrollToTable();
-        }
-    };
-
-    // Helper to get label text for account option display
-    const getAccountLabel = (acc) => {
-        if (acc.accountType === 'Cash') return 'Cash';
-        if (acc.accountType === 'Mobile Banking') {
-            return `${acc.accountName} (${acc.accountNumber})`;
-        }
-        if (acc.accountType === 'Bank') {
-            return `${acc.bankName} - ${acc.accountNumber} (${acc.accountBranch || 'Main'})`;
-        }
-        return acc.accountNumber || acc.accountType;
-    };
-
-    // Category বের করা (cash/mobile/bank)
-    const getCategory = (accountType = '') => {
-        const type = accountType.toLowerCase();
-        if (type.includes('cash')) return 'cash';
-        if (type.includes('mobile')) return 'mobile';
-        if (type.includes('bank')) return 'bank';
-        return 'others';
-    };
-
-    // AccountBalance পেজের সাথে মিলিয়ে account key বানানো
-    const getAccountKey = (item) => {
-        const accountName = item.accountName || item.bankName || 'N/A';
-        const accountNumber = item.accountNumber || '';
-        const accountBranch = item.accountBranch || '';
-        return `${accountName}||${accountNumber}||${accountBranch}`;
-    };
-
-    // একটা নির্দিষ্ট investment এর remaining amount (Deposit/Withdraw ধরে)
-    const getRemainingInvestment = (investment) => {
-        const relatedAdjustments = adjustments.filter(adj => adj.adjustmentID === investment._id);
-        const totalDeposit = relatedAdjustments
-            .filter(adj => adj.mode === 'Deposit')
-            .reduce((sum, adj) => sum + Number(adj.amount || 0), 0);
-        const totalWithdraw = relatedAdjustments
-            .filter(adj => adj.mode === 'Withdraw')
-            .reduce((sum, adj) => sum + Number(adj.amount || 0), 0);
-        return Number(investment.amount || 0) + totalDeposit - totalWithdraw;
-    };
-
-    // নির্দিষ্ট account (type + label) এর বর্তমান remaining balance বের করা
-    const resolveTransferKey = (transferType, transferLabel) => {
-        if (transferLabel === 'Cash') {
-            const cashAcc = allInvestments.find(a => getCategory(a.accountType) === 'cash');
-            return cashAcc ? getAccountKey(cashAcc) : 'N/A||||';
-        }
-        const acc = allInvestments.find(a => a.accountType === transferType && getAccountLabel(a) === transferLabel);
-        return acc ? getAccountKey(acc) : null;
-    };
-
-    const getAccountBalance = (type, label) => {
-        if (!type || !label) return 0;
-
-        const matchedKey = resolveTransferKey(type, label);
-        if (!matchedKey) return 0;
-
-        let balance = 0;
-
-        allInvestments.forEach(inv => {
-            if (getAccountKey(inv) === matchedKey) balance += getRemainingInvestment(inv);
-        });
-
-        incomes.forEach(item => {
-            if (getAccountKey(item) === matchedKey) balance += Number(item.amount) || 0;
-        });
-
-        expenses.forEach(item => {
-            if (getAccountKey(item) === matchedKey) balance -= Number(item.amount) || 0;
-        });
-
-        routeExpenses.forEach(item => {
-            if (getAccountKey(item) === matchedKey) balance -= Number(item.amount) || 0;
-        });
-
-        transfers.forEach(item => {
-            // Edit মোডে থাকা transfer টা বাদ, কারণ সেটার effect আগে থেকেই ধরা আছে
-            if (editingTransfer && item._id === editingTransfer._id) return;
-
-            const amt = Number(item.amount) || 0;
-
-            const fromKey = resolveTransferKey(item.transferFrom, item.fromAccount);
-            if (fromKey && fromKey === matchedKey) balance -= amt;
-
-            const toKey = resolveTransferKey(item.transferTo, item.toAccount);
-            if (toKey && toKey === matchedKey) balance += amt;
-        });
-
-        return balance;
-    };
-
-    // Filter accounts based on transferFrom and transferTo selection
-    const fromAccountList = accounts.filter(acc => acc.accountType === formData.transferFrom);
-    const toAccountList = accounts.filter(acc => {
+    // From / To account list
+    const fromAccountList = accounts.filter((acc) => acc.accountType === formData.transferFrom);
+    const toAccountList = accounts.filter((acc) => {
         if (acc.accountType !== formData.transferTo) return false;
         if (formData.transferFrom === formData.transferTo) {
-            return JSON.stringify(acc) !== JSON.stringify(
-                accounts.find(a => getAccountLabel(a) === formData.fromAccount && a.accountType === formData.transferFrom)
+            return (
+                JSON.stringify(acc) !==
+                JSON.stringify(
+                    accounts.find(
+                        (a) => getAccountLabel(a) === formData.fromAccount && a.accountType === formData.transferFrom
+                    )
+                )
             );
         }
         return true;
@@ -343,119 +360,117 @@ const TransferForm = ({
     const areTransferDropdownsEmpty = !formData.transferFrom || !formData.transferTo;
 
     return (
-        <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white mb-8 transition-all duration-300">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-pink-600 flex items-center justify-center text-white shadow-md shadow-indigo-200">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
-                        </svg>
+        <div className="relative">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div
+                        className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-white ${isEditing ? 'bg-amber-500' : 'bg-indigo-600'
+                            }`}
+                    >
+                        {isEditing ? <FiEdit3 size={17} /> : <FiRepeat size={17} />}
                     </div>
-                    <div>
-                        <h3 className="text-xl font-extrabold text-gray-800">
+                    <div className="min-w-0">
+                        <h3 className="text-lg sm:text-xl font-bold text-slate-800 truncate">
                             {isEditing ? 'Edit Transfer Information' : 'New Balance Transfer'}
                         </h3>
-                        <p className="text-xs text-gray-400 mt-0.5">Fill out the essential transfer details below</p>
+                        <p className="text-xs text-slate-400 mt-0.5 truncate">Fill out the essential transfer details below</p>
                     </div>
                 </div>
                 {isEditing && (
                     <button
                         type="button"
                         onClick={handleCancelEdit}
-                        className="flex items-center gap-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded-full transition-all cursor-pointer"
+                        className="shrink-0 flex items-center gap-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 h-9 rounded-full cursor-pointer"
                     >
-                        <FaTimes /> Cancel Edit
+                        <FiX /> Cancel Edit
                     </button>
                 )}
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Transfer From & Transfer To Row */}
-                <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
-                    <div className="md:col-span-5">
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                            Transfer From <span className="text-red-500">*</span>
+            <form onSubmit={handleSubmit} className="space-y-5">
+                {/* Transfer From / To */}
+                <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 md:gap-4 items-start">
+                    <div>
+                        <label className={labelCls}>
+                            Transfer From <span className="text-rose-500">*</span>
                         </label>
-                        <select
-                            name="transferFrom"
-                            value={formData.transferFrom}
-                            onChange={handleChange}
-                            required
-                            className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm cursor-pointer"
-                        >
-                            <option value="" disabled>Select source</option>
-                            <option value="Cash">Cash</option>
-                            <option value="Mobile Banking">Mobile Banking</option>
-                            <option value="Bank">Bank</option>
-                        </select>
-                    </div>
-
-                    <div className="md:col-span-1 flex justify-center md:pt-7">
-                        <div className="w-9 h-9 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 shadow-inner">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                            </svg>
+                        <div className="grid grid-cols-3 gap-2">
+                            {SOURCE_TYPES.map((t) => {
+                                const active = formData.transferFrom === t.value;
+                                return (
+                                    <button
+                                        key={t.value}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => handleFromTypeClick(t.value)}
+                                        className={`flex items-center justify-center text-center px-1 min-h-[44px] rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer transition ${active ? t.on : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                                            }`}
+                                    >
+                                        {t.value}
+                                    </button>
+                                );
+                            })}
                         </div>
+                        <input
+                            tabIndex={-1}
+                            aria-hidden="true"
+                            required
+                            value={formData.transferFrom}
+                            onChange={() => { }}
+                            className="sr-only"
+                        />
                     </div>
 
-                    <div className="md:col-span-5">
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                            Transfer To <span className="text-red-500">*</span>
+                    <div className="flex justify-center md:pt-7">
+                        <span className="w-9 h-9 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FiArrowDown className="w-4 h-4 md:hidden" />
+                            <FiArrowRight className="w-4 h-4 hidden md:block" />
+                        </span>
+                    </div>
+
+                    <div className={!formData.transferFrom ? 'opacity-50' : ''}>
+                        <label className={labelCls}>
+                            Transfer To <span className="text-rose-500">*</span>
                         </label>
-                        <select
-                            name="transferTo"
-                            value={formData.transferTo}
-                            onChange={handleChange}
-                            disabled={!formData.transferFrom}
+                        <div className="grid grid-cols-3 gap-2">
+                            {SOURCE_TYPES.map((t) => {
+                                const active = formData.transferTo === t.value;
+                                const blocked = !formData.transferFrom || (t.value === 'Cash' && formData.transferFrom === 'Cash');
+                                return (
+                                    <button
+                                        key={t.value}
+                                        type="button"
+                                        disabled={blocked}
+                                        aria-pressed={active}
+                                        onClick={() => handleToTypeClick(t.value)}
+                                        className={`flex items-center justify-center text-center px-1 min-h-[44px] rounded-xl border text-xs sm:text-sm font-semibold transition ${blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                                            } ${active ? t.on : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}
+                                    >
+                                        {t.value}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <input
+                            tabIndex={-1}
+                            aria-hidden="true"
                             required
-                            className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <option value="" disabled>Select destination</option>
-                            <option value="Cash" disabled={formData.transferFrom === 'Cash'}>Cash</option>
-                            <option value="Mobile Banking">Mobile Banking</option>
-                            <option value="Bank">Bank</option>
-                        </select>
+                            value={formData.transferTo}
+                            onChange={() => { }}
+                            className="sr-only"
+                        />
                     </div>
                 </div>
 
-                {/* Date, From Account & To Account Row */}
-                <div className={`grid grid-cols-1 md:grid-cols-11 gap-4 items-center transition-opacity duration-200 ${areTransferDropdownsEmpty ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
-                    <div className="md:col-span-3">
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                            Date <span className="text-red-500">*</span>
+                {/* From Account / To Account */}
+                <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 transition-opacity duration-200 ${areTransferDropdownsEmpty ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
+                    <div>
+                        <label className={labelCls}>
+                            From Account <span className="text-rose-500">*</span>
                         </label>
-                        <div
-                            className="relative w-full cursor-pointer"
-                            onClick={() => !areTransferDropdownsEmpty && (dateInputRef.current?.showPicker?.() || dateInputRef.current?.click())}
-                        >
-                            <input
-                                ref={dateInputRef}
-                                type="date"
-                                disabled={areTransferDropdownsEmpty}
-                                onChange={handleDateChange}
-                                className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                            />
-                            <input
-                                type="text"
-                                readOnly
-                                disabled={areTransferDropdownsEmpty}
-                                value={formData.date}
-                                placeholder="Select date"
-                                className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm cursor-pointer disabled:cursor-not-allowed"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="md:col-span-3">
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">From Account <span className="text-red-500">*</span></label>
                         {formData.transferFrom === 'Cash' ? (
-                            <input
-                                type="text"
-                                name="fromAccount"
-                                value="Cash"
-                                disabled
-                                className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 bg-gray-100 text-sm text-gray-700 shadow-sm cursor-not-allowed"
-                            />
+                            <input type="text" name="fromAccount" value="Cash" disabled className={readOnlyCls} />
                         ) : (
                             <select
                                 name="fromAccount"
@@ -463,39 +478,25 @@ const TransferForm = ({
                                 onChange={handleChange}
                                 disabled={areTransferDropdownsEmpty}
                                 required
-                                className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                                className={`${inputCls} cursor-pointer`}
                             >
                                 <option value="" disabled>Select from account</option>
                                 {fromAccountList.map((acc, index) => {
                                     const label = getAccountLabel(acc);
                                     return (
-                                        <option key={index} value={label}>
-                                            {label}
-                                        </option>
+                                        <option key={index} value={label}>{label}</option>
                                     );
                                 })}
                             </select>
                         )}
                     </div>
 
-                    <div className="md:col-span-1 flex justify-center md:pt-7">
-                        <div className="w-9 h-9 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 shadow-inner">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                            </svg>
-                        </div>
-                    </div>
-
-                    <div className="md:col-span-4">
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">To Account <span className="text-red-500">*</span></label>
+                    <div>
+                        <label className={labelCls}>
+                            To Account <span className="text-rose-500">*</span>
+                        </label>
                         {formData.transferTo === 'Cash' ? (
-                            <input
-                                type="text"
-                                name="toAccount"
-                                value="Cash"
-                                disabled
-                                className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 bg-gray-100 text-sm text-gray-700 shadow-sm cursor-not-allowed"
-                            />
+                            <input type="text" name="toAccount" value="Cash" disabled className={readOnlyCls} />
                         ) : (
                             <select
                                 name="toAccount"
@@ -503,15 +504,13 @@ const TransferForm = ({
                                 onChange={handleChange}
                                 disabled={areTransferDropdownsEmpty}
                                 required
-                                className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                                className={`${inputCls} cursor-pointer`}
                             >
                                 <option value="" disabled>Select to account</option>
                                 {toAccountList.map((acc, index) => {
                                     const label = getAccountLabel(acc);
                                     return (
-                                        <option key={index} value={label}>
-                                            {label}
-                                        </option>
+                                        <option key={index} value={label}>{label}</option>
                                     );
                                 })}
                             </select>
@@ -519,51 +518,95 @@ const TransferForm = ({
                     </div>
                 </div>
 
-                <div className={`grid grid-cols-1 md:grid-cols-3 gap-6 items-center pt-2 transition-opacity duration-200 ${areTransferDropdownsEmpty ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
+                {/* Date / Amount / Note */}
+                <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity duration-200 ${areTransferDropdownsEmpty ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
                     <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Amount <span className="text-red-500">*</span></label>
-                        <input
-                            type="number"
-                            name="amount"
-                            value={formData.amount}
-                            onChange={(e) => {
-                                const value = e.target.value;
-
-                                if (/^\d*\.?\d{0,2}$/.test(value)) {
-                                    handleChange(e);
-                                }
-                            }}
-                            disabled={areTransferDropdownsEmpty}
-                            required
-                            placeholder="Enter amount"
-                            step="0.01"
-                            min="0"
-                            className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm disabled:cursor-not-allowed"
-                        />
+                        <label className={labelCls}>
+                            Date <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="relative">
+                            <div className={`${inputCls} flex items-center justify-between gap-2 ${formData.date ? '' : 'text-slate-400'}`}>
+                                <span className="truncate">{formData.date || 'Select date'}</span>
+                                <FiCalendar className="text-slate-400 shrink-0" size={14} />
+                            </div>
+                            <input
+                                ref={dateInputRef}
+                                type="date"
+                                disabled={areTransferDropdownsEmpty}
+                                onClick={openPicker}
+                                onChange={handleDateChange}
+                                aria-label="Select date"
+                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            />
+                        </div>
                     </div>
 
                     <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Note</label>
+                        <label className={labelCls}>
+                            Amount <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold pointer-events-none">৳</span>
+                            <input
+                                type="number"
+                                inputMode="decimal"
+                                name="amount"
+                                value={formData.amount}
+                                onChange={(e) => {
+                                    if (/^\d*\.?\d{0,2}$/.test(e.target.value)) {
+                                        handleChange(e);
+                                    }
+                                }}
+                                disabled={areTransferDropdownsEmpty}
+                                required
+                                placeholder="0.00"
+                                step="0.01"
+                                min="0"
+                                className={`${inputCls} pl-8 font-semibold`}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="sm:col-span-2 lg:col-span-1">
+                        <label className={labelCls}>Note</label>
                         <input
                             type="text"
                             name="note"
                             value={formData.note}
                             onChange={handleChange}
                             disabled={areTransferDropdownsEmpty}
-                            placeholder="Add a short note (optional)"
-                            className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition duration-200 bg-gray-50/50 text-sm text-gray-700 shadow-sm disabled:cursor-not-allowed"
+                            placeholder="Optional note or description"
+                            className={inputCls}
                         />
                     </div>
+                </div>
 
-                    <div className="md:pt-7">
+                {/* Buttons */}
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-1">
+                    {isEditing && (
                         <button
-                            type="submit"
-                            disabled={loading || areTransferDropdownsEmpty}
-                            className="w-full py-4 px-4 bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-700 hover:to-pink-700 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 transition duration-300 transform active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className="w-full sm:w-auto px-6 min-h-[46px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer transition"
                         >
-                            {loading ? (isEditing ? 'Updating Transfer...' : 'Processing Transfer...') : (isEditing ? 'Update Transfer' : 'Transfer')}
+                            Cancel Edit
                         </button>
-                    </div>
+                    )}
+                    <button
+                        type="submit"
+                        disabled={loading || areTransferDropdownsEmpty}
+                        className={`w-full sm:w-auto px-8 min-h-[46px] rounded-xl text-white text-sm font-semibold cursor-pointer transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${isEditing ? 'bg-amber-500 hover:bg-amber-600' : 'bg-indigo-600 hover:bg-indigo-700'
+                            }`}
+                    >
+                        <FiCheck className="w-4 h-4" />
+                        {loading
+                            ? isEditing
+                                ? 'Updating Transfer...'
+                                : 'Processing Transfer...'
+                            : isEditing
+                                ? 'Update Transfer'
+                                : 'Transfer'}
+                    </button>
                 </div>
             </form>
         </div>

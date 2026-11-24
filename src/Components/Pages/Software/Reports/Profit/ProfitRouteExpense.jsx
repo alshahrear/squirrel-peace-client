@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { FiPieChart, FiX } from 'react-icons/fi';
+import Swal from 'sweetalert2';
+import { FiEye, FiPieChart, FiX } from 'react-icons/fi';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaRoute } from 'react-icons/fa';
-import { inputCls, labelCls, Pager, DateInput } from '../../Product/ProductUi';
-
+import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 const parseDate = (d) => {
@@ -26,9 +26,9 @@ const EMPTY_FILTERS = {
     endDate: '',
     invoice: '',
     deliveredBy: '',
+    deliveredById: '',
     routeName: '',
     category: '',
-    name: '',
     accountType: '',
 };
 
@@ -88,15 +88,29 @@ const ProfitRouteExpense = () => {
         [routeExpenses]
     );
 
-    const deliveredByOptions = useMemo(
-        () => [...new Set(insideRouteExpenses.map((i) => i.deliveredBy).filter(Boolean))],
-        [insideRouteExpenses]
-    );
+    const deliveredByOptions = useMemo(() => {
+        const m = new Map();
+        insideRouteExpenses.forEach((i) => {
+            if (!i.deliveredBy) return;
+            const k = i.deliveredById || i.deliveredBy;
+            if (!m.has(k)) m.set(k, { id: i.deliveredById || '', name: i.deliveredBy, phone: i.deliveredByPhone || '' });
+        });
+        const q = filters.deliveredBy.toLowerCase();
+        return [...m.entries()]
+            .filter(([, u]) => u.name.toLowerCase().includes(q) || u.phone.toLowerCase().includes(q))
+            .map(([k, u]) => ({ key: k, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u }));
+    }, [insideRouteExpenses, filters.deliveredBy]);
 
-    const routeNameOptions = useMemo(
-        () => [...new Set(insideRouteExpenses.map((i) => i.routeName).filter(Boolean))],
-        [insideRouteExpenses]
-    );
+    const routeNameOptions = useMemo(() => {
+        const m = new Map();
+        insideRouteExpenses.forEach((i) => {
+            if (i.routeName) m.set(i.routeName, (m.get(i.routeName) || 0) + 1);
+        });
+        const q = filters.routeName.toLowerCase();
+        return [...m.entries()]
+            .filter(([r]) => r.toLowerCase().includes(q))
+            .map(([r, c]) => ({ key: r, title: r, sub: `🛣️ ${c} record${c > 1 ? 's' : ''}`, value: r }));
+    }, [insideRouteExpenses, filters.routeName]);
 
     const categoryOptions = useMemo(
         () => [...new Set(insideRouteExpenses.map((i) => i.routeExpenseCategory).filter(Boolean))],
@@ -107,15 +121,15 @@ const ProfitRouteExpense = () => {
         const st = filters.startDate ? dayOnly(parseDate(filters.startDate)) : 0;
         const en = filters.endDate ? dayOnly(parseDate(filters.endDate)) : 0;
         const inv = filters.invoice.trim().toLowerCase();
-        const nm = filters.name.trim().toLowerCase();
         return insideRouteExpenses.filter((i) => {
             const day = dayOnly(i.ts);
             if (st && day < st) return false;
             if (en && day > en) return false;
             if (inv && !String(i.invoiceNumber || '').toLowerCase().includes(inv)) return false;
-            if (nm && !String(i.name || '').toLowerCase().includes(nm)) return false;
-            if (filters.deliveredBy && i.deliveredBy !== filters.deliveredBy) return false;
-            if (filters.routeName && i.routeName !== filters.routeName) return false;
+            if (filters.deliveredById) {
+                if (String(i.deliveredById || '') !== String(filters.deliveredById)) return false;
+            } else if (filters.deliveredBy && !String(i.deliveredBy || '').toLowerCase().includes(filters.deliveredBy.toLowerCase())) return false;
+            if (filters.routeName && !String(i.routeName || '').toLowerCase().includes(filters.routeName.toLowerCase())) return false;
             if (filters.category && i.routeExpenseCategory !== filters.category) return false;
             if (filters.accountType && i.accountType !== filters.accountType) return false;
             return true;
@@ -136,11 +150,30 @@ const ProfitRouteExpense = () => {
         setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
         setCurrentPage(1);
     };
+    const patch = (obj) => {
+        setFilters((prev) => ({ ...prev, ...obj }));
+        setCurrentPage(1);
+    };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
-    const activeCount = Object.values(filters).filter(Boolean).length;
+    const activeCount = Object.entries(filters).filter(([k, v]) => v && k !== 'deliveredById').length;
+
+    const handleViewNote = (note) => {
+        const safe = String(note || 'No note available for this record.')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        Swal.fire({
+            title: '<span style="font-size:18px;font-weight:700;color:#1e293b">Route Expense Note</span>',
+            html: `<div style="padding:12px;color:#475569;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;max-height:240px;overflow-y:auto;text-align:left;line-height:1.6;font-size:14px;word-break:break-word">${safe}</div>`,
+            confirmButtonText: 'Close',
+            confirmButtonColor: '#4a58e6',
+            width: 420,
+            customClass: { popup: 'rounded-2xl' },
+        });
+    };
 
     const hasAccountDetails = (i) => Boolean(i.bankName || i.accountNumber || i.accountBranch || i.accountName);
 
@@ -180,26 +213,31 @@ const ProfitRouteExpense = () => {
         setTimeout(() => setShowBreakdown(false), 250);
     };
 
-    const summary = [
-        { label: 'Total Route Expense (Inside)', value: `৳${fmt(totalAmount)}`, cls: 'text-rose-600', bar: 'bg-rose-500' },
-        { label: 'Total Records', value: fmt(filtered.length), cls: 'text-brand-700', bar: 'bg-brand-500' },
-    ];
+    const noteBtn = (routeExpense, full = false) => (
+        <button
+            type="button"
+            onClick={() => handleViewNote(routeExpense.note)}
+            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-9 px-3 text-xs' : 'h-6 px-2 text-[10px] w-full'
+                }`}
+        >
+            <FiEye className={full ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+            Note
+        </button>
+    );
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
             {/* Breakdown Modal */}
             {showBreakdown && (
                 <div
-                    className={`fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 transition-all duration-300 ${
-                        breakdownVisible ? 'bg-black/40 opacity-100' : 'bg-black/0 opacity-0'
-                    }`}
+                    className={`fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 transition-all duration-300 ${breakdownVisible ? 'bg-black/40 opacity-100' : 'bg-black/0 opacity-0'
+                        }`}
                     onClick={closeBreakdown}
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className={`bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] transform transition-all duration-300 ${
-                            breakdownVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
-                        }`}
+                        className={`bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] transform transition-all duration-300 ${breakdownVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
+                            }`}
                     >
                         <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-slate-200 bg-brand-50/60">
                             <div className="min-w-0">
@@ -270,17 +308,6 @@ const ProfitRouteExpense = () => {
                     </button>
                 </div>
 
-                {/* Summary */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                    {summary.map((c) => (
-                        <div key={c.label} className="relative bg-white rounded-2xl border border-slate-200 pl-4 pr-3 py-3 sm:py-4 overflow-hidden">
-                            <span className={`absolute left-0 top-0 bottom-0 w-1 ${c.bar}`} />
-                            <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wide">{c.label}</p>
-                            <p className={`text-base sm:text-2xl font-extrabold mt-1 break-words leading-tight ${c.cls}`}>{c.value}</p>
-                        </div>
-                    ))}
-                </div>
-
                 {/* Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
@@ -306,7 +333,7 @@ const ProfitRouteExpense = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -328,21 +355,27 @@ const ProfitRouteExpense = () => {
                         </div>
                         <div>
                             <label className={labelCls}>Delivered By</label>
-                            <select name="deliveredBy" value={filters.deliveredBy} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {deliveredByOptions.map((c) => (
-                                    <option key={c} value={c}>{c}</option>
-                                ))}
-                            </select>
+                            <ComboBox
+                                value={filters.deliveredBy}
+                                placeholder="Search delivered by..."
+                                options={deliveredByOptions}
+                                onType={(v) => patch({ deliveredBy: v, deliveredById: '' })}
+                                onPick={(o) => patch({ deliveredBy: o.value.name, deliveredById: o.value.id })}
+                                onClear={() => patch({ deliveredBy: '', deliveredById: '' })}
+                                emptyText="No delivery man found"
+                            />
                         </div>
                         <div>
                             <label className={labelCls}>Route Name</label>
-                            <select name="routeName" value={filters.routeName} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {routeNameOptions.map((c) => (
-                                    <option key={c} value={c}>{c}</option>
-                                ))}
-                            </select>
+                            <ComboBox
+                                value={filters.routeName}
+                                placeholder="Search route..."
+                                options={routeNameOptions}
+                                onType={(v) => patch({ routeName: v })}
+                                onPick={(o) => patch({ routeName: o.value })}
+                                onClear={() => patch({ routeName: '' })}
+                                emptyText="No route found"
+                            />
                         </div>
                         <div>
                             <label className={labelCls}>Category</label>
@@ -352,17 +385,6 @@ const ProfitRouteExpense = () => {
                                     <option key={c} value={c}>{c}</option>
                                 ))}
                             </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>Name</label>
-                            <input
-                                type="text"
-                                name="name"
-                                placeholder="Search name..."
-                                value={filters.name}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
                         </div>
                         <div>
                             <label className={labelCls}>Account Type</label>
@@ -379,17 +401,24 @@ const ProfitRouteExpense = () => {
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
-                        <h2 className="text-base font-semibold text-slate-800">Route Expense Records</h2>
-                        <span className="bg-brand-50 text-brand-700 px-3 py-0.5 rounded-full text-xs font-semibold">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Route Expenses</span>
+                            <span className="hidden sm:inline">Route Expense Records</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {insideRouteExpenses.length}
                         </span>
-                        <span className="bg-rose-50 text-rose-700 px-3 py-0.5 rounded-full text-xs font-bold">
-                            Total: ৳{fmt(totalAmount)}
-                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="bg-rose-50 text-rose-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Expense: </span>
+                                <span className="hidden sm:inline">Total Route Expense (Inside): </span>
+                                ৳{fmt(totalAmount)}
+                            </span>
+                        </div>
                         <button
                             type="button"
                             onClick={openBreakdown}
-                            className="ml-auto h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
                         >
                             <FiPieChart className="w-3.5 h-3.5" />
                             Breakdown
@@ -428,22 +457,20 @@ const ProfitRouteExpense = () => {
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <p className="text-[10px] text-slate-500 leading-tight truncate">
+                                                    <p className="text-[10px] text-slate-500 leading-tight whitespace-nowrap">
                                                         <span className="uppercase text-slate-400 font-bold">Date: </span>
                                                         {routeExpense.date || 'N/A'}
                                                     </p>
-                                                    <p className="text-[10px] text-slate-500 leading-tight truncate">
-                                                        <span className="uppercase text-slate-400 font-bold">Route: </span>
-                                                        {routeExpense.routeName || 'N/A'}
-                                                    </p>
-                                                    <p className="text-[10px] text-slate-500 leading-tight truncate">
-                                                        <span className="uppercase text-slate-400 font-bold">By: </span>
-                                                        {routeExpense.deliveredBy || 'N/A'}
-                                                    </p>
-                                                    <p className="text-[10px] text-slate-500 leading-tight truncate">
-                                                        <span className="uppercase text-slate-400 font-bold">Name: </span>
-                                                        {routeExpense.name || 'N/A'}
-                                                    </p>
+                                                    <div className="flex items-center gap-x-2.5 gap-y-0.5 flex-wrap min-w-0">
+                                                        <p className="text-[10px] text-slate-500 leading-tight truncate max-w-full">
+                                                            <span className="uppercase text-slate-400 font-bold">Route: </span>
+                                                            {routeExpense.routeName || 'N/A'}
+                                                        </p>
+                                                        <p className="text-[10px] text-slate-500 leading-tight truncate max-w-full">
+                                                            <span className="uppercase text-slate-400 font-bold">By: </span>
+                                                            {routeExpense.deliveredBy || 'N/A'}{routeExpense.deliveredByPhone ? ` (${routeExpense.deliveredByPhone})` : ''}
+                                                        </p>
+                                                    </div>
                                                     <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                                         <TypePill type={routeExpense.accountType} />
                                                         {title && <span className="text-[10px] font-semibold text-slate-600 truncate">{title}</span>}
@@ -465,27 +492,23 @@ const ProfitRouteExpense = () => {
                                                         </p>
                                                     )}
                                                 </div>
-                                                <div className="shrink-0 w-[96px] rounded-md bg-rose-50 px-1.5 py-1 text-right">
-                                                    <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">Amount</p>
-                                                    <p className="text-[12px] font-extrabold text-rose-600 whitespace-nowrap leading-tight mt-0.5">
-                                                        ৳{fmt(routeExpense.amount)}
-                                                    </p>
+                                                <div className="shrink-0 w-[108px] flex flex-col gap-1">
+                                                    <div className="rounded-md bg-rose-50 px-1.5 py-1 text-right">
+                                                        <p className="text-[12px] font-extrabold text-rose-600 whitespace-nowrap leading-tight">
+                                                            ৳{fmt(routeExpense.amount)}
+                                                        </p>
+                                                    </div>
+                                                    {noteBtn(routeExpense)}
                                                 </div>
                                             </div>
                                         </div>
                                     );
                                 })}
-
-                                {/* Mobile total */}
-                                <div className="rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-2 flex items-center justify-between">
-                                    <p className="text-[10px] font-bold uppercase text-brand-700">Total ({filtered.length} records)</p>
-                                    <p className="text-sm font-extrabold text-rose-700 whitespace-nowrap">৳{fmt(totalAmount)}</p>
-                                </div>
                             </div>
 
                             {/* Desktop table */}
                             <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1100px] text-left text-sm">
+                                <table className="w-full min-w-[1000px] text-left text-sm">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3">#</th>
@@ -494,9 +517,9 @@ const ProfitRouteExpense = () => {
                                             <th className="px-3 py-3">Delivered By</th>
                                             <th className="px-3 py-3">Route</th>
                                             <th className="px-3 py-3">Category</th>
-                                            <th className="px-3 py-3">Name</th>
                                             <th className="px-3 py-3">Account</th>
                                             <th className="px-3 py-3">Details</th>
+                                            <th className="px-3 py-3 text-center">Note</th>
                                             <th className="px-3 py-3 text-right">Amount</th>
                                         </tr>
                                     </thead>
@@ -512,12 +535,11 @@ const ProfitRouteExpense = () => {
                                                     </td>
                                                     <td className="px-3 py-3">
                                                         <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[11px] font-semibold whitespace-nowrap">
-                                                            {routeExpense.deliveredBy || 'N/A'}
+                                                            {routeExpense.deliveredBy || 'N/A'}{routeExpense.deliveredByPhone ? ` (${routeExpense.deliveredByPhone})` : ''}
                                                         </span>
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{routeExpense.routeName || 'N/A'}</td>
                                                     <td className="px-3 py-3 font-bold text-slate-800">{routeExpense.routeExpenseCategory || 'N/A'}</td>
-                                                    <td className="px-3 py-3 text-slate-600">{routeExpense.name || 'N/A'}</td>
                                                     <td className="px-3 py-3">
                                                         <div className="flex flex-col items-start gap-1">
                                                             {title && <span className="font-semibold text-slate-700 text-xs">{title}</span>}
@@ -538,17 +560,12 @@ const ProfitRouteExpense = () => {
                                                             <span>Cash</span>
                                                         )}
                                                     </td>
+                                                    <td className="px-3 py-3 text-center">{noteBtn(routeExpense, true)}</td>
                                                     <td className="px-3 py-3 text-right font-bold text-rose-600 whitespace-nowrap">৳{fmt(routeExpense.amount)}</td>
                                                 </tr>
                                             );
                                         })}
                                     </tbody>
-                                    <tfoot>
-                                        <tr className="bg-brand-50/60 font-extrabold text-[13px] border-t-2 border-brand-100">
-                                            <td className="px-3 py-3 text-slate-700" colSpan={9}>Total ({filtered.length} records)</td>
-                                            <td className="px-3 py-3 text-right text-rose-700 whitespace-nowrap">৳{fmt(totalAmount)}</td>
-                                        </tr>
-                                    </tfoot>
                                 </table>
                             </div>
 

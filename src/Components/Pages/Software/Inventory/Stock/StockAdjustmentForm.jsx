@@ -161,7 +161,7 @@ const StockAdjustmentForm = () => {
         if (!pools) return [];
         const list = pools
             .map((p, idx) => ({ ...p, idx }))
-            .filter((p) => String(p.productId) === String(item._id) || p.productName === item.productName);
+            .filter((p) => String(p.productId) === String(item._id));
         const groups = new Map();
         list.forEach((p) => {
             const k = (Number(p.cost) || 0).toFixed(2);
@@ -186,7 +186,7 @@ const StockAdjustmentForm = () => {
     });
     const handleSelectCompany = (comp) => {
         setFormData((p) => ({ ...p, company: comp.businessName, companyContact: comp.contactNumber || '', companyAddress: comp.address || '' }));
-        setCompanySearch(comp.businessName);
+        setCompanySearch(`${comp.businessName}${comp.contactNumber ? ` (${comp.contactNumber})` : ''}`);
         setProductSearch('');
     };
     const handleClearCompany = () => {
@@ -220,14 +220,15 @@ const StockAdjustmentForm = () => {
     };
 
     // ---------- Product ----------
-    const addedNames = items.map((i) => i.productName);
+    const addedIds = items.map((i) => String(i._id));
     const filteredProducts = products.filter((prod) => {
         if (!formData.company) return false;
         if (!prod.productName || !prod.company) return false;
         if (prod.isActive === false) return false;
         if (prod.company !== formData.company) return false;
+        if (formData.companyContact && prod.companyContact && prod.companyContact !== formData.companyContact) return false;
         if (formData.category && prod.category !== formData.category) return false;
-        if (addedNames.includes(prod.productName)) return false;
+        if (addedIds.includes(String(prod._id))) return false;
         const q = productSearch.toLowerCase();
         return prod.productName?.toLowerCase().includes(q) || prod.sku?.toLowerCase().includes(q);
     });
@@ -241,6 +242,7 @@ const StockAdjustmentForm = () => {
                 _id: product._id,
                 productName: product.productName || '',
                 company: product.company || '',
+                companyContact: product.companyContact || '',
                 batchId: '',
                 unit: isParent ? product.parentUnit : product.unit || 'Pcs',
                 parentMode: isParent,
@@ -344,6 +346,7 @@ const StockAdjustmentForm = () => {
             return {
                 productId: i._id,
                 productName: i.productName,
+                companyContact: i.companyContact || '',
                 batchId: i.batchId,
                 batchNo: b?.batchNo || '',
                 batchInvoiceNo: b?.invoiceNo || '',
@@ -504,7 +507,7 @@ const StockAdjustmentForm = () => {
                                     options={filteredProducts.map((p) => ({
                                         key: p._id,
                                         title: p.productName,
-                                        sub: `Company: ${p.company}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
+                                        sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
                                         raw: p,
                                     }))}
                                     onType={(v) => setProductSearch(v)}
@@ -541,7 +544,7 @@ const StockAdjustmentForm = () => {
                                                     </span>
                                                     <div className="min-w-0">
                                                         <p className="font-bold text-slate-800 break-words leading-snug">{item.productName}</p>
-                                                        <p className="text-xs text-slate-500 break-words">{item.company}</p>
+                                                        <p className="text-xs text-slate-500 break-words">{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</p>
                                                     </div>
                                                 </div>
                                                 <button

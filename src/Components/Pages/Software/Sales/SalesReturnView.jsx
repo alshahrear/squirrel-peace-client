@@ -1,14 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { FileText } from 'lucide-react';
+import { FileText, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
 // NOTE: PurchasePrintUi er path tomar folder structure onujayi thik kore nio
 import {
     PrintPage,
     ActionBar,
     Paper,
-    BusinessHeader,
-    InfoLine,
-    InvTag,
     TableBox,
     headCls,
     SectionHeading,
@@ -27,24 +24,44 @@ const BUSINESS = {
 
 const th = 'py-3 px-3.5';
 const td = 'py-4 px-3.5';
+const compTxt = (it) => (it.companyContact ? `${it.company} (${it.companyContact})` : it.company || '-');
 
 const Tag = ({ children }) => (
-    <span className="inline-block text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-2.5 py-1 rounded-md mb-2 uppercase">
+    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">
         {children}
     </span>
 );
 
 // Sales e amra Bill From, customer Bill To
 const PartyBlock = ({ order, returnEntry }) => (
-    <div className="p-4 sm:p-6 bg-slate-50/60 border-b border-slate-200 print:bg-white">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-            <div className="bg-white p-4 rounded-xl border border-slate-200 print:border-none print:p-0">
+    <div className="p-3 sm:p-5 border-b border-slate-200 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0 print:hidden">
+                    <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
+                </div>
+                <div className="min-w-0">
+                    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-0.5 sm:mb-1 uppercase">Sales Return</span>
+                    <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">{BUSINESS.name}</h1>
+                    <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
+                        <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px print:hidden" /> {BUSINESS.address}
+                    </p>
+                </div>
+            </div>
+            <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
+                <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> {BUSINESS.phone}</p>
+                <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> jakoberjak2017@gmail.com</p>
+            </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
+            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
                 <Tag>Bill From</Tag>
-                <p className="font-bold text-slate-800">{BUSINESS.name}</p>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">{BUSINESS.phone}</p>
-                <p className="text-xs sm:text-sm text-slate-600">{BUSINESS.address}</p>
+                <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{BUSINESS.name}</p>
+                <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">{BUSINESS.phone}</p>
+                <p className="text-[10px] sm:text-xs text-slate-600 break-words">{BUSINESS.address}</p>
                 {(order.sr || order.deliveredBy) && (
-                    <p className="text-[11px] text-slate-500 mt-2">
+                    <p className="text-[9px] sm:text-[11px] text-slate-500 mt-1.5 break-words">
                         {order.sr && (
                             <>SR: <span className="font-semibold text-slate-700">{order.sr}</span></>
                         )}
@@ -55,21 +72,29 @@ const PartyBlock = ({ order, returnEntry }) => (
                     </p>
                 )}
             </div>
-            <div className="bg-white p-4 rounded-xl border border-slate-200 print:border-none print:p-0">
-                <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
-                    <div>
+            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
+                    <div className="min-w-0">
                         <Tag>Bill To</Tag>
-                        <p className="font-bold text-slate-800 text-lg leading-tight">{order.customer}</p>
-                        <p className="text-xs text-slate-500 mt-1">{order.phone}</p>
-                        <p className="text-xs text-slate-500">{order.shippingAddress || order.address || 'N/A'}</p>
-                        <p className="text-xs text-slate-500 mt-1">
-                            Collected By: <span className="font-semibold text-slate-700">{returnEntry?.collectedBy || 'N/A'}</span>
+                        <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{order.customer}</p>
+                        <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">{order.phone}</p>
+                        <p className="text-[10px] sm:text-xs text-slate-500 break-words">{order.shippingAddress || order.address || 'N/A'}</p>
+                        <p className="text-[10px] sm:text-xs text-slate-500 mt-1 break-words">
+                            Collected By: <span className="font-semibold text-slate-700">{returnEntry?.collectedBy ? `${returnEntry.collectedBy}${returnEntry.collectedByRole ? ` (${returnEntry.collectedByRole})` : ''}` : 'N/A'}</span>
                         </p>
                     </div>
-                    <div className="sm:text-right shrink-0 space-y-1.5">
-                        <InfoLine>Order Date: {order.orderDate}</InfoLine>
-                        {returnEntry?.returnDate && <InfoLine tone="orange">Return Date: {returnEntry.returnDate}</InfoLine>}
-                        <InvTag no={order.orderNo} />
+                    <div className="sm:text-right space-y-1">
+                        <p className="text-[10px] sm:text-xs text-slate-500 flex items-center sm:justify-end gap-1">
+                            <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0" /> Order Date: {order.orderDate}
+                        </p>
+                        {returnEntry?.returnDate && (
+                            <p className="text-[10px] sm:text-xs text-orange-600 flex items-center sm:justify-end gap-1">
+                                <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" /> Return Date: {returnEntry.returnDate}
+                            </p>
+                        )}
+                        <p className="text-[10px] sm:text-xs font-semibold text-slate-700 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
+                            Order No: <span className="text-brand-700">{order.orderNo}</span>
+                        </p>
                     </div>
                 </div>
             </div>
@@ -86,6 +111,17 @@ const SalesReturnView = () => {
     const [selectedOrder, setSelectedOrder] = useState(null);
     const [returnEntry, setReturnEntry] = useState(null);
     const [notFound, setNotFound] = useState(false);
+    const [users, setUsers] = useState([]);
+    useEffect(() => {
+        fetch('http://localhost:5000/user')
+            .then((r) => r.json())
+            .then((d) => setUsers(Array.isArray(d) ? d : []))
+            .catch(() => { });
+    }, []);
+    const withPh = (name, uid) => {
+        const ph = users.find((u) => String(u._id) === String(uid))?.phone;
+        return name && ph ? `${name} (${ph})` : name;
+    };
 
     useEffect(() => {
         setLoading(true);
@@ -180,9 +216,10 @@ const SalesReturnView = () => {
             <ActionBar backLabel="Back to Returns" onBack={() => navigate('/sales-return')} onPrint={handlePrint} />
 
             <Paper>
-                <BusinessHeader badge="Sales Return" />
-
-                <PartyBlock order={selectedOrder} returnEntry={returnEntry} />
+                <PartyBlock
+                    order={{ ...selectedOrder, sr: withPh(selectedOrder.sr, selectedOrder.srId), deliveredBy: withPh(selectedOrder.deliveredBy, selectedOrder.deliveredById) }}
+                    returnEntry={{ ...returnEntry, collectedBy: withPh(returnEntry?.collectedBy, returnEntry?.collectedById) }}
+                />
 
                 {/* Products */}
                 <div className="p-2 sm:p-6">
@@ -194,7 +231,7 @@ const SalesReturnView = () => {
                                     key={index}
                                     index={index + 1}
                                     title={item.productName}
-                                    sub={item.company}
+                                    sub={compTxt(item)}
                                     total={`৳${Number(r.returnAmount).toFixed(2)}`}
                                     totalLabel="Return Amount"
                                     totalCls="text-orange-600"
@@ -230,7 +267,7 @@ const SalesReturnView = () => {
                                     <tr key={index} className="hover:bg-slate-50/70 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                         <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                        <td className={`${td} text-slate-600`}>{item.company}</td>
+                                        <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
                                         <td className={`${td} text-right font-medium text-slate-600 whitespace-nowrap`}>
                                             ৳{Number(item.sellPricePcs || 0).toFixed(2)}
                                             <span className="text-[10px] text-slate-400 ml-1">/pcs</span>
@@ -263,7 +300,7 @@ const SalesReturnView = () => {
                                         key={index}
                                         index={index + 1}
                                         title={item.productName}
-                                        sub={item.company || '-'}
+                                        sub={compTxt(item)}
                                         boxes={[
                                             { label: 'Quantity', cls: 'text-emerald-600', value: <Qty u={item.unitQty || 0} unit={item.unit || 'Unit'} s={item.subQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.pcsQty || 0} total={item.totalQty || 0} /> },
                                             { label: 'Return Qty', side: 'right', cls: 'text-amber-600', value: <Qty u={r.returnUnitQty} unit={item.unit || 'Unit'} s={r.returnSubQty} sub={item.subUnit} parent={item.parentMode} p={r.returnPcsQty} total={r.returnTotalQty} /> },
@@ -289,7 +326,7 @@ const SalesReturnView = () => {
                                         <tr key={index} className="hover:bg-amber-50/40 transition-colors">
                                             <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                             <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                            <td className={`${td} text-slate-600`}>{item.company || '-'}</td>
+                                            <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
                                             <td className={`${td} font-semibold text-emerald-600 whitespace-nowrap`}>
                                                 {item.unitQty || 0} {item.unit || 'Unit'} {item.parentMode && <>{item.subQty || 0} {item.subUnit} </>}{item.pcsQty || 0} Pcs
                                                 <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {item.totalQty || 0})</span>

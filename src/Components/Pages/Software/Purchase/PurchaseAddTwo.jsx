@@ -142,7 +142,7 @@ const AdjustRow = ({ item, t, stock, onChange, onRemove, rowTotal }) => {
             <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
 
             {/* Company */}
-            <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}</td>
+            <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
 
             {/* Unit Qty */}
             <td className={CELL}>
@@ -231,7 +231,7 @@ const AdjustBlock = ({
             title={!enabled ? disabledTip : ''}
             aria-expanded={open && enabled}
             onClick={() => enabled && setOpen((prev) => !prev)}
-            className={`w-full sm:w-auto justify-between sm:justify-start flex items-center gap-2 h-11 px-5 rounded-xl text-sm font-semibold text-white transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${t.btn}`}
+            className={`w-full sm:w-auto justify-between sm:justify-start flex items-center gap-2 h-9 sm:h-11 px-4 sm:px-5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold text-white transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${t.btn}`}
         >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-4 h-4">
                 <path strokeLinecap="round" strokeLinejoin="round" d={iconPath} />
@@ -254,9 +254,9 @@ const AdjustBlock = ({
         {!enabled && disabledTip && <p className="mt-1.5 text-[11px] text-slate-400">{disabledTip}</p>}
 
         {open && enabled && (
-            <div className={`mt-4 border rounded-2xl p-3 sm:p-5 ${t.panel}`}>
+            <div className={`mt-4 border rounded-2xl p-3 sm:p-5 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_label]:!text-xs max-sm:[&_span.block]:!text-xs ${t.panel}`}>
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-3">
-                    <h3 className={`text-base font-bold ${t.title}`}>{title}</h3>
+                    <h3 className={`text-sm sm:text-base font-bold ${t.title}`}>{title}</h3>
                     {items.length > 0 && (
                         <span className={`px-3.5 py-1 rounded-full border text-sm font-bold tabular-nums ${t.pill}`}>
                             Total Value: ৳{totalValue.toFixed(2)}
@@ -265,15 +265,15 @@ const AdjustBlock = ({
                 </div>
 
                 {/* Adjustment toggle */}
-                <div className={`mb-4 flex items-center justify-between gap-3 rounded-xl border bg-white/70 px-3 ${t.wrap}`}>
-                    <span className={`text-xs sm:text-sm font-semibold ${t.sub}`}>{adjustLabel}</span>
+                <div className={`mb-3 sm:mb-4 flex items-center justify-between gap-3 rounded-xl border bg-white/70 px-3 ${t.wrap}`}>
+                    <span className={`text-[11px] sm:text-sm font-semibold ${t.sub}`}>{adjustLabel}</span>
                     <Switch on={toAdjust} onCls={t.on} onClick={() => setToAdjust((prev) => !prev)} />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                     <SearchSelect
                         label="Filter by Category"
-                        placeholder="Search or select category..."
+                        placeholder="Search category..."
                         searchValue={categorySearch}
                         onSearchChange={setCategorySearch}
                         onClear={onClearCategory}
@@ -299,7 +299,7 @@ const AdjustBlock = ({
                 </div>
 
                 {items.length > 0 ? (
-                    <div className={`pa-cards pa-ret mt-5 overflow-x-auto rounded-2xl md:border md:bg-white ${t.wrap}`}>
+                    <div className={`pa-cards pa-ret relative mt-5 overflow-x-auto rounded-2xl border bg-white ${t.wrap}`}>
                         <table className="w-full min-w-[1100px] table-fixed text-left border-collapse">
                             <colgroup>
                                 <col style={{ width: '15%' }} />
@@ -400,7 +400,7 @@ export const ReturnSection = ({ c }) => {
             onSelectCategory={handleSelectReturnCategory}
             categories={filteredReturnCategories}
             productLabel="Select Return Product"
-            productPlaceholder={hasCompany ? 'Search or select product...' : 'Select a company first...'}
+            productPlaceholder={hasCompany ? 'Search product...' : 'Select company first...'}
             productSearch={returnSearch.product}
             setProductSearch={(text) => setReturnSearch((prev) => ({ ...prev, product: text }))}
             products={filteredReturnProducts}
@@ -412,7 +412,7 @@ export const ReturnSection = ({ c }) => {
                     <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-800">{prod.productName}</p>
                         <p className="text-xs text-slate-500 mt-0.5 break-words">
-                            Company: {prod.company}
+                            Company: {prod.company}{prod.companyContact ? ` (${prod.companyContact})` : ''}
                             {prod.category ? ` | Category: ${prod.category}` : ''}
                         </p>
                     </div>
@@ -481,7 +481,7 @@ export const DamageSection = ({ c }) => {
             onSelectCategory={handleSelectDamageCategory}
             categories={filteredDamageCategories}
             productLabel="Select Damage Product"
-            productPlaceholder={hasCompany ? 'Search or select product...' : 'Select a company first...'}
+            productPlaceholder={hasCompany ? 'Search product...' : 'Select company first...'}
             productSearch={damageSearch.product}
             setProductSearch={(text) => setDamageSearch((prev) => ({ ...prev, product: text }))}
             products={filteredDamageProducts}
@@ -492,7 +492,7 @@ export const DamageSection = ({ c }) => {
                 <div className="flex justify-between items-center gap-3">
                     <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-800">{s.productName}</p>
-                        <p className="text-xs text-slate-500 mt-0.5 break-words">Company: {s.company}</p>
+                        <p className="text-xs text-slate-500 mt-0.5 break-words">Company: {s.company}{s.companyContact ? ` (${s.companyContact})` : ''}</p>
                     </div>
                     <span className="text-xs bg-red-50 text-red-700 px-2.5 py-1 rounded-lg font-medium border border-red-100 shrink-0">
                         Main: {s.paid} | Free: {s.free}
@@ -517,11 +517,11 @@ export const OrderNoteSection = ({ c }) => {
         <div className="mt-8">
             <label className={labelCls}>Order Note</label>
             <textarea
-                rows="3"
+                rows="2"
                 placeholder="Write any note about this purchase..."
                 value={orderNote}
                 onChange={(e) => setOrderNote(e.target.value)}
-                className={`${inputCls} resize-y`}
+                className={`${inputCls} resize-y !text-xs !py-1.5 !min-h-0 h-14 sm:h-auto sm:!text-base sm:!py-2.5`}
             />
         </div>
     );
@@ -583,15 +583,15 @@ export const PaymentSection = ({ c }) => {
                 : 'Cash';
 
     return (
-        <div ref={paymentSectionRef} className="mt-8 scroll-mt-6 bg-emerald-50/50 border border-emerald-100 rounded-2xl p-3 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-3">
-                <div className="flex items-center gap-3">
-                    <h3 className="text-base font-bold text-emerald-800">Payment</h3>
+        <div ref={paymentSectionRef} className="mt-8 scroll-mt-6 bg-emerald-50/50 border border-emerald-100 rounded-2xl p-3 sm:p-5 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_select]:!text-xs max-sm:[&_select]:!py-2 max-sm:[&_label]:!text-xs max-sm:[&_span.block]:!text-xs">
+            <div className="flex flex-nowrap items-center justify-between gap-2 sm:gap-4 mb-3">
+                <div className="flex items-center gap-2 sm:gap-3">
+                    <h3 className="text-sm sm:text-base font-bold text-emerald-800">Payment</h3>
                     {isPurchaseStage && (
                         <button
                             type="button"
                             onClick={() => setPaymentSkipped((prev) => !prev)}
-                            className={`h-9 px-4 rounded-lg text-xs font-semibold transition cursor-pointer ${paymentSkipped
+                            className={`h-8 px-3 sm:h-9 sm:px-4 rounded-lg text-xs font-semibold transition cursor-pointer ${paymentSkipped
                                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                                 : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                                 }`}
@@ -602,7 +602,7 @@ export const PaymentSection = ({ c }) => {
                 </div>
 
                 <label
-                    className={`min-h-10 flex items-center gap-2 text-sm font-semibold ${canSave && !paymentSkipped ? 'text-emerald-700 cursor-pointer' : 'text-slate-400 cursor-not-allowed'}`}
+                    className={`min-h-10 flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-semibold whitespace-nowrap ${canSave && !paymentSkipped ? 'text-emerald-700 cursor-pointer' : 'text-slate-400 cursor-not-allowed'}`}
                     title={canSave ? '' : 'আগে Payment Method ও Account select করুন'}
                 >
                     <input
@@ -610,15 +610,15 @@ export const PaymentSection = ({ c }) => {
                         checked={savePaymentMethod}
                         disabled={paymentSkipped || !canSave}
                         onChange={(e) => handleSavePaymentToggle(e.target.checked)}
-                        className="w-5 h-5 accent-emerald-600 cursor-pointer disabled:cursor-not-allowed"
+                        className="w-5 h-5 shrink-0 accent-emerald-600 cursor-pointer disabled:cursor-not-allowed"
                     />
-                    Save Payment Method
+                    Save <span className="hidden sm:inline">Payment </span>Method
                 </label>
             </div>
 
             <div className={paymentSkipped ? 'opacity-50 pointer-events-none' : ''}>
                 <fieldset disabled={paymentSkipped} className="contents">
-                    <div className={`grid grid-cols-1 gap-4 ${withDate ? 'sm:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'}`}>
+                    <div className={`grid grid-cols-1 gap-2.5 sm:gap-4 ${withDate ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-3'}`}>
                         {/* Company theke pabo hole ei bar dekhabe */}
                         {receivable && (
                             <div className="col-span-full flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5">
@@ -655,7 +655,7 @@ export const PaymentSection = ({ c }) => {
                                     placeholder="0"
                                     value={paymentAmount}
                                     onChange={(e) => onAmount(e.target.value)}
-                                    className={`${inputCls} pl-7 ${NO_SPIN}`}
+                                    className={`${inputCls} pl-6 sm:pl-7 !pr-2 sm:!pr-3 ${NO_SPIN}`}
                                 />
                             </div>
                             {receivable && <p className="text-[11px] text-slate-500 mt-1">How much the company gave you</p>}
@@ -677,9 +677,9 @@ export const PaymentSection = ({ c }) => {
                                         persistPaymentMethod(false, '', '');
                                     }
                                 }}
-                                className={`${inputCls} cursor-pointer`}
+                                className={`${inputCls} cursor-pointer !px-2 sm:!px-3`}
                             >
-                                <option value="">Select method...</option>
+                                <option value="">Method...</option>
                                 {accountTypes.map((type) => (
                                     <option key={type} value={type}>{type}</option>
                                 ))}
@@ -700,9 +700,9 @@ export const PaymentSection = ({ c }) => {
                                     }
                                 }}
                                 disabled={!paymentAccountType}
-                                className={`${inputCls} cursor-pointer`}
+                                className={`${inputCls} cursor-pointer !px-2 sm:!px-3`}
                             >
-                                <option value="">{paymentAccountType ? 'Select account...' : 'Select method first'}</option>
+                                <option value="">{paymentAccountType ? 'Account...' : 'Select method first'}</option>
                                 {uniqueAccounts.map((inv) => {
                                     const key = getAccountKey(inv);
                                     return <option key={key} value={key}>{accountLabel(inv)}</option>;
@@ -720,10 +720,10 @@ export const PaymentSection = ({ c }) => {
                 </label>
                 <textarea
                     rows="2"
-                    placeholder="Write any note about this payment..."
+                    placeholder="Payment note..."
                     value={paymentNote}
                     onChange={(e) => setPaymentNote(e.target.value)}
-                    className={`${inputCls} resize-y`}
+                    className={`${inputCls} resize-y !text-sm !py-2 sm:!text-base sm:!py-2.5`}
                 />
             </div>
         </div>

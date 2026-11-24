@@ -3,7 +3,7 @@ import useAxiosClient from '../../../../hooks/useAxiosClient';
 import useCan from '../../../../hooks/useCan';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaPlus, FaSave, FaTimes, FaSearch, FaShieldAlt, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { FaPlus, FaSave, FaTimes, FaShieldAlt, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import { FiChevronDown, FiEdit3, FiTrash2 } from 'react-icons/fi';
 
 const inputCls =
@@ -22,6 +22,16 @@ const UserRole = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
     const inputRef = useRef(null);
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const searchRef = useRef(null);
+
+    useEffect(() => {
+        const handleOutside = (event) => {
+            if (searchRef.current && !searchRef.current.contains(event.target)) setIsSearchOpen(false);
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, []);
 
     const fetchRoles = async () => {
         try {
@@ -88,6 +98,37 @@ const UserRole = () => {
         if (isDuplicate) {
             toast.error('This role already exists!');
             return;
+        }
+
+        // নাম বদলালে আগে নিশ্চিত করা
+        if (editingId) {
+            const oldRole = roles.find((r) => r._id === editingId)?.role?.trim() || '';
+            const newRole = roleInput.trim();
+            if (oldRole && oldRole !== newRole) {
+                const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+                const c = await Swal.fire({
+                    icon: 'warning',
+                    title: 'Role এর নাম বদলাবেন?',
+                    html: `<div style="text-align:left;font-size:14px;line-height:1.7">
+                        <div style="background:#f1f5f9;border-radius:12px;padding:10px 12px;margin-bottom:10px">
+                            <div style="color:#64748b;font-size:12px">পুরনো নাম</div>
+                            <div style="font-weight:700;color:#e11d48;text-decoration:line-through">${esc(oldRole)}</div>
+                            <div style="color:#64748b;font-size:12px;margin-top:6px">নতুন নাম</div>
+                            <div style="font-weight:700;color:#059669">${esc(newRole)}</div>
+                        </div>
+                        <div style="color:#475569">এই role এর সব user এর role নতুন নামে বদলে যাবে, আর পুরনো order / return এ লেখা role ও বদলাবে।<br/>user দের permission বদলাবে না।</div>
+                    </div>`,
+                    showCancelButton: true,
+                    reverseButtons: true,
+                    focusCancel: true,
+                    width: 420,
+                    confirmButtonColor: '#4a58e6',
+                    cancelButtonColor: '#64748b',
+                    confirmButtonText: 'হ্যাঁ, বদলান',
+                    cancelButtonText: 'বাতিল',
+                });
+                if (!c.isConfirmed) return;
+            }
         }
 
         setLoading(true);
@@ -167,6 +208,10 @@ const UserRole = () => {
     const filteredRoles = roles.filter((item) =>
         item.role.toLowerCase().includes(searchTerm.toLowerCase())
     );
+
+    const roleSelected =
+        !!searchTerm && roles.some((r) => r.role.toLowerCase() === searchTerm.trim().toLowerCase());
+    const roleOptions = roleSelected ? roles : filteredRoles;
 
     const totalPages = Math.ceil(filteredRoles.length / itemsPerPage) || 1;
     const indexOfLastItem = currentPage * itemsPerPage;
@@ -272,17 +317,60 @@ const UserRole = () => {
                             </span>
                         </div>
 
-                        <div className="relative w-full md:w-80">
-                            <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-                                <FaSearch size={13} />
-                            </span>
-                            <input
-                                type="text"
-                                value={searchTerm}
-                                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                                placeholder="Search roles..."
-                                className={`${inputCls} pl-9`}
-                            />
+                        <div className="relative w-full md:w-80" ref={searchRef}>
+                            <div className="relative">
+                                <input
+                                    type="text"
+                                    value={searchTerm}
+                                    onChange={(e) => {
+                                        setSearchTerm(e.target.value);
+                                        setCurrentPage(1);
+                                        setIsSearchOpen(true);
+                                    }}
+                                    onFocus={() => setIsSearchOpen(true)}
+                                    autoComplete="off"
+                                    placeholder="Search or select role..."
+                                    className={`${inputCls} pr-14`}
+                                />
+                                <FiChevronDown
+                                    className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isSearchOpen ? 'rotate-180' : ''}`}
+                                />
+                                {searchTerm && (
+                                    <button
+                                        type="button"
+                                        aria-label="Clear role"
+                                        onClick={() => {
+                                            setSearchTerm('');
+                                            setCurrentPage(1);
+                                            setIsSearchOpen(false);
+                                        }}
+                                        className="absolute right-8 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                    >
+                                        <FaTimes size={12} />
+                                    </button>
+                                )}
+                            </div>
+                            {isSearchOpen && (
+                                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                                    {roleOptions.length > 0 ? (
+                                        roleOptions.map((r) => (
+                                            <div
+                                                key={r._id}
+                                                onClick={() => {
+                                                    setSearchTerm(r.role);
+                                                    setCurrentPage(1);
+                                                    setIsSearchOpen(false);
+                                                }}
+                                                className="px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-brand-50 cursor-pointer border-b border-slate-100 last:border-none"
+                                            >
+                                                {r.role}
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="px-3 py-2.5 text-sm text-slate-400 text-center">No role found</div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
 

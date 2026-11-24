@@ -1,7 +1,56 @@
-import React, { useState, useEffect } from 'react';
-import { FaBuilding, FaCalendarAlt, FaCreditCard, FaUniversity, FaMoneyBillWave, FaStickyNote } from 'react-icons/fa';
+import React, { useState, useEffect, useRef } from 'react';
+import { FaBuilding, FaCalendarAlt, FaCreditCard, FaUniversity, FaMoneyBillWave, FaStickyNote, FaChevronDown, FaExchangeAlt } from 'react-icons/fa';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from './PurchaseUi';
+
+const SelectBox = ({ value, options, onChange, placeholder = 'Select...', disabled = false }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    useEffect(() => {
+        if (disabled) setOpen(false);
+    }, [disabled]);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400">No option found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const PurchaseDuePaymentForm = ({
     formData,
@@ -41,8 +90,7 @@ const PurchaseDuePaymentForm = ({
         })
         .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber || '', raw: c }));
 
-    const handleMethodChange = (e) => {
-        const value = e.target.value;
+    const handleMethodChange = (value) => {
         setFormData((prev) => ({
             ...prev,
             paymentMethod: value,
@@ -53,28 +101,26 @@ const PurchaseDuePaymentForm = ({
     const lbl = 'flex items-center gap-1.5 text-slate-600 text-xs font-medium mb-1';
     const isGet = formData.type === 'Get';
 
+    const statusOptions = [
+        { value: 'Pay', label: 'Pay' },
+        { value: 'Get', label: 'Get' },
+    ];
+    const methodOptions = accountTypes.map((t) => ({ value: t, label: t }));
+    const accountOptions = uniqueAccounts.map((inv) => ({
+        value: getAccountKey(inv),
+        label:
+            inv.accountType === 'Bank'
+                ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch})`
+                : inv.accountType === 'Mobile Banking'
+                    ? `${inv.accountName} - ${inv.accountNumber}`
+                    : 'Cash',
+    }));
     return (
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
                 <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
                     <FaMoneyBillWave className="text-brand-600" /> Add Due Payment
                 </h2>
-                <div className="inline-flex bg-slate-100 rounded-xl p-1 gap-1">
-                    <button
-                        type="button"
-                        onClick={() => setFormData((prev) => ({ ...prev, type: 'Pay' }))}
-                        className={`h-9 px-5 rounded-lg text-sm font-semibold cursor-pointer ${!isGet ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                        Pay
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setFormData((prev) => ({ ...prev, type: 'Get' }))}
-                        className={`h-9 px-5 rounded-lg text-sm font-semibold cursor-pointer ${isGet ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                        Get
-                    </button>
-                </div>
             </div>
 
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -106,6 +152,7 @@ const PurchaseDuePaymentForm = ({
                         }}
                     />
                     {!companyChosen && <p className="text-[11px] text-slate-400 mt-1">Select a company first</p>}
+                    {companyChosen && formData.companyContact && <p className="text-[11px] text-slate-500 mt-1">📞 {formData.companyContact}</p>}
                 </div>
 
                 {/* Date */}
@@ -121,38 +168,40 @@ const PurchaseDuePaymentForm = ({
                     </div>
                 </div>
 
+                {/* Status */}
+                <div>
+                    <span className={lbl}><FaExchangeAlt className="text-brand-500" /> Status <span className="text-rose-500">*</span></span>
+                    <SelectBox
+                        value={formData.type}
+                        options={statusOptions}
+                        onChange={(v) => setFormData((prev) => ({ ...prev, type: v }))}
+                        placeholder="Select status..."
+                        disabled={!companyChosen}
+                    />
+                </div>
+
                 {/* Method */}
                 <div>
-                    <label className={lbl}><FaCreditCard className="text-brand-500" /> Payment Method <span className="text-rose-500">*</span></label>
-                    <select value={formData.paymentMethod} onChange={handleMethodChange} disabled={!companyChosen} className={`${inputCls} cursor-pointer`}>
-                        <option value="">Select method...</option>
-                        {accountTypes.map((type) => (
-                            <option key={type} value={type}>{type}</option>
-                        ))}
-                    </select>
+                    <span className={lbl}><FaCreditCard className="text-brand-500" /> Payment Method <span className="text-rose-500">*</span></span>
+                    <SelectBox
+                        value={formData.paymentMethod}
+                        options={methodOptions}
+                        onChange={handleMethodChange}
+                        placeholder="Select method..."
+                        disabled={!companyChosen}
+                    />
                 </div>
 
                 {/* Account */}
                 <div>
-                    <label className={lbl}><FaUniversity className="text-brand-500" /> Payment Account <span className="text-rose-500">*</span></label>
-                    <select
+                    <span className={lbl}><FaUniversity className="text-brand-500" /> Payment Account <span className="text-rose-500">*</span></span>
+                    <SelectBox
                         value={formData.accountKey}
-                        onChange={(e) => setFormData((prev) => ({ ...prev, accountKey: e.target.value }))}
+                        options={accountOptions}
+                        onChange={(v) => setFormData((prev) => ({ ...prev, accountKey: v }))}
+                        placeholder={formData.paymentMethod ? 'Select account...' : 'Select method first'}
                         disabled={!companyChosen || !formData.paymentMethod}
-                        className={`${inputCls} cursor-pointer`}
-                    >
-                        <option value="">{formData.paymentMethod ? 'Select account...' : 'Select method first'}</option>
-                        {uniqueAccounts.map((inv) => {
-                            const key = getAccountKey(inv);
-                            const label =
-                                inv.accountType === 'Bank'
-                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch})`
-                                    : inv.accountType === 'Mobile Banking'
-                                        ? `${inv.accountName} - ${inv.accountNumber}`
-                                        : 'Cash';
-                            return <option key={key} value={key}>{label}</option>;
-                        })}
-                    </select>
+                    />
                 </div>
 
                 {/* Amount */}

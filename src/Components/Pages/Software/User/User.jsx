@@ -2,12 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import UserForm from './UserForm';
+import AssignCompanyModal from './AssignCompanyModal';
+import { FaBuilding } from 'react-icons/fa';
 import useDraftState from '../../../../hooks/useDraftState';
 import { useClientAuth } from '../../../../hooks/ClientAuthContext';
 import useCan from '../../../../hooks/useCan';
 import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaPlus, FaUsers } from 'react-icons/fa';
 import { FiChevronDown, FiEdit3, FiTrash2 } from 'react-icons/fi';
-import { FaEllipsisV } from 'react-icons/fa';
+import { FaEllipsisV, FaSignOutAlt, FaMapMarkerAlt } from 'react-icons/fa';
 
 
 // "23/10/2026, 8:03:51 pm" -> "23 Oct 2026"
@@ -86,6 +88,7 @@ const StatusBadge = ({ active }) => (
 
 const User = () => {
     const [users, setUsers] = useState([]);
+    const [allRoles, setAllRoles] = useState([]);
     const { clientUser } = useClientAuth();
     const { canAdd, canEdit, canDelete } = useCan('user_list');
     // staff এর নিজের row (id বা email মিললে)
@@ -106,6 +109,16 @@ const User = () => {
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [isNameOpen, setIsNameOpen] = useState(false);
     const nameFilterRef = useRef(null);
+    const roleFilterRef = useRef(null);
+    const [isRoleOpen, setIsRoleOpen] = useState(false);
+    const statusFilterRef = useRef(null);
+    const [isStatusOpen, setIsStatusOpen] = useState(false);
+    const emailFilterRef = useRef(null);
+    const [isEmailOpen, setIsEmailOpen] = useState(false);
+    const phoneFilterRef = useRef(null);
+    const [isPhoneOpen, setIsPhoneOpen] = useState(false);
+    const addressFilterRef = useRef(null);
+    const [isAddressOpen, setIsAddressOpen] = useState(false);
 
     // Toast: Main.jsx এর Toaster ব্যবহার হয় (page এ নিজের Toaster নয়)
     const showToast = (message, type = 'success') => {
@@ -115,6 +128,11 @@ const User = () => {
 
     useEffect(() => {
         const handleOutside = (event) => {
+            if (roleFilterRef.current && !roleFilterRef.current.contains(event.target)) setIsRoleOpen(false);
+            if (statusFilterRef.current && !statusFilterRef.current.contains(event.target)) setIsStatusOpen(false);
+            if (emailFilterRef.current && !emailFilterRef.current.contains(event.target)) setIsEmailOpen(false);
+            if (phoneFilterRef.current && !phoneFilterRef.current.contains(event.target)) setIsPhoneOpen(false);
+            if (addressFilterRef.current && !addressFilterRef.current.contains(event.target)) setIsAddressOpen(false);
             if (nameFilterRef.current && !nameFilterRef.current.contains(event.target)) {
                 setIsNameOpen(false);
             }
@@ -133,16 +151,44 @@ const User = () => {
         setCurrentPage(1);
     };
 
-    const nameFilterOptions = users.filter((u) => {
-        const s = filters.name.toLowerCase();
-        return (
-            u.name?.toLowerCase().includes(s) ||
-            u.phone?.toLowerCase().includes(s) ||
-            u.email?.toLowerCase().includes(s)
-        );
-    });
+    const nameSelected =
+        !!filters.name && users.some((u) => (u.name || '').toLowerCase() === filters.name.toLowerCase());
+    const nameFilterOptions = nameSelected
+        ? users
+        : users.filter((u) => {
+            const s = filters.name.toLowerCase();
+            return (
+                u.name?.toLowerCase().includes(s) ||
+                u.phone?.toLowerCase().includes(s) ||
+                u.email?.toLowerCase().includes(s)
+            );
+        });
 
-    const roleOptions = [...new Set(users.map((u) => u.role).filter(Boolean))];
+    const emailSelected =
+        !!filters.email && users.some((u) => (u.email || '').toLowerCase() === filters.email.toLowerCase());
+    const emailOptions = users.filter(
+        (u) => u.email && (emailSelected || u.email.toLowerCase().includes(filters.email.toLowerCase()))
+    );
+    const phoneSelected =
+        !!filters.phone && users.some((u) => (u.phone || '').toLowerCase() === filters.phone.toLowerCase());
+    const phoneOptions = users.filter(
+        (u) => u.phone && (phoneSelected || u.phone.toLowerCase().includes(filters.phone.toLowerCase()))
+    );
+    const addressSelected =
+        !!filters.address && users.some((u) => (u.address || '').toLowerCase() === filters.address.toLowerCase());
+    const addressOptions = (() => {
+        const seen = new Set();
+        const out = [];
+        for (const u of users) {
+            const a = (u.address || '').trim();
+            if (!a || seen.has(a)) continue;
+            if (!addressSelected && !a.toLowerCase().includes(filters.address.toLowerCase())) continue;
+            seen.add(a);
+            out.push(u);
+        }
+        return out;
+    })();
+    const roleOptions = [...new Set(allRoles.map((r) => r.role).filter(Boolean))];
     const usedSlots = users.length + 1; // dealer নিজে ১ জন
     const limitReached = usedSlots >= userLimit;
     const overBy = Math.max(usedSlots - userLimit, 0); // আরও কতজন delete করতে হবে
@@ -206,6 +252,30 @@ const User = () => {
 
     // Action menu (position:fixed, table scroll এ কাটা পড়ে না)
     const [menu, setMenu] = useState(null); // { id, top, left }
+    const [assignUser, setAssignUser] = useState(null);
+    const [addressModal, setAddressModal] = useState(null); // { name, address }
+
+    const AddressCell = ({ name, address, limit = 22 }) => {
+        if (!address) return <span>N/A</span>;
+        const long = address.length > limit;
+        return (
+            <span className="inline-flex items-center gap-1.5 max-w-full">
+                <span className="truncate">{long ? `${address.slice(0, limit)}...` : address}</span>
+                {long && (
+                    <button
+                        type="button"
+                        aria-label="View full address"
+                        title="View full address"
+                        onClick={() => setAddressModal({ name, address })}
+                        className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 cursor-pointer"
+                    >
+                        <FaMapMarkerAlt size={10} />
+                    </button>
+                )}
+            </span>
+        );
+    };
+    const isSrUser = (u) => (u?.role || '').trim().toLowerCase() === 'sr';
 
     const tableSectionRef = useRef(null);
     const formSectionRef = useRef(null);
@@ -216,6 +286,11 @@ const User = () => {
             const response = await fetch('http://localhost:5000/user');
             const data = await response.json();
             setUsers(data);
+            try {
+                const roleRes = await fetch('http://localhost:5000/userRole');
+                const roleData = await roleRes.json();
+                if (Array.isArray(roleData)) setAllRoles(roleData);
+            } catch (e) { }
             try {
                 const meRes = await fetch('http://localhost:5000/client/me');
                 const me = await meRes.json();
@@ -256,9 +331,11 @@ const User = () => {
             return;
         }
         const r = e.currentTarget.getBoundingClientRect();
-        const h = 96;
-        const top = r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4;
-        const left = Math.max(8, Math.min(r.right - 144, window.innerWidth - 152));
+        const target = users.find((u) => u._id === id);
+        const h = isSrUser(target) ? 140 : 100;
+        const w = 192; // w-48
+        const top = r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4;
+        const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
         setMenu({ id, top, left });
     };
 
@@ -277,6 +354,19 @@ const User = () => {
         setTimeout(() => {
             formSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
         }, 100);
+    };
+
+    const handleAssignCompany = (user) => {
+        setMenu(null);
+        if (!canEdit) {
+            showToast('আপনার Edit করার অনুমতি নেই!', 'error');
+            return;
+        }
+        if (isOwnRow(user)) {
+            showToast('নিজের company assign করা যাবে না!', 'error');
+            return;
+        }
+        setAssignUser(user);
     };
 
     // Delete User Handler with SweetAlert2
@@ -380,7 +470,7 @@ const User = () => {
         if (filters.name && !user.name?.toLowerCase().includes(filters.name.toLowerCase())) return false;
         if (filters.email && !user.email?.toLowerCase().includes(filters.email.toLowerCase())) return false;
         if (filters.phone && !user.phone?.toLowerCase().includes(filters.phone.toLowerCase())) return false;
-        if (filters.role && user.role !== filters.role) return false;
+        if (filters.role && !(user.role || '').toLowerCase().includes(filters.role.toLowerCase())) return false;
         if (filters.address && !user.address?.toLowerCase().includes(filters.address.toLowerCase())) return false;
         if (filters.status !== '' && String(!!user.isActive) !== filters.status) return false;
         return true;
@@ -409,13 +499,14 @@ const User = () => {
                 disabled={!on}
                 onClick={() => on && handleForceLogoutUser(user)}
                 title={on ? 'Click to force logout' : 'Offline'}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${on
+                className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold ${on
                     ? 'bg-emerald-50 text-emerald-700 hover:bg-rose-50 hover:text-rose-700 cursor-pointer transition-colors'
                     : 'bg-slate-100 text-slate-500 cursor-default'
                     }`}
             >
                 <span className={`w-1.5 h-1.5 rounded-full ${on ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                 {on ? 'Logged In' : 'Logged Out'}
+                {on && <FaSignOutAlt size={10} className="opacity-70" />}
             </button>
         );
     };
@@ -479,13 +570,84 @@ const User = () => {
                 </div>
             )}
 
+            {addressModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4 animate-[fadeIn_.2s_ease-out]"
+                    onClick={() => setAddressModal(null)}
+                >
+                    <style>{`
+                        @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+                        @keyframes popIn { from { opacity: 0; transform: translateY(12px) scale(.96) } to { opacity: 1; transform: translateY(0) scale(1) } }
+                    `}</style>
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-[popIn_.25s_ease-out]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaMapMarkerAlt size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800">Address</h3>
+                                    <p className="text-xs text-slate-500 truncate">{addressModal.name}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setAddressModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700 leading-relaxed break-words max-h-[50vh] overflow-y-auto">
+                            {addressModal.address}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setAddressModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {assignUser && (
+                <AssignCompanyModal
+                    key={assignUser._id}
+                    user={assignUser}
+                    showToast={showToast}
+                    onClose={() => setAssignUser(null)}
+                    onSaved={(id, list) =>
+                        setUsers((prev) => prev.map((u) => (u._id === id ? { ...u, assignedCompanies: list } : u)))
+                    }
+                />
+            )}
+
             {/* Fixed action menu */}
             {menu && menuUser && (
                 <div
                     role="menu"
                     style={{ top: menu.top, left: menu.left }}
-                    className="action-menu-panel fixed z-[9999] w-36 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5"
+                    className="action-menu-panel fixed z-[9999] w-48 max-w-[calc(100vw-16px)] bg-white rounded-xl border border-slate-200 shadow-lg py-1.5"
                 >
+                    {isSrUser(menuUser) && (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleAssignCompany(menuUser)}
+                            className="w-full px-4 min-h-[40px] text-xs font-semibold text-brand-700 hover:bg-brand-50 flex items-center gap-2 cursor-pointer"
+                        >
+                            <FaBuilding className="w-3.5 h-3.5" /> Assign Company
+                            <span className="ml-auto px-1.5 py-px rounded-full bg-brand-100 text-[10px] font-bold">
+                                {menuUser.assignedCompanies?.length || 0}
+                            </span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         role="menuitem"
@@ -575,11 +737,11 @@ const User = () => {
                             <button
                                 type="button"
                                 onClick={() => setFiltersOpen((v) => !v)}
-                                className="lg:cursor-default flex items-center gap-2 text-sm font-bold text-slate-700 cursor-pointer min-h-[36px]"
+                                className="flex items-center gap-2 text-sm font-bold text-slate-700 cursor-pointer min-h-[36px]"
                                 aria-expanded={filtersOpen}
                             >
                                 <FaFilter className="text-brand-600" /> Filter &amp; Search
-                                <FiChevronDown className={`lg:hidden w-4 h-4 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+                                <FiChevronDown className={`w-4 h-4 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
                             </button>
                             <button
                                 type="button"
@@ -590,7 +752,7 @@ const User = () => {
                             </button>
                         </div>
 
-                       <div className={`${filtersOpen ? 'grid' : 'hidden'} lg:grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
                             <div className="relative" ref={nameFilterRef}>
                                 <label className="block text-slate-600 text-xs font-medium mb-1">Name</label>
                                 <div className="relative">
@@ -605,18 +767,21 @@ const User = () => {
                                         }}
                                         onFocus={() => setIsNameOpen(true)}
                                         autoComplete="off"
-                                        className={`${inputCls} pr-9`}
+                                        className={`${inputCls} pr-14`}
+                                    />
+                                    <FiChevronDown
+                                        className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isNameOpen ? 'rotate-180' : ''}`}
                                     />
                                     {filters.name && (
                                         <button
                                             type="button"
                                             aria-label="Clear name"
                                             onClick={() => {
-                                                setFilters({ ...filters, name: '' });
+                                                setFilters({ ...filters, name: '', phone: '' });
                                                 setCurrentPage(1);
                                                 setIsNameOpen(false);
                                             }}
-                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                            className="absolute right-8 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
                                         >
                                             <FaTimes size={12} />
                                         </button>
@@ -629,13 +794,20 @@ const User = () => {
                                                 <div
                                                     key={u._id}
                                                     onClick={() => {
-                                                        setFilters({ ...filters, name: u.name || '' });
+                                                        setFilters({ ...filters, name: u.name || '', phone: u.phone || '' });
                                                         setCurrentPage(1);
                                                         setIsNameOpen(false);
                                                     }}
                                                     className="px-3 py-2 hover:bg-brand-50 cursor-pointer border-b border-slate-100 last:border-none"
                                                 >
-                                                    <p className="text-xs font-semibold text-slate-800">{u.name}</p>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-xs font-semibold text-slate-800 truncate">{u.name}</p>
+                                                        {u.role && (
+                                                            <span className="shrink-0 px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full font-semibold text-[10px]">
+                                                                {u.role}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                                                         {u.phone ? `📞 ${u.phone}` : ''}{u.phone && u.email ? ' | ' : ''}{u.email ? `✉️ ${u.email}` : ''}
                                                     </p>
@@ -648,34 +820,288 @@ const User = () => {
                                 )}
                             </div>
 
-                            <div>
+                            <div className="relative" ref={emailFilterRef}>
                                 <label className="block text-slate-600 text-xs font-medium mb-1">Email</label>
-                                <input type="text" name="email" placeholder="Search email..." value={filters.email} onChange={handleFilterChange} className={inputCls} />
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        name="email"
+                                        placeholder="Search or select email..."
+                                        value={filters.email}
+                                        onChange={(e) => {
+                                            handleFilterChange(e);
+                                            setIsEmailOpen(true);
+                                        }}
+                                        onFocus={() => setIsEmailOpen(true)}
+                                        autoComplete="off"
+                                        className={`${inputCls} pr-14`}
+                                    />
+                                    <FiChevronDown
+                                        className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isEmailOpen ? 'rotate-180' : ''}`}
+                                    />
+                                    {filters.email && (
+                                        <button
+                                            type="button"
+                                            aria-label="Clear email"
+                                            onClick={() => {
+                                                setFilters({ ...filters, email: '' });
+                                                setCurrentPage(1);
+                                                setIsEmailOpen(false);
+                                            }}
+                                            className="absolute right-8 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                        >
+                                            <FaTimes size={12} />
+                                        </button>
+                                    )}
+                                </div>
+                                {isEmailOpen && (
+                                    <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                                        {emailOptions.length > 0 ? (
+                                            emailOptions.map((u) => (
+                                                <div
+                                                    key={u._id}
+                                                    onClick={() => {
+                                                        setFilters({ ...filters, email: u.email });
+                                                        setCurrentPage(1);
+                                                        setIsEmailOpen(false);
+                                                    }}
+                                                    className="px-3 py-2 hover:bg-brand-50 cursor-pointer border-b border-slate-100 last:border-none"
+                                                >
+                                                    <p className="text-xs font-semibold text-slate-800 truncate">{u.email}</p>
+                                                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                                                        <p className="text-[11px] text-slate-500 truncate">{u.name}</p>
+                                                        {u.role && (
+                                                            <span className="shrink-0 px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full font-semibold text-[10px]">
+                                                                {u.role}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="px-3 py-2 text-xs text-slate-400 text-center">No email found</div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
-                            <div>
+                            <div className="relative" ref={phoneFilterRef}>
                                 <label className="block text-slate-600 text-xs font-medium mb-1">Phone</label>
-                                <input type="text" name="phone" placeholder="Search phone..." value={filters.phone} onChange={handleFilterChange} className={inputCls} />
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        name="phone"
+                                        placeholder="Search or select phone..."
+                                        value={filters.phone}
+                                        onChange={(e) => {
+                                            handleFilterChange(e);
+                                            setIsPhoneOpen(true);
+                                        }}
+                                        onFocus={() => setIsPhoneOpen(true)}
+                                        autoComplete="off"
+                                        className={`${inputCls} pr-14`}
+                                    />
+                                    <FiChevronDown
+                                        className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isPhoneOpen ? 'rotate-180' : ''}`}
+                                    />
+                                    {filters.phone && (
+                                        <button
+                                            type="button"
+                                            aria-label="Clear phone"
+                                            onClick={() => {
+                                                setFilters({ ...filters, phone: '' });
+                                                setCurrentPage(1);
+                                                setIsPhoneOpen(false);
+                                            }}
+                                            className="absolute right-8 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                        >
+                                            <FaTimes size={12} />
+                                        </button>
+                                    )}
+                                </div>
+                                {isPhoneOpen && (
+                                    <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                                        {phoneOptions.length > 0 ? (
+                                            phoneOptions.map((u) => (
+                                                <div
+                                                    key={u._id}
+                                                    onClick={() => {
+                                                        setFilters({ ...filters, phone: u.phone });
+                                                        setCurrentPage(1);
+                                                        setIsPhoneOpen(false);
+                                                    }}
+                                                    className="px-3 py-2 hover:bg-brand-50 cursor-pointer border-b border-slate-100 last:border-none"
+                                                >
+                                                    <p className="text-xs font-semibold text-slate-800 truncate">{u.phone}</p>
+                                                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                                                        <p className="text-[11px] text-slate-500 truncate">{u.name}</p>
+                                                        {u.role && (
+                                                            <span className="shrink-0 px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full font-semibold text-[10px]">
+                                                                {u.role}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="px-3 py-2 text-xs text-slate-400 text-center">No phone found</div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                             <div>
                                 <label className="block text-slate-600 text-xs font-medium mb-1">Role</label>
-                                <select name="role" value={filters.role} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                    <option value="">All Roles</option>
-                                    {roleOptions.map((r) => (
-                                        <option key={r} value={r}>{r}</option>
-                                    ))}
-                                </select>
+                                <div className="relative" ref={roleFilterRef}>
+                                    <input
+                                        type="text"
+                                        name="role"
+                                        placeholder="Search or select role..."
+                                        value={filters.role}
+                                        onChange={(e) => {
+                                            handleFilterChange(e);
+                                            setIsRoleOpen(true);
+                                        }}
+                                        onFocus={() => setIsRoleOpen(true)}
+                                        autoComplete="off"
+                                        className={`${inputCls} pr-14`}
+                                    />
+                                    <FiChevronDown
+                                        className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isRoleOpen ? 'rotate-180' : ''}`}
+                                    />
+                                    {filters.role && (
+                                        <button
+                                            type="button"
+                                            aria-label="Clear role"
+                                            onClick={() => {
+                                                setFilters({ ...filters, role: '' });
+                                                setCurrentPage(1);
+                                                setIsRoleOpen(false);
+                                            }}
+                                            className="absolute right-8 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                        >
+                                            <FaTimes size={12} />
+                                        </button>
+                                    )}
+                                    {isRoleOpen && (
+                                        <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                                            {roleOptions.filter((r) => r.toLowerCase().includes(filters.role.toLowerCase())).length > 0 ? (
+                                                roleOptions
+                                                    .filter((r) => r.toLowerCase().includes(filters.role.toLowerCase()))
+                                                    .map((r) => (
+                                                        <div
+                                                            key={r}
+                                                            onClick={() => {
+                                                                setFilters({ ...filters, role: r });
+                                                                setCurrentPage(1);
+                                                                setIsRoleOpen(false);
+                                                            }}
+                                                            className="px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-brand-50 cursor-pointer border-b border-slate-100 last:border-none"
+                                                        >
+                                                            {r}
+                                                        </div>
+                                                    ))
+                                            ) : (
+                                                <div className="px-3 py-2.5 text-sm text-slate-400 text-center">No role found</div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                             <div>
                                 <label className="block text-slate-600 text-xs font-medium mb-1">Address</label>
-                                <input type="text" name="address" placeholder="Search address..." value={filters.address} onChange={handleFilterChange} className={inputCls} />
+                                <div className="relative" ref={addressFilterRef}>
+                                    <div className="relative">
+                                        <input
+                                            type="text"
+                                            name="address"
+                                            placeholder="Search or select address..."
+                                            value={filters.address}
+                                            onChange={(e) => {
+                                                handleFilterChange(e);
+                                                setIsAddressOpen(true);
+                                            }}
+                                            onFocus={() => setIsAddressOpen(true)}
+                                            autoComplete="off"
+                                            className={`${inputCls} pr-14`}
+                                        />
+                                        <FiChevronDown
+                                            className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isAddressOpen ? 'rotate-180' : ''}`}
+                                        />
+                                        {filters.address && (
+                                            <button
+                                                type="button"
+                                                aria-label="Clear address"
+                                                onClick={() => {
+                                                    setFilters({ ...filters, address: '' });
+                                                    setCurrentPage(1);
+                                                    setIsAddressOpen(false);
+                                                }}
+                                                className="absolute right-8 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                            >
+                                                <FaTimes size={12} />
+                                            </button>
+                                        )}
+                                    </div>
+                                    {isAddressOpen && (
+                                        <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                                            {addressOptions.length > 0 ? (
+                                                addressOptions.map((u) => (
+                                                    <div
+                                                        key={u._id}
+                                                        onClick={() => {
+                                                            setFilters({ ...filters, address: u.address });
+                                                            setCurrentPage(1);
+                                                            setIsAddressOpen(false);
+                                                        }}
+                                                        className="px-3 py-2 hover:bg-brand-50 cursor-pointer border-b border-slate-100 last:border-none"
+                                                    >
+                                                        <p className="text-xs font-semibold text-slate-800 truncate">
+                                                            {u.address.length > 60 ? `${u.address.slice(0, 60)}...` : u.address}
+                                                        </p>
+                                                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">{u.name}</p>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <div className="px-3 py-2 text-xs text-slate-400 text-center">No address found</div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                             <div>
                                 <label className="block text-slate-600 text-xs font-medium mb-1">Status</label>
-                                <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                    <option value="">All Status</option>
-                                    <option value="true">Active</option>
-                                    <option value="false">Inactive</option>
-                                </select>
+                                <div className="relative" ref={statusFilterRef}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsStatusOpen((v) => !v)}
+                                        className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+                                    >
+                                        <span className={filters.status === '' ? 'text-slate-500' : 'text-slate-800'}>
+                                            {filters.status === 'true' ? 'Active' : filters.status === 'false' ? 'Inactive' : 'All Status'}
+                                        </span>
+                                        <FiChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isStatusOpen ? 'rotate-180' : ''}`} />
+                                    </button>
+                                    {isStatusOpen && (
+                                        <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
+                                            {[
+                                                { value: '', label: 'All Status' },
+                                                { value: 'true', label: 'Active' },
+                                                { value: 'false', label: 'Inactive' },
+                                            ].map((o) => (
+                                                <div
+                                                    key={o.value}
+                                                    onClick={() => {
+                                                        setFilters({ ...filters, status: o.value });
+                                                        setCurrentPage(1);
+                                                        setIsStatusOpen(false);
+                                                    }}
+                                                    className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${filters.status === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                                                >
+                                                    {o.label}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -742,6 +1168,7 @@ const User = () => {
                                             {/* Left: info */}
                                             <div className="min-w-0 flex-1 flex flex-col justify-between gap-1">
                                                 <div className="flex items-center gap-1.5 min-w-0">
+                                                    <span className="shrink-0 text-[11px] font-bold text-slate-400">{indexOfFirstItem + index + 1}.</span>
                                                     <p className="font-bold text-[13px] text-brand-700 truncate leading-tight min-w-0">{user.name}</p>
                                                     <span className="shrink-0 px-1.5 py-px bg-brand-50 text-brand-700 rounded-full font-bold text-[9.5px] leading-tight">
                                                         {user.role}
@@ -753,10 +1180,10 @@ const User = () => {
                                                 <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                                     ✉️ {user.email || 'N/A'}
                                                 </p>
-                                                <p className="text-[10.5px] text-slate-500 leading-snug truncate">
-                                                    <span className="uppercase text-slate-400 font-bold">📍 </span>
-                                                    {user.address || 'N/A'}
-                                                </p>
+                                                <div className="text-[10.5px] text-slate-500 leading-snug flex items-center gap-1 min-w-0">
+                                                    <span className="shrink-0">📍</span>
+                                                    <AddressCell name={user.name} address={user.address} limit={20} />
+                                                </div>
                                                 <p className="text-[10px] text-slate-400 leading-snug truncate">
                                                     <span className="uppercase font-bold">Created: </span>
                                                     {formatCreatedDate(user.createdAt) || 'N/A'}
@@ -764,7 +1191,7 @@ const User = () => {
                                             </div>
 
                                             {/* Right: actions + status */}
-                                            <div className="shrink-0 w-[104px] flex flex-col items-end justify-between gap-1.5">
+                                            <div className="shrink-0 w-[118px] flex flex-col items-end justify-between gap-1.5">
                                                 <ActionBtnCompact user={user} />
                                                 <div className="flex flex-col items-end gap-1">
                                                     <StatusBadge active={user.isActive} />
@@ -790,7 +1217,10 @@ const User = () => {
                                                 </p>
                                                 <p className="text-[10.5px] text-amber-900/70 leading-snug truncate">✉️ {clientUser.email}</p>
                                                 {clientUser.address && (
-                                                    <p className="text-[10.5px] text-amber-900/70 leading-snug truncate">📍 {clientUser.address}</p>
+                                                    <div className="text-[10.5px] text-amber-900/70 leading-snug flex items-center gap-1 min-w-0">
+                                                        <span className="shrink-0">📍</span>
+                                                        <AddressCell name={clientUser.name} address={clientUser.address} limit={20} />
+                                                    </div>
                                                 )}
                                                 {superCreated && (
                                                     <p className="text-[10px] text-amber-900/60 leading-snug truncate">
@@ -852,7 +1282,7 @@ const User = () => {
                                                 <td className="py-3 px-4 text-slate-600">{user.email}</td>
                                                 <td className="py-3 px-4 text-slate-600">{user.phone || 'N/A'}</td>
                                                 <td className="py-3 px-4"><RoleBadge>{user.role}</RoleBadge></td>
-                                                <td className="py-3 px-4 text-slate-600">{user.address || 'N/A'}</td>
+                                                <td className="py-3 px-4 text-slate-600 max-w-[200px]"><AddressCell name={user.name} address={user.address} limit={24} /></td>
                                                 <td className="py-3 px-4"><StatusBadge active={user.isActive} /></td>
                                                 <td className="py-3 px-4"><LoginBadge user={user} /></td>
                                                 <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">{formatCreatedDate(user.createdAt)}</td>
@@ -869,7 +1299,7 @@ const User = () => {
                                                 <td className="py-3 px-4">
                                                     <span className="px-2.5 py-0.5 bg-amber-500 text-white rounded-full font-bold text-xs">Super Admin</span>
                                                 </td>
-                                                <td className="py-3 px-4 text-amber-900/80">{clientUser.address || 'N/A'}</td>
+                                                <td className="py-3 px-4 text-amber-900/80 max-w-[200px]"><AddressCell name={clientUser.name} address={clientUser.address} limit={24} /></td>
                                                 <td className="py-3 px-4"><StatusBadge active={clientUser.isActive} /></td>
                                                 <td className="py-3 px-4">
                                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">

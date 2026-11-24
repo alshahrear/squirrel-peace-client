@@ -1,15 +1,15 @@
+// OpeningInvestment.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import InvestmentForm from './InvestmentForm';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
 import AdjustmentForm from './Adjustment';
-import HistoryAdjustment from './HistoryAdjustment'; // HistoryAdjustment কম্পোনেন্ট ইম্পোর্ট করা হলো
+import HistoryAdjustment from './HistoryAdjustment';
 import {
     FiPlus,
     FiX,
     FiSearch,
-    FiEdit3,
     FiTrash2,
     FiEye,
     FiRotateCcw,
@@ -17,14 +17,220 @@ import {
     FiChevronLeft,
     FiChevronRight,
     FiSliders,
-    FiClock, // হিস্ট্রির জন্য আইকন ইম্পোর্ট করা হলো
-    FiPieChart // Breakdown আইকন ইম্পোর্ট করা হলো
+    FiClock,
+    FiPieChart,
+    FiMoreVertical,
+    FiHash,
+    FiMapPin,
+    FiCheckCircle,
+    FiAlertCircle,
 } from 'react-icons/fi';
+import { FaFilter } from 'react-icons/fa';
 import { IoWalletOutline } from 'react-icons/io5';
+import { DateInput } from '../../Product/ProductUi';
+
+const parseToLocalDate = (dateStr) => {
+    if (!dateStr) return null;
+    const datePart = String(dateStr).split(',')[0].trim();
+    if (datePart.includes('/')) {
+        const [d, m, y] = datePart.split('/');
+        if (!d || !m || !y) return null;
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
+        const [y, m, d] = datePart.split('-');
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    const parsed = new Date(datePart);
+    return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+};
+
+const inputCls =
+    'w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition';
+const labelCls = 'block text-xs font-medium text-slate-600 mb-1.5';
+
+const fmt = (n) => Number(n || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
+const money = (n) => `${Number(n) < 0 ? '-' : ''}৳${fmt(Math.abs(Number(n) || 0))}`;
+
+const TYPE_TONE = {
+    'Mobile Banking': 'bg-amber-50 text-amber-700',
+    Bank: 'bg-indigo-50 text-indigo-700',
+    Cash: 'bg-emerald-50 text-emerald-700',
+};
+const TYPE_BAR = {
+    'Mobile Banking': 'bg-amber-500',
+    Bank: 'bg-indigo-500',
+    Cash: 'bg-emerald-500',
+};
+
+const TypePill = ({ type }) => (
+    <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${TYPE_TONE[type] || 'bg-slate-100 text-slate-600'}`}
+    >
+        {type || 'N/A'}
+    </span>
+);
+
+const PopStyle = () => (
+    <style>{`@keyframes pdpop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}.pd-pop{animation:pdpop .18s ease-out}@media (prefers-reduced-motion:reduce){.pd-pop{animation:none}}`}</style>
+);
+
+const pgBtn =
+    'inline-flex items-center gap-1 px-3 h-9 rounded-xl text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-700 hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer';
+
+const Pager = ({ page, total, onChange }) => (
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <span className="text-xs text-slate-500">
+            Page <b className="text-slate-700">{page}</b> of <b className="text-slate-700">{total}</b>
+        </span>
+        <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => onChange(page - 1)} disabled={page === 1} className={pgBtn}>
+                <FiChevronLeft size={12} /> Prev
+            </button>
+            <div className="hidden sm:flex items-center gap-1">
+                {[...Array(total)].map((_, i) => {
+                    const n = i + 1;
+                    if (n === 1 || n === total || (n >= page - 1 && n <= page + 1)) {
+                        return (
+                            <button
+                                key={n}
+                                type="button"
+                                onClick={() => onChange(n)}
+                                className={`w-9 h-9 rounded-xl text-xs font-bold cursor-pointer ${page === n
+                                    ? 'bg-brand-600 text-white'
+                                    : 'bg-slate-50 text-slate-700 border border-slate-300 hover:bg-brand-50'
+                                    }`}
+                            >
+                                {n}
+                            </button>
+                        );
+                    }
+                    if (n === page - 2 || n === page + 2) return <span key={n} className="text-slate-400 px-1">...</span>;
+                    return null;
+                })}
+            </div>
+            <button type="button" onClick={() => onChange(page + 1)} disabled={page === total} className={pgBtn}>
+                Next <FiChevronRight size={12} />
+            </button>
+        </div>
+    </div>
+);
+
+const MENU_TONES = {
+    brand: 'text-slate-700 hover:bg-brand-50 hover:text-brand-700',
+    rose: 'text-rose-600 hover:bg-rose-50',
+};
+
+// Row action menu: position:fixed, table scroll এ কাটা পড়ে না
+const RowMenu = ({ items, compact = false }) => {
+    const [pos, setPos] = useState(null);
+    const btnRef = useRef(null);
+
+    useEffect(() => {
+        if (!pos) return undefined;
+        const close = () => setPos(null);
+        const down = (e) => {
+            if (!e.target.closest('.row-menu-panel') && !btnRef.current?.contains(e.target)) setPos(null);
+        };
+        document.addEventListener('mousedown', down);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            document.removeEventListener('mousedown', down);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [pos]);
+
+    const toggle = () => {
+        if (pos) return setPos(null);
+        const r = btnRef.current.getBoundingClientRect();
+        const h = items.length * 40 + 12;
+        const top = r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4;
+        const left = Math.max(8, Math.min(r.right - 160, window.innerWidth - 168));
+        setPos({ top, left });
+    };
+
+    return (
+        <>
+            <button
+                ref={btnRef}
+                type="button"
+                onClick={toggle}
+                aria-haspopup="menu"
+                aria-expanded={!!pos}
+                aria-label="Actions"
+                className={
+                    compact
+                        ? 'inline-flex items-center justify-center w-6 h-6 shrink-0 bg-slate-50 border border-slate-300 text-slate-600 hover:bg-brand-50 hover:text-brand-700 rounded-lg cursor-pointer'
+                        : 'inline-flex items-center gap-1.5 px-3 h-9 bg-slate-50 border border-slate-300 text-slate-700 hover:bg-brand-50 hover:text-brand-700 rounded-xl text-xs font-semibold cursor-pointer'
+                }
+            >
+                {compact ? (
+                    <FiMoreVertical size={13} />
+                ) : (
+                    <>
+                        Actions
+                        <FiChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${pos ? 'rotate-180' : ''}`} />
+                    </>
+                )}
+            </button>
+            {pos && (
+                <div
+                    role="menu"
+                    style={{ top: pos.top, left: pos.left }}
+                    className="row-menu-panel pd-pop fixed z-[9999] w-40 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5"
+                >
+                    {items.map((it) => (
+                        <button
+                            key={it.label}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setPos(null);
+                                it.onClick();
+                            }}
+                            className={`w-full px-4 min-h-[40px] text-xs font-semibold flex items-center gap-2 cursor-pointer ${MENU_TONES[it.tone || 'brand']}`}
+                        >
+                            {it.icon} {it.label}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </>
+    );
+};
+
+const ModalShell = ({ title, icon, onClose, maxW = 'sm:max-w-2xl', children }) => (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/40" onClick={onClose}>
+        <div
+            onClick={(e) => e.stopPropagation()}
+            className={`pd-pop bg-white w-full ${maxW} rounded-t-2xl sm:rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]`}
+        >
+            <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 border-b border-slate-200 bg-brand-50/60">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-9 h-9 shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center text-base">
+                        {icon}
+                    </span>
+                    <h3 className="text-sm sm:text-base font-bold text-slate-800 truncate">{title}</h3>
+                </div>
+                <button
+                    type="button"
+                    aria-label="Close"
+                    onClick={onClose}
+                    className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-600 cursor-pointer"
+                >
+                    <FiX className="w-4 h-4" />
+                </button>
+            </div>
+            <div className="p-3 sm:p-5 overflow-y-auto">{children}</div>
+        </div>
+    </div>
+);
 
 const OpeningInvestment = () => {
     const [investments, setInvestments] = useState([]);
-    const { canAdd, canEdit, canDelete } = useCan('account_investment');
+    const { canAdd, canDelete } = useCan('account_investment');
     const [loading, setLoading] = useState(true);
     const [toast, setToast] = useState({ show: false, message: '', type: '' });
 
@@ -37,6 +243,9 @@ const OpeningInvestment = () => {
     const [searchName, setSearchName] = useState('');
     const [searchNumber, setSearchNumber] = useState('');
     const [searchBranch, setSearchBranch] = useState('');
+    const [searchStartDate, setSearchStartDate] = useState('');
+    const [searchEndDate, setSearchEndDate] = useState('');
+    const [filtersOpen, setFiltersOpen] = useState(false);
 
     // Form & Edit Modal States
     const [showForm, setShowForm] = useDraftState('investmentFormOpen', false);
@@ -48,31 +257,17 @@ const OpeningInvestment = () => {
     const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
     const [selectedInvestmentForAdjustment, setSelectedInvestmentForAdjustment] = useState(null);
 
-    // History Modal State & Selected Item (নতুন যোগ করা হলো)
+    // History Modal State & Selected Item
     const [showHistoryModal, setShowHistoryModal] = useState(false);
     const [selectedInvestmentForHistory, setSelectedInvestmentForHistory] = useState(null);
 
-    // Active Action Dropdown State
-    const [activeDropdownId, setActiveDropdownId] = useState(null);
-
-    // Breakdown Modal States (নতুন যোগ করা হলো)
+    // Breakdown Modal States
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [breakdownVisible, setBreakdownVisible] = useState(false);
 
     // Table and Top section refs for auto scrolling
     const tableSectionRef = useRef(null);
     const topSectionRef = useRef(null);
-
-    // বাইরে কোথাও ক্লিক করলে ড্রপডাউন বন্ধ করার জন্য
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (!event.target.closest('.action-dropdown-container')) {
-                setActiveDropdownId(null);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
 
     // Fetch Investments
     const fetchInvestments = async () => {
@@ -102,12 +297,12 @@ const OpeningInvestment = () => {
 
     // প্রতিটা investment row-এর remaining amount হিসাব করার ফাংশন
     const getRemainingAmount = (investment) => {
-        const relatedAdjustments = adjustments.filter(adj => adj.adjustmentID === investment._id);
+        const relatedAdjustments = adjustments.filter((adj) => adj.adjustmentID === investment._id);
         const totalDeposit = relatedAdjustments
-            .filter(adj => adj.mode === 'Deposit')
+            .filter((adj) => adj.mode === 'Deposit')
             .reduce((sum, adj) => sum + Number(adj.amount || 0), 0);
         const totalWithdraw = relatedAdjustments
-            .filter(adj => adj.mode === 'Withdraw')
+            .filter((adj) => adj.mode === 'Withdraw')
             .reduce((sum, adj) => sum + Number(adj.amount || 0), 0);
         return Number(investment.amount || 0) + totalDeposit - totalWithdraw;
     };
@@ -115,6 +310,7 @@ const OpeningInvestment = () => {
     useEffect(() => {
         fetchInvestments();
         fetchAdjustments();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const showToast = (message, type = 'success') => {
@@ -131,7 +327,10 @@ const OpeningInvestment = () => {
     };
 
     const handleToggleForm = () => {
-        if (!showForm && !canAdd) { showToast('আপনার Add করার অনুমতি নেই!', 'error'); return; }
+        if (!showForm && !canAdd) {
+            showToast('আপনার Add করার অনুমতি নেই!', 'error');
+            return;
+        }
         if (showForm) {
             setEditingInvestment(null);
             setShowForm(false);
@@ -150,32 +349,40 @@ const OpeningInvestment = () => {
         setSearchNumber('');
         setSearchBranch('');
         setCurrentPage(1);
+        setSearchStartDate('');
+        setSearchEndDate('');
         showToast('Filters cleared successfully!', 'success');
     };
 
     const handleViewNote = (note) => {
+        const safe = String(note || 'No note available for this record.')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
         Swal.fire({
-            title: '<span class="text-xl font-bold text-gray-800">Investment Note</span>',
-            html: `<div class="p-2 text-gray-600 bg-gray-50 rounded-xl border border-gray-100 max-h-60 overflow-y-auto text-left leading-relaxed">${note || 'No note available for this record.'}</div>`,
+            title: '<span style="font-size:18px;font-weight:700;color:#1e293b">Investment Note</span>',
+            html: `<div style="padding:12px;color:#475569;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;max-height:240px;overflow-y:auto;text-align:left;line-height:1.6;font-size:14px;word-break:break-word">${safe}</div>`,
             confirmButtonText: 'Close',
-            confirmButtonColor: '#4f46e5',
-            customClass: {
-                popup: 'rounded-3xl shadow-2xl border border-white'
-            }
+            confirmButtonColor: '#4a58e6',
+            width: 420,
+            customClass: { popup: 'rounded-2xl' },
         });
     };
 
     const handleDelete = async (id) => {
-        if (!canDelete) { showToast('আপনার Delete করার অনুমতি নেই!', 'error'); return; }
-        setActiveDropdownId(null);
+        if (!canDelete) {
+            showToast('আপনার Delete করার অনুমতি নেই!', 'error');
+            return;
+        }
         Swal.fire({
             title: 'Are you sure?',
             text: "You won't be able to revert this!",
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#4f46e5',
-            cancelButtonColor: '#f43f5e',
-            confirmButtonText: 'Yes, delete it!'
+            confirmButtonColor: '#e11d48',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Yes, delete it!',
+            customClass: { popup: 'rounded-2xl' },
         }).then(async (result) => {
             if (result.isConfirmed) {
                 try {
@@ -185,7 +392,7 @@ const OpeningInvestment = () => {
 
                     if (response.ok) {
                         showToast('Investment deleted successfully!', 'success');
-                        setInvestments(prev => prev.filter(item => item._id !== id));
+                        setInvestments((prev) => prev.filter((item) => item._id !== id));
                     } else {
                         showToast('Failed to delete investment!', 'error');
                     }
@@ -197,7 +404,32 @@ const OpeningInvestment = () => {
         });
     };
 
-    const uniqueAccountTypes = [...new Set(investments.map(item => item.accountType).filter(Boolean))];
+    const handleAdjustClick = (item) => {
+        if (!canAdd) {
+            showToast('আপনার Add করার অনুমতি নেই!', 'error');
+            return;
+        }
+        setSelectedInvestmentForAdjustment(item);
+        setShowAdjustmentModal(true);
+    };
+
+    const menuItems = (item) => {
+        const list = [
+            { label: 'Adjustment', icon: <FiSliders className="w-3.5 h-3.5 text-pink-500" />, onClick: () => handleAdjustClick(item) },
+            {
+                label: 'History',
+                icon: <FiClock className="w-3.5 h-3.5 text-purple-500" />,
+                onClick: () => {
+                    setSelectedInvestmentForHistory(item);
+                    setShowHistoryModal(true);
+                },
+            },
+        ];
+        list.push({ label: 'Delete', icon: <FiTrash2 className="w-3.5 h-3.5" />, tone: 'rose', onClick: () => handleDelete(item._id) });
+        return list;
+    };
+
+    const uniqueAccountTypes = [...new Set(investments.map((item) => item.accountType).filter(Boolean))];
 
     const filteredInvestments = [...investments].reverse().filter((item) => {
         const typeMatch = searchType === '' || item.accountType?.toLowerCase() === searchType.toLowerCase();
@@ -214,23 +446,41 @@ const OpeningInvestment = () => {
         const itemBranch = (item.accountBranch || '').toLowerCase();
         const branchMatch = itemBranch.includes(branchQuery);
 
-        return typeMatch && nameMatch && numberMatch && branchMatch;
+        let dateMatch = true;
+        if (searchStartDate || searchEndDate) {
+            const itemDate = parseToLocalDate(item.date);
+            if (!itemDate) {
+                dateMatch = false;
+            } else {
+                if (searchStartDate) {
+                    const s = parseToLocalDate(searchStartDate);
+                    if (s && itemDate < s) dateMatch = false;
+                }
+                if (searchEndDate) {
+                    const e = parseToLocalDate(searchEndDate);
+                    if (e && itemDate > e) dateMatch = false;
+                }
+            }
+        }
+
+        return typeMatch && nameMatch && numberMatch && branchMatch && dateMatch;
     });
+
+    const activeCount = [searchType, searchName, searchNumber, searchBranch, searchStartDate, searchEndDate].filter(Boolean).length;
 
     // Pagination Calculations
     const totalPages = Math.ceil(filteredInvestments.length / itemsPerPage) || 1;
-    const indexOfLastItem = currentPage * itemsPerPage;
+    const safePage = Math.min(currentPage, totalPages);
+    const indexOfLastItem = safePage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentInvestments = filteredInvestments.slice(indexOfFirstItem, indexOfLastItem);
 
-    // Handle page change
     const handlePageChange = (pageNumber) => {
         if (pageNumber >= 1 && pageNumber <= totalPages) {
             setCurrentPage(pageNumber);
         }
     };
 
-    // Open/close breakdown modal with smooth animation (নতুন যোগ করা হলো)
     const openBreakdown = () => {
         setShowBreakdown(true);
         setTimeout(() => setBreakdownVisible(true), 10);
@@ -241,10 +491,7 @@ const OpeningInvestment = () => {
         setTimeout(() => setShowBreakdown(false), 250);
     };
 
-    // Investment Breakdown Calculation (নতুন যোগ করা হলো)
-    // - accountType wise total (Cash, Mobile Banking, Bank ...) — remaining amount ভিত্তিক
-    // - Mobile Banking er khetre accountName (Bkash/Nagad) + accountNumber onujayi sub-group
-    // - Bank er khetre bankName/accountName + accountNumber onujayi sub-group
+    // Investment Breakdown Calculation
     const getInvestmentBreakdown = () => {
         const groups = {};
 
@@ -264,35 +511,22 @@ const OpeningInvestment = () => {
             if (normalizedType === 'mobile banking') {
                 const provider = item.accountName?.trim();
                 const number = item.accountNumber?.trim();
-                if (provider && number) {
-                    subKey = `${provider} (${number})`;
-                } else if (provider) {
-                    subKey = provider;
-                } else if (number) {
-                    subKey = number;
-                }
+                if (provider && number) subKey = `${provider} (${number})`;
+                else if (provider) subKey = provider;
+                else if (number) subKey = number;
             } else if (normalizedType === 'bank') {
                 const bank = item.bankName?.trim() || item.accountName?.trim();
                 const number = item.accountNumber?.trim();
-                if (bank && number) {
-                    subKey = `${bank} (${number})`;
-                } else if (bank) {
-                    subKey = bank;
-                } else if (number) {
-                    subKey = number;
-                }
+                if (bank && number) subKey = `${bank} (${number})`;
+                else if (bank) subKey = bank;
+                else if (number) subKey = number;
             } else if (normalizedType !== 'cash') {
                 const fallbackName = item.bankName?.trim() || item.accountName?.trim();
                 const number = item.accountNumber?.trim();
-                if (fallbackName && number) {
-                    subKey = `${fallbackName} (${number})`;
-                } else if (fallbackName) {
-                    subKey = fallbackName;
-                } else if (number) {
-                    subKey = number;
-                }
+                if (fallbackName && number) subKey = `${fallbackName} (${number})`;
+                else if (fallbackName) subKey = fallbackName;
+                else if (number) subKey = number;
             }
-            // Cash hole subKey empty thakbe, tai sub-breakdown dekhabe na
 
             if (subKey) {
                 groups[type].subGroups[subKey] = (groups[type].subGroups[subKey] || 0) + amount;
@@ -305,57 +539,84 @@ const OpeningInvestment = () => {
     const breakdown = getInvestmentBreakdown();
     const grandTotal = filteredInvestments.reduce((sum, item) => sum + getRemainingAmount(item), 0);
 
-    return (
-        <div ref={topSectionRef} className="p-4 md:p-6 relative">
+    const noteBtn = (item, full = false) => (
+        <button
+            type="button"
+            onClick={() => handleViewNote(item.note)}
+            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-9 px-3 text-xs' : 'h-6 px-2 text-[10px] flex-1'
+                }`}
+        >
+            <FiEye className={full ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+            Note
+        </button>
+    );
 
+    return (
+        <div ref={topSectionRef} className="min-h-screen p-3 sm:p-5 md:p-8 relative">
+            <PopStyle />
+
+            {/* Toast */}
             {toast.show && (
-                <div className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-5 py-4 rounded-2xl shadow-2xl text-white font-medium transition-all duration-300 transform translate-y-0 ${toast.type === 'success' ? 'bg-gradient-to-r from-emerald-500 to-teal-600' : 'bg-gradient-to-r from-rose-500 to-red-600'}`}>
-                    <span>{toast.message}</span>
+                <div
+                    className={`pd-pop fixed top-4 left-3 right-3 sm:left-auto sm:right-6 sm:top-6 z-[9999] sm:max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-xl text-white text-sm font-semibold shadow-lg ${toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
+                        }`}
+                >
+                    {toast.type === 'success' ? <FiCheckCircle className="w-4 h-4 shrink-0" /> : <FiAlertCircle className="w-4 h-4 shrink-0" />}
+                    <span className="break-words min-w-0">{toast.message}</span>
                 </div>
             )}
 
-            {/* Investment Breakdown Modal (নতুন যোগ করা হলো) */}
+            {/* Breakdown Modal */}
             {showBreakdown && (
                 <div
-                    className={`fixed inset-0 z-[60] flex items-center justify-center p-4 transition-all duration-300 ${breakdownVisible ? 'bg-black/40 backdrop-blur-sm opacity-100' : 'bg-black/0 opacity-0'}`}
+                    className={`fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 transition-all duration-300 ${breakdownVisible ? 'bg-black/40 opacity-100' : 'bg-black/0 opacity-0'
+                        }`}
                     onClick={closeBreakdown}
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className={`bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-white overflow-hidden transform transition-all duration-300 ${breakdownVisible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-4'}`}
+                        className={`bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] transform transition-all duration-300 ${breakdownVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
+                            }`}
                     >
-                        {/* Modal Header */}
-                        <div className="bg-gradient-to-r from-indigo-600 to-pink-600 px-6 py-5 flex items-center justify-between">
-                            <div>
-                                <h3 className="text-lg font-bold text-white">Investment Breakdown</h3>
-                                <p className="text-indigo-100 text-xs mt-0.5">Source wise total balance</p>
+                        <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-slate-200 bg-brand-50/60">
+                            <div className="min-w-0">
+                                <h3 className="text-base font-bold text-slate-800">Investment Breakdown</h3>
+                                <p className="text-xs text-slate-500">Source wise total balance</p>
                             </div>
                             <button
+                                type="button"
+                                aria-label="Close"
                                 onClick={closeBreakdown}
-                                className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-xl transition duration-200 cursor-pointer"
+                                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-600 cursor-pointer"
                             >
                                 <FiX className="w-4 h-4" />
                             </button>
                         </div>
 
-                        {/* Modal Body */}
-                        <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+                        <div className="p-3 sm:p-4 space-y-2.5 overflow-y-auto">
                             {Object.keys(breakdown).length === 0 ? (
-                                <div className="text-center py-10 text-gray-400 font-medium">No data to show!</div>
+                                <div className="text-center py-10 text-slate-400 text-sm">No data to show!</div>
                             ) : (
                                 Object.entries(breakdown).map(([type, data]) => (
-                                    <div key={type} className="bg-gray-50/70 rounded-2xl border border-gray-100 p-4">
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-bold text-gray-800 text-sm">{type}</span>
-                                            <span className="font-bold text-emerald-600 text-sm">৳ {data.total.toLocaleString()}</span>
+                                    <div key={type} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span className={`w-1.5 h-6 rounded-full ${TYPE_BAR[type] || 'bg-slate-400'}`} />
+                                                <span className="font-bold text-slate-800 text-sm truncate">{type}</span>
+                                            </div>
+                                            <span className={`font-extrabold text-sm whitespace-nowrap ${data.total < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                                {money(data.total)}
+                                            </span>
                                         </div>
 
                                         {Object.keys(data.subGroups).length > 0 && (
-                                            <div className="mt-3 space-y-1.5 pl-3 border-l-2 border-indigo-100">
+                                            <div className="mt-2.5 space-y-1">
                                                 {Object.entries(data.subGroups).map(([subKey, subAmount]) => (
-                                                    <div key={subKey} className="flex items-center justify-between text-xs text-gray-600">
-                                                        <span className="font-medium">{subKey}</span>
-                                                        <span className="font-semibold text-gray-700">৳ {subAmount.toLocaleString()}</span>
+                                                    <div key={subKey} className="flex items-center justify-between gap-3 p-2 rounded-lg bg-white border border-slate-100 text-xs">
+                                                        <span className="font-semibold text-slate-700 break-words min-w-0">{subKey}</span>
+                                                        <span className={`font-bold whitespace-nowrap ${subAmount < 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                                                            {money(subAmount)}
+                                                        </span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -365,45 +626,49 @@ const OpeningInvestment = () => {
                             )}
                         </div>
 
-                        {/* Modal Footer */}
-                        <div className="px-6 py-4 bg-indigo-50/60 border-t border-indigo-100 flex items-center justify-between">
-                            <span className="text-sm font-bold text-gray-700">Grand Total</span>
-                            <span className="text-lg font-extrabold text-indigo-700">৳ {grandTotal.toLocaleString()}</span>
+                        <div className="px-4 sm:px-5 py-3 bg-brand-50/60 border-t border-slate-200 flex items-center justify-between">
+                            <span className="text-sm font-bold text-slate-700">Grand Total</span>
+                            <span className={`text-base sm:text-lg font-extrabold ${grandTotal < 0 ? 'text-rose-600' : 'text-brand-700'}`}>
+                                {money(grandTotal)}
+                            </span>
                         </div>
                     </div>
                 </div>
             )}
 
-            <div className="max-w-7xl mx-auto space-y-8">
-
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white flex flex-col md:flex-row justify-between items-center gap-4">
-                    <div>
-                        <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                            Opening Investment
-                        </h2>
-                        <p className="text-gray-500 text-sm mt-1">Manage all opening investments and account records</p>
+            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <IoWalletOutline size={20} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Opening Investment</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage all opening investments and account records</p>
+                        </div>
                     </div>
-
                     <button
+                        type="button"
                         onClick={handleToggleForm}
-                        className="px-6 py-3.5 bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-700 hover:to-pink-700 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 transition duration-300 cursor-pointer whitespace-nowrap flex items-center justify-center gap-2"
+                        className={`inline-flex items-center justify-center gap-2 px-5 min-h-[44px] w-full sm:w-auto whitespace-nowrap text-sm font-semibold rounded-xl cursor-pointer text-white ${showForm ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-600 hover:bg-brand-700'
+                            }`}
                     >
                         {showForm ? (
                             <>
-                                <FiX className="w-5 h-5" />
-                                Close Form
+                                <FiX className="w-4 h-4" /> Close Form
                             </>
                         ) : (
                             <>
-                                <FiPlus className="w-5 h-5" />
-                                Add New Investment
+                                <FiPlus className="w-4 h-4" /> Add New Investment
                             </>
                         )}
                     </button>
                 </div>
 
+                {/* Form */}
                 {showForm && !loading && (
-                    <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white transition-all duration-300">
+                    <div className="pd-pop bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
                         <InvestmentForm
                             key={editingInvestment?._id || 'new'}
                             fetchInvestments={fetchInvestments}
@@ -417,359 +682,294 @@ const OpeningInvestment = () => {
                     </div>
                 )}
 
-                <div ref={tableSectionRef} className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white space-y-6">
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FiChevronDown className={`lg:hidden w-4 h-4 text-slate-400 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FiRotateCcw size={13} /> Clear
+                        </button>
+                    </div>
 
-                    <div className="flex flex-col gap-4">
-                        <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                            <div className="flex flex-wrap items-center gap-3">
-                                <h3 className="text-xl font-bold text-gray-800">Investment Records</h3>
-                                <span className="px-3 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs rounded-full shadow-sm">
-                                    Showing: {filteredInvestments.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredInvestments.length)}` : 0} of {filteredInvestments.length} ({investments.length} total)
-                                </span>
-                                <span className="px-3 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 font-bold text-xs rounded-full shadow-sm">
-                                    Total Balance: ৳ {grandTotal.toLocaleString()}
-                                </span>
-                                <button
-                                    onClick={openBreakdown}
-                                    className="inline-flex items-center gap-1.5 px-3.5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-full shadow-sm transition duration-200 cursor-pointer"
-                                    title="View Investment Breakdown"
-                                >
-                                    <FiPieChart className="w-3.5 h-3.5" />
-                                    Breakdown
-                                </button>
-                            </div>
-
-                            <button
-                                onClick={handleClearFilters}
-                                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-xl transition duration-200 flex items-center gap-1.5 cursor-pointer shadow-sm border border-gray-200"
-                                title="Clear all search filters"
+                    <div className={`${filtersOpen ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput
+                                name="startDate"
+                                value={searchStartDate}
+                                onChange={(e) => {
+                                    setSearchStartDate(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="Start date"
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput
+                                name="endDate"
+                                value={searchEndDate}
+                                onChange={(e) => {
+                                    setSearchEndDate(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="End date"
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Account Type</label>
+                            <select
+                                value={searchType}
+                                onChange={(e) => {
+                                    setSearchType(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className={`${inputCls} cursor-pointer`}
                             >
-                                <FiRotateCcw className="w-3.5 h-3.5" />
-                                Clear Filters
-                            </button>
+                                <option value="">All Types</option>
+                                {uniqueAccountTypes.map((type, idx) => (
+                                    <option key={idx} value={type}>
+                                        {type}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-indigo-50/50 p-4 rounded-2xl border border-indigo-100">
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1">Filter by Account Type</label>
-                                <select
-                                    value={searchType}
-                                    onChange={(e) => { setSearchType(e.target.value); setCurrentPage(1); }}
-                                    className="w-full px-3 py-2.5 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-white text-sm text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All Account Types</option>
-                                    {uniqueAccountTypes.map((type, idx) => (
-                                        <option key={idx} value={type}>{type}</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1">Search Account Name</label>
+                        {[
+                            { label: 'Account Name', value: searchName, set: setSearchName, ph: 'Brac Bank, Cash...' },
+                            { label: 'Account No', value: searchNumber, set: setSearchNumber, ph: '123456...' },
+                            { label: 'Branch', value: searchBranch, set: setSearchBranch, ph: 'Motijheel...' },
+                        ].map((f) => (
+                            <div key={f.label}>
+                                <label className={labelCls}>{f.label}</label>
                                 <div className="relative">
-                                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
-                                        <FiSearch className="w-3.5 h-3.5" />
-                                    </span>
+                                    <FiSearch className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                     <input
                                         type="text"
-                                        placeholder="e.g. Brac Bank, Cash..."
-                                        value={searchName}
-                                        onChange={(e) => { setSearchName(e.target.value); setCurrentPage(1); }}
-                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-white text-sm text-gray-700"
+                                        placeholder={f.ph}
+                                        value={f.value}
+                                        onChange={(e) => {
+                                            f.set(e.target.value);
+                                            setCurrentPage(1);
+                                        }}
+                                        className={`${inputCls} pl-9`}
                                     />
                                 </div>
                             </div>
+                        ))}
+                    </div>
+                </div>
 
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1">Search Account No</label>
-                                <div className="relative">
-                                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
-                                        <FiSearch className="w-3.5 h-3.5" />
-                                    </span>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. 123456..."
-                                        value={searchNumber}
-                                        onChange={(e) => { setSearchNumber(e.target.value); setCurrentPage(1); }}
-                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-white text-sm text-gray-700"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1">Search Branch</label>
-                                <div className="relative">
-                                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
-                                        <FiSearch className="w-3.5 h-3.5" />
-                                    </span>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. Motijheel..."
-                                        value={searchBranch}
-                                        onChange={(e) => { setSearchBranch(e.target.value); setCurrentPage(1); }}
-                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-white text-sm text-gray-700"
-                                    />
-                                </div>
-                            </div>
+                {/* List */}
+                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3 scroll-mt-20">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Investments</span>
+                            <span className="hidden sm:inline">Investment Records</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filteredInvestments.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredInvestments.length)}` : 0} of {filteredInvestments.length}
+                            <span className="hidden sm:inline"> ({investments.length} total)</span>
+                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${grandTotal < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                            >
+                                Total: {money(grandTotal)}
+                            </span>
                         </div>
+                        <button
+                            type="button"
+                            onClick={openBreakdown}
+                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                        >
+                            <FiPieChart className="w-3.5 h-3.5" />
+                            Breakdown
+                        </button>
                     </div>
 
                     {loading ? (
-                        <div className="text-center py-20 text-gray-500 font-medium">Loading investments...</div>
+                        <div className="space-y-3" aria-busy="true">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
                     ) : filteredInvestments.length === 0 ? (
-                        <div className="text-center py-20 text-gray-400 font-medium">No investments found!</div>
+                        <div className="text-center py-16 text-slate-400 text-sm">No investments found!</div>
                     ) : (
-                        <div className="overflow-visible rounded-2xl border border-gray-100 shadow-sm p-1">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white text-sm uppercase tracking-wider">
-                                        <th className="py-4 px-5">#</th>
-                                        <th className="py-4 px-5">Date</th>
-                                        <th className="py-4 px-5">Account Type</th>
-                                        <th className="py-4 px-5">Account Name</th>
-                                        <th className="py-4 px-5">Account No / Branch</th>
-                                        <th className="py-4 px-5">Amount</th>
-                                        <th className="py-4 px-5 text-center">Note</th>
-                                        <th className="py-4 px-5 text-center">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
-                                    {currentInvestments.map((item, index) => (
-                                        <tr key={item._id || index} className="hover:bg-indigo-50/40 transition duration-150">
-                                            <td className="py-4 px-5 font-medium text-gray-400">{indexOfFirstItem + index + 1}</td>
-                                            <td className="py-4 px-5 text-gray-600">{item.date}</td>
-                                            <td className="py-4 px-5">
-                                                <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full font-semibold text-xs">
-                                                    {item.accountType}
-                                                </span>
-                                            </td>
-                                            <td className="py-4 px-5 font-bold text-gray-800">
-                                                {item.accountName || item.bankName || 'Cash'}
-                                            </td>
-                                            <td className="py-4 px-5 text-gray-600">
-                                                {item.accountNumber ? `${item.accountNumber} ${item.accountBranch ? `(${item.accountBranch})` : ''}` : 'Cash'}
-                                            </td>
-                                            <td className="py-4 px-5 font-bold text-emerald-600">
-                                                ৳ {getRemainingAmount(item)}
-                                            </td>
-
-                                            <td className="py-4 px-5 text-center">
-                                                <button
-                                                    onClick={() => handleViewNote(item.note)}
-                                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white rounded-xl transition duration-200 shadow-sm text-xs font-semibold cursor-pointer"
-                                                    title="View Note"
-                                                >
-                                                    <FiEye className="w-3.5 h-3.5" />
-                                                    View Note
-                                                </button>
-                                            </td>
-
-                                            <td className="py-4 px-5 text-center relative">
-                                                <div className="relative inline-block action-dropdown-container">
-                                                    <button
-                                                        onClick={() => setActiveDropdownId(activeDropdownId === item._id ? null : item._id)}
-                                                        className="px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white rounded-xl transition duration-200 font-semibold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-                                                    >
-                                                        <span>Select</span>
-                                                        <FiChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${activeDropdownId === item._id ? 'rotate-180' : ''}`} />
-                                                    </button>
-
-                                                    {activeDropdownId === item._id && (
-                                                        <div className="absolute right-0 bottom-full mb-2 w-36 bg-white rounded-2xl shadow-[0_10px_30px_rgba(0,0,0,0.2)] border border-gray-100 py-2 z-[9999] text-left animate-in fade-in zoom-in-95 duration-150">
-                                                            <button
-                                                                onClick={() => {
-                                                                    setActiveDropdownId(null);
-                                                                    if (!canAdd) { showToast('আপনার Add করার অনুমতি নেই!', 'error'); return; }
-                                                                    setSelectedInvestmentForAdjustment(item);
-                                                                    setShowAdjustmentModal(true);
-                                                                }}
-                                                                className="w-full px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center gap-2 transition duration-150 cursor-pointer"
-                                                            >
-                                                                <FiSliders className="w-3.5 h-3.5 text-pink-500" />
-                                                                Adjustment
-                                                            </button>
-                                                            {/* নতুন History অপশন */}
-                                                            <button
-                                                                onClick={() => {
-                                                                    setActiveDropdownId(null);
-                                                                    setSelectedInvestmentForHistory(item);
-                                                                    setShowHistoryModal(true);
-                                                                }}
-                                                                className="w-full px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center gap-2 transition duration-150 cursor-pointer"
-                                                            >
-                                                                <FiClock className="w-3.5 h-3.5 text-purple-500" />
-                                                                History
-                                                            </button>
-                                                            {!adjustments.some(adj => adj.adjustmentID === item._id) && (
-                                                                <button
-                                                                    onClick={() => {
-                                                                        setActiveDropdownId(null);
-                                                                        if (!canEdit) { showToast('আপনার Edit করার অনুমতি নেই!', 'error'); return; }
-                                                                        setEditingInvestment(item);
-                                                                        setShowForm(true);
-                                                                        if (topSectionRef.current) {
-                                                                            topSectionRef.current.scrollIntoView({ behavior: 'smooth' });
-                                                                        }
-                                                                    }}
-                                                                    className="w-full px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center gap-2 transition duration-150 cursor-pointer"
-                                                                >
-                                                                    <FiEdit3 className="w-3.5 h-3.5 text-indigo-500" />
-                                                                    Edit
-                                                                </button>
+                        <>
+                            {/* Mobile cards */}
+                            <div className="md:hidden space-y-1.5">
+                                {currentInvestments.map((item, index) => {
+                                    const remaining = getRemainingAmount(item);
+                                    return (
+                                        <div key={item._id || index} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
+                                            <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${TYPE_BAR[item.accountType] || 'bg-slate-400'}`} />
+                                            <div className="flex items-start gap-1.5">
+                                                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <p className="font-bold text-[12.5px] text-slate-800 truncate leading-tight min-w-0">
+                                                            {item.accountName || item.bankName || 'Cash'}
+                                                        </p>
+                                                        <span className="shrink-0">
+                                                            <TypePill type={item.accountType} />
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[10px] text-slate-500 leading-tight truncate">
+                                                        <span className="uppercase text-slate-400 font-bold">Date: </span>
+                                                        {item.date || 'N/A'}
+                                                    </p>
+                                                    {(item.accountNumber || item.accountBranch) && (
+                                                        <p className="text-[10px] text-slate-500 leading-tight truncate">
+                                                            {item.accountNumber && (
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold">A/C: </span>
+                                                                    {item.accountNumber}
+                                                                </>
                                                             )}
-                                                            <button
-                                                                onClick={() => handleDelete(item._id)}
-                                                                className="w-full px-4 py-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition duration-150 cursor-pointer"
-                                                            >
-                                                                <FiTrash2 className="w-3.5 h-3.5 text-rose-500" />
-                                                                Delete
-                                                            </button>
-                                                        </div>
+                                                            {item.accountBranch && (
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold ml-2">Br: </span>
+                                                                    {item.accountBranch}
+                                                                </>
+                                                            )}
+                                                        </p>
                                                     )}
                                                 </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
+                                                <div className="shrink-0 w-[108px] flex flex-col items-end gap-1">
+                                                    <RowMenu compact items={menuItems(item)} />
+                                                    <div className={`w-full rounded-md px-1.5 py-1 text-right ${remaining < 0 ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+                                                        <p className={`text-[12px] font-extrabold whitespace-nowrap leading-tight ${remaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                                            {money(remaining)}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex w-full">{noteBtn(item)}</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
 
-                    {/* Pagination Footer */}
-                    {!loading && filteredInvestments.length > 0 && (
-                        <div className="px-2 py-2 flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <span className="text-xs text-gray-500 font-medium">
-                                Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
-                            </span>
 
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    <FiChevronLeft size={12} /> Previous
-                                </button>
-
-                                <div className="hidden sm:flex items-center gap-1">
-                                    {[...Array(totalPages)].map((_, index) => {
-                                        const pageNum = index + 1;
-                                        if (
-                                            pageNum === 1 ||
-                                            pageNum === totalPages ||
-                                            (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                        ) {
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                        : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        } else if (
-                                            pageNum === currentPage - 2 ||
-                                            pageNum === currentPage + 2
-                                        ) {
-                                            return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                        }
-                                        return null;
-                                    })}
-                                </div>
-
-                                <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    Next <FiChevronRight size={12} />
-                                </button>
                             </div>
-                        </div>
+
+                            {/* Desktop table */}
+                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full min-w-[900px] text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3">Date</th>
+                                            <th className="px-3 py-3">Account Type</th>
+                                            <th className="px-3 py-3">Account Name</th>
+                                            <th className="px-3 py-3">Account No / Branch</th>
+                                            <th className="px-3 py-3 text-right">Balance</th>
+                                            <th className="px-3 py-3 text-center">Note</th>
+                                            <th className="px-3 py-3 text-center">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {currentInvestments.map((item, index) => {
+                                            const remaining = getRemainingAmount(item);
+                                            return (
+                                                <tr key={item._id || index} className="hover:bg-slate-50">
+                                                    <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{item.date}</td>
+                                                    <td className="px-3 py-3">
+                                                        <TypePill type={item.accountType} />
+                                                    </td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800">{item.accountName || item.bankName || 'Cash'}</td>
+                                                    <td className="px-3 py-3 text-xs text-slate-500">
+                                                        {item.accountNumber ? (
+                                                            <div className="space-y-0.5">
+                                                                <p className="flex items-center gap-1">
+                                                                    <FiHash className="w-3 h-3" /> {item.accountNumber}
+                                                                </p>
+                                                                {item.accountBranch && (
+                                                                    <p className="flex items-center gap-1">
+                                                                        <FiMapPin className="w-3 h-3" /> {item.accountBranch}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span>—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${remaining < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                                        {money(remaining)}
+                                                    </td>
+                                                    <td className="px-3 py-3 text-center">{noteBtn(item, true)}</td>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <RowMenu items={menuItems(item)} />
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+
+                                </table>
+                            </div>
+
+                            <div className="px-1 py-1">
+                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>
 
             {/* Adjustment Modal */}
             {showAdjustmentModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm transition-all duration-300 ease-out animate-in fade-in">
-                    <div className="relative w-full max-w-2xl bg-white p-6 sm:p-7 rounded-3xl shadow-2xl border border-gray-100 transform transition-all duration-300 ease-out animate-in zoom-in-95 slide-in-from-bottom-4">
-                        <div className="flex items-center justify-between mb-5 pb-3.5 border-b border-gray-100">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-pink-600 flex items-center justify-center text-white shadow-md shadow-indigo-200 text-base">
-                                    <IoWalletOutline />
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-bold text-gray-800">
-                                        Adjustment for {selectedInvestmentForAdjustment?.accountName || selectedInvestmentForAdjustment?.bankName || 'Account'}
-                                    </h3>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowAdjustmentModal(false)}
-                                className="text-gray-400 hover:text-gray-600 cursor-pointer text-lg p-1 rounded-xl hover:bg-gray-100 transition"
-                                type="button"
-                            >
-                                <FiX />
-                            </button>
-                        </div>
-
-                        <AdjustmentForm
-                            onClose={() => {
-                                setShowAdjustmentModal(false);
-                                fetchAdjustments();
-                            }}
-                            showToast={showToast}
-                            selectedInvestment={selectedInvestmentForAdjustment}
-                            availableAmount={selectedInvestmentForAdjustment ? getRemainingAmount(selectedInvestmentForAdjustment) : 0}
-                        />
-                    </div>
-                </div>
+                <ModalShell
+                    title={`Adjustment for ${selectedInvestmentForAdjustment?.accountName || selectedInvestmentForAdjustment?.bankName || 'Account'}`}
+                    icon={<IoWalletOutline />}
+                    onClose={() => setShowAdjustmentModal(false)}
+                    maxW="sm:max-w-2xl"
+                >
+                    <AdjustmentForm
+                        onClose={() => {
+                            setShowAdjustmentModal(false);
+                            fetchAdjustments();
+                        }}
+                        showToast={showToast}
+                        selectedInvestment={selectedInvestmentForAdjustment}
+                        availableAmount={selectedInvestmentForAdjustment ? getRemainingAmount(selectedInvestmentForAdjustment) : 0}
+                    />
+                </ModalShell>
             )}
 
-            {/* History Modal (নতুন যোগ করা হলো) */}
+            {/* History Modal */}
             {showHistoryModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm transition-all duration-300 ease-out animate-in fade-in">
-                    <div className="relative w-full max-w-6xl bg-white p-6 sm:p-7 rounded-3xl shadow-2xl border border-gray-100 transform transition-all duration-300 ease-out animate-in zoom-in-95 slide-in-from-bottom-4 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between mb-5 pb-3.5 border-b border-gray-100">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-200 text-base">
-                                    <FiClock />
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-bold text-gray-800">
-                                        History for {selectedInvestmentForHistory?.accountName || selectedInvestmentForHistory?.bankName || 'Account'}
-                                    </h3>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowHistoryModal(false)}
-                                className="text-gray-400 hover:text-gray-600 cursor-pointer text-lg p-1 rounded-xl hover:bg-gray-100 transition"
-                                type="button"
-                            >
-                                <FiX />
-                            </button>
-                        </div>
-
-                        {/* HistoryAdjustment কম্পোনেন্ট রেন্ডার হলো */}
-                        <HistoryAdjustment
-                            onClose={() => setShowHistoryModal(false)}
-                            showToast={showToast}
-                            selectedInvestment={selectedInvestmentForHistory}
-                            refreshInvestments={fetchAdjustments}
-                        />
-                    </div>
-                </div>
+                <ModalShell
+                    title={`History for ${selectedInvestmentForHistory?.accountName || selectedInvestmentForHistory?.bankName || 'Account'}`}
+                    icon={<FiClock />}
+                    onClose={() => setShowHistoryModal(false)}
+                    maxW="sm:max-w-6xl"
+                >
+                    <HistoryAdjustment
+                        onClose={() => setShowHistoryModal(false)}
+                        showToast={showToast}
+                        selectedInvestment={selectedInvestmentForHistory}
+                        refreshInvestments={fetchAdjustments}
+                    />
+                </ModalShell>
             )}
         </div>
     );

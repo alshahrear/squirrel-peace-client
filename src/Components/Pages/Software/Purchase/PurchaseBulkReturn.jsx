@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaPlus, FaTimes, FaChevronDown } from 'react-icons/fa';
+import { FaPlus, FaTimes, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
 import { getBatchCostPerPcs } from '../../Software/Inventory/Stock/StockPurchase';
 import useCan from '../../../../hooks/useCan';
-import { DateInput } from '../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -110,6 +110,47 @@ const QtyBox = ({ title, titleCls, info, totalCls }) => (
     </div>
 );
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const PurchaseBulkReturn = () => {
     const [returns, setReturns] = useState([]);
     const [companies, setCompanies] = useState([]);
@@ -124,7 +165,8 @@ const PurchaseBulkReturn = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    const [filters, setFilters] = useState({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '' });
+    const [filters, setFilters] = useState({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '', status: '' });
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [stockBatches, setStockBatches] = useState([]);
     const [purchases, setPurchases] = useState([]);
@@ -190,14 +232,40 @@ const PurchaseBulkReturn = () => {
             const s = filters.company.toLowerCase();
             return c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
         })
-        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
+
+    const invoiceOptions = (() => {
+        const s = (filters.invoiceNo || '').toLowerCase();
+        const exact = !!s && returns.some((r) => String(r.invoiceNo || '').toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const r of returns) {
+            const v = r.invoiceNo;
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !String(v).toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: String(v), sub: r.company || '', value: r });
+        }
+        return out.slice(0, 50);
+    })();
+
+    const statusOptions = [
+        { value: '', label: 'All' },
+        { value: 'Pending', label: 'Pending' },
+        { value: 'Approved', label: 'Approved' },
+    ];
+
+    const setF = (patch) => {
+        setFilters((f) => ({ ...f, ...patch }));
+        setCurrentPage(1);
+    };
 
     const handleFilterChange = (e) => {
         setFilters({ ...filters, [e.target.name]: e.target.value });
         setCurrentPage(1);
     };
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '' });
+        setFilters({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '', status: '' });
         setCurrentPage(1);
     };
 
@@ -268,21 +336,7 @@ const PurchaseBulkReturn = () => {
             });
             if (!confirm.isConfirmed) return;
             try {
-                const pRes = await fetch(`http://localhost:5000/purchase/${target.purchaseId}`);
-                const purchase = await pRes.json();
-                if (purchase && purchase._id) {
-                    const retAdj = Number(purchase.returnAdjustmentAmount) || 0;
-                    const upRes = await fetch(`http://localhost:5000/purchase/${target.purchaseId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            returnItems: [],
-                            payableAmount: Math.round(((Number(purchase.payableAmount) || 0) + retAdj) * 100) / 100,
-                            unsetFields: ['returnAdjustmentAmount'],
-                        }),
-                    });
-                    if (!upRes.ok) throw new Error('Purchase update failed');
-                }
+                // purchase ঠিক করা + bulk delete: backend একসাথে (transaction) করে
                 const delRes = await fetch(`http://localhost:5000/purchase-bulk-return/${id}`, { method: 'DELETE' });
                 if (!delRes.ok) throw new Error('Delete failed');
                 showToast('Bulk return deleted successfully!', 'success');
@@ -347,8 +401,11 @@ const PurchaseBulkReturn = () => {
             }
         }
         if (filters.company && !item.company?.toLowerCase().includes(filters.company.toLowerCase())) return false;
-        if (filters.companyContact && item.companyContact && item.companyContact !== filters.companyContact) return false;
+        if (filters.companyContact && (item.phone || item.companyContact) && (item.phone || item.companyContact) !== filters.companyContact) return false;
         if (filters.invoiceNo && !item.invoiceNo?.toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
+        const isApprovedItem = item.fromPurchase || (item.status || 'Approved') === 'Approved';
+        if (filters.status === 'Approved' && !isApprovedItem) return false;
+        if (filters.status === 'Pending' && isApprovedItem) return false;
         return true;
     });
 
@@ -414,7 +471,7 @@ const PurchaseBulkReturn = () => {
     const qtyInfo = buildQtyInfo(summaryRows, 'unitQty', 'subQty', 'pcsQty', 'totalPcs');
     const freeInfo = buildQtyInfo(summaryRows, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeTotalQty');
 
-    const activeCount = ['startDate', 'endDate', 'company', 'invoiceNo'].filter((k) => filters[k]).length;
+    const activeCount = ['startDate', 'endDate', 'company', 'invoiceNo', 'status'].filter((k) => filters[k]).length;
 
     const statusPill = (item) =>
         item.fromPurchase ? <Pill tone="green">Auto Approved</Pill> : (item.status || 'Approved') === 'Approved' ? <Pill tone="green">Approved</Pill> : <Pill tone="amber">Pending</Pill>;
@@ -455,6 +512,7 @@ const PurchaseBulkReturn = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
@@ -470,38 +528,74 @@ const PurchaseBulkReturn = () => {
                     </button>
                 </div>
 
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-4">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                        >
+                            <FaRedo size={10} /> Clear All
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Company</span>
+                                <ComboBox
+                                    value={filters.company}
+                                    placeholder="Search or select company..."
+                                    options={companyOptions}
+                                    emptyText="No company found"
+                                    onType={(v) => setF({ company: v, companyContact: '' })}
+                                    onPick={(o) => setF({ company: o.value.businessName, companyContact: o.value.contactNumber || '' })}
+                                    onClear={() => setF({ company: '', companyContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Invoice Number</span>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={invoiceOptions}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setF({ invoiceNo: v })}
+                                    onPick={(o) => setF({ invoiceNo: o.value.invoiceNo || '' })}
+                                    onClear={() => setF({ invoiceNo: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Status</span>
+                                <SelectBox value={filters.status} options={statusOptions} onChange={(v) => setF({ status: v })} placeholder="All" />
+                            </div>
+                        </div>
                     </div>
-                    <ComboField
-                        label="Company"
-                        value={filters.company}
-                        placeholder="Search company..."
-                        options={companyOptions}
-                        onType={(v) => {
-                            setFilters({ ...filters, company: v, companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters({ ...filters, company: '', companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ ...filters, company: o.raw.businessName, companyContact: o.raw.contactNumber || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <div>
-                        <label className={labelCls}>Invoice Number</label>
-                        <input type="text" name="invoiceNo" placeholder="Search invoice..." value={filters.invoiceNo} onChange={handleFilterChange} className={inputCls} />
-                    </div>
-                </FilterPanel>
+                </div>
 
                 {/* Summary */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 space-y-3">
@@ -554,7 +648,7 @@ const PurchaseBulkReturn = () => {
                                                     aria-label="Select row"
                                                     className="shrink-0 w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
-                                                <p className="shrink-0 max-w-[55%] font-bold text-[13px] text-brand-700 truncate leading-tight">{item.company}</p>
+                                                <p className="shrink-0 max-w-[55%] font-bold text-[13px] text-brand-700 truncate leading-tight">{item.company}{item.phone ? ` (${item.phone})` : ''}</p>
                                                 <span
                                                     className={`shrink-0 px-1.5 py-px rounded-full text-[9px] font-bold leading-tight ${approved ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}
                                                 >
@@ -630,7 +724,10 @@ const PurchaseBulkReturn = () => {
                                                         <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-medium text-slate-600">{item.returnDate || 'N/A'}</td>
-                                                    <td className="px-3 py-3 font-bold text-slate-800">{item.company}</td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800">
+                                                        <div>{item.company}</div>
+                                                        {item.phone && <div className="text-[11px] font-medium text-slate-500">📞 {item.phone}</div>}
+                                                    </td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-medium">
                                                         <div>{item.invoiceNo}</div>
                                                         {item.fromPurchase && <div className="mt-0.5"><Pill tone="brand">From Purchase</Pill></div>}
@@ -678,7 +775,7 @@ const PurchaseBulkReturn = () => {
                                     <div className="min-w-0">
                                         <h3 className="text-base font-bold text-slate-800">Cost Calculation</h3>
                                         <p className="text-xs text-slate-500 mt-0.5 truncate">
-                                            Invoice: #{costRow.invoiceNo} | {costRow.company} | {costRow.returnDate || 'N/A'}
+                                            Invoice: #{costRow.invoiceNo} | {costRow.company}{costRow.phone ? ` (${costRow.phone})` : ''} | {costRow.returnDate || 'N/A'}
                                         </p>
                                     </div>
                                     <button type="button" aria-label="Close" onClick={closeCostModal} className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer">

@@ -132,7 +132,7 @@ const CompanyDetails = () => {
 
                 {/* Info */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <InfoCard icon={<FaBuilding size={15} />} label="Business Name">{company.businessName || <NA />}</InfoCard>
+                    <InfoCard icon={<FaBuilding size={15} />} label="Company Name">{company.businessName || <NA />}</InfoCard>
                     <InfoCard icon={<FaUser size={15} />} label="Contact Name" iconBg="bg-violet-50 text-violet-600">{company.contactName || <NA />}</InfoCard>
                     <InfoCard icon={<FaPhoneAlt size={15} />} label="Contact Number" iconBg="bg-emerald-50 text-emerald-600">{company.contactNumber || <NA />}</InfoCard>
                     <InfoCard icon={<FaEnvelope size={15} />} label="Email" iconBg="bg-sky-50 text-sky-600">{company.email || <NA />}</InfoCard>

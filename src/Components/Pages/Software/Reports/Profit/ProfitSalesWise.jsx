@@ -69,7 +69,7 @@ const showDate = (ts, raw) => {
     return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', customer: '', sr: '', deliveredBy: '', result: '' };
+const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', customer: '', customerContact: '', sr: '', srId: '', deliveredBy: '', deliveredById: '', result: '' };
 
 const profitColor = (v) => (v >= 0 ? 'text-emerald-600' : 'text-rose-600');
 const money = (v) => `${v < 0 ? '-' : ''}৳${fmt(Math.abs(v))}`;
@@ -219,6 +219,9 @@ const ProfitSalesWise = () => {
                 saleId: s._id,
                 orderNo: s.invoiceNo || s.orderNo,
                 customer: s.customer || 'N/A',
+                phone: s.phone || '',
+                srId: s.srId || '',
+                deliveredById: s.deliveredById || '',
                 sr: s.sr || '',
                 deliveredBy: s.deliveredBy || '',
                 directSales: s.directSales === true,
@@ -258,9 +261,10 @@ const ProfitSalesWise = () => {
             if (en && r.dayTs > en) return false;
             if (inv && !String(r.orderNo || '').toLowerCase().includes(inv)) return false;
             if (cu && !String(r.customer || '').toLowerCase().includes(cu)) return false;
+            if (filters.customerContact && r.phone && r.phone !== filters.customerContact) return false;
             if (directOnly && !r.directSales) return false;
-            if (sr && !String(r.sr || '').toLowerCase().includes(sr)) return false;
-            if (dl && !String(r.deliveredBy || '').toLowerCase().includes(dl)) return false;
+            if (filters.srId ? String(r.srId) !== String(filters.srId) : sr && !String(r.sr || '').toLowerCase().includes(sr)) return false;
+            if (filters.deliveredById ? String(r.deliveredById) !== String(filters.deliveredById) : dl && !String(r.deliveredBy || '').toLowerCase().includes(dl)) return false;
             if (rateFilter.length !== RATE_OPTIONS.length) {
                 if (rateFilter.length === 0) return false;
                 const isOver = r.over > 0;
@@ -306,6 +310,10 @@ const ProfitSalesWise = () => {
         setCurrentPage(1);
     };
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
+    const patch = (obj) => {
+        setFilters((p) => ({ ...p, ...obj }));
+        setCurrentPage(1);
+    };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
         setDirectOnly(false);
@@ -320,7 +328,7 @@ const ProfitSalesWise = () => {
     const toggleRow = (key) => setOpenRows((prev) => ({ ...prev, [key]: !prev[key] }));
 
     const activeCount =
-        Object.values(filters).filter(Boolean).length + (directOnly ? 1 : 0) + (rateFilter.length !== RATE_OPTIONS.length ? 1 : 0);
+        Object.entries(filters).filter(([k, v]) => v && !['customerContact', 'srId', 'deliveredById'].includes(k)).length + (directOnly ? 1 : 0) + (rateFilter.length !== RATE_OPTIONS.length ? 1 : 0);
 
     const customerOptions = customers
         .filter((c) => {
@@ -331,22 +339,13 @@ const ProfitSalesWise = () => {
         .slice(0, 50)
         .map((c) => ({ key: c._id, title: c.businessName || c.name || '', sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
 
-    const userOptions = (role, term) =>
-        users
-            .filter((u) => u.role === role && u.name?.toLowerCase().includes(term.toLowerCase()))
-            .map((u) => ({ key: u._id, title: u.name, sub: '', value: u }));
-
-    const summary = [
-        { label: 'Net Sold', value: `${fmt(totals.pcs)} pcs`, cls: 'text-orange-600', bar: 'bg-orange-400' },
-        { label: 'Total Cost', value: `৳${fmt(totals.cost)}`, cls: 'text-violet-600', bar: 'bg-violet-400' },
-        { label: 'Total Sell', value: `৳${fmt(totals.revenue)}`, cls: 'text-brand-700', bar: 'bg-brand-500' },
-        {
-            label: totals.profit >= 0 ? 'Total Profit' : 'Total Loss',
-            value: money(totals.profit),
-            cls: profitColor(totals.profit),
-            bar: totals.profit >= 0 ? 'bg-emerald-500' : 'bg-rose-500',
-        },
-    ];
+    const phoneOfUser = (id) => users.find((u) => String(u._id) === String(id))?.phone || '';
+     const userOptions = (role, term) => {
+        const q = (term || '').toLowerCase();
+        return users
+            .filter((u) => u.role === role && ((u.name || '').toLowerCase().includes(q) || (u.phone || '').toLowerCase().includes(q)))
+            .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u }));
+    };
 
     const toggleBtn = (r, isOpen) => (
         <button
@@ -382,17 +381,6 @@ const ProfitSalesWise = () => {
                         <FaSyncAlt size={12} className={loading ? 'animate-spin' : ''} />
                         <span className="hidden sm:inline">Refresh</span>
                     </button>
-                </div>
-
-                {/* Summary */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-                    {summary.map((c) => (
-                        <div key={c.label} className="relative bg-white rounded-2xl border border-slate-200 pl-4 pr-3 py-3 sm:py-4 overflow-hidden">
-                            <span className={`absolute left-0 top-0 bottom-0 w-1 ${c.bar}`} />
-                            <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wide">{c.label}</p>
-                            <p className={`text-base sm:text-2xl font-extrabold mt-1 break-words leading-tight ${c.cls}`}>{c.value}</p>
-                        </div>
-                    ))}
                 </div>
 
                 {/* Filter */}
@@ -461,9 +449,9 @@ const ProfitSalesWise = () => {
                                 placeholder="Search or select customer..."
                                 options={customerOptions}
                                 emptyText="No customer found"
-                                onType={(v) => setFilter('customer', v)}
-                                onPick={(o) => setFilter('customer', o.value.businessName || o.value.name || '')}
-                                onClear={() => setFilter('customer', '')}
+                                onType={(v) => patch({ customer: v, customerContact: '' })}
+                                onPick={(o) => patch({ customer: o.value.businessName || o.value.name || '', customerContact: o.value.contactNumber || '' })}
+                                onClear={() => patch({ customer: '', customerContact: '' })}
                             />
                         </div>
                         <div>
@@ -473,9 +461,9 @@ const ProfitSalesWise = () => {
                                 placeholder="Search or select SR..."
                                 options={userOptions('SR', filters.sr)}
                                 emptyText="No SR found"
-                                onType={(v) => setFilter('sr', v)}
-                                onPick={(o) => setFilter('sr', o.value.name)}
-                                onClear={() => setFilter('sr', '')}
+                                onType={(v) => patch({ sr: v, srId: '' })}
+                                onPick={(o) => patch({ sr: o.value.name, srId: o.value._id })}
+                                onClear={() => patch({ sr: '', srId: '' })}
                             />
                         </div>
                         <div>
@@ -485,9 +473,9 @@ const ProfitSalesWise = () => {
                                 placeholder="Search or select delivery man..."
                                 options={userOptions('Delivery Man', filters.deliveredBy)}
                                 emptyText="No delivery man found"
-                                onType={(v) => setFilter('deliveredBy', v)}
-                                onPick={(o) => setFilter('deliveredBy', o.value.name)}
-                                onClear={() => setFilter('deliveredBy', '')}
+                                onType={(v) => patch({ deliveredBy: v, deliveredById: '' })}
+                                onPick={(o) => patch({ deliveredBy: o.value.name, deliveredById: o.value._id })}
+                                onClear={() => patch({ deliveredBy: '', deliveredById: '' })}
                             />
                         </div>
                         <div className="relative" ref={rateRef}>
@@ -534,11 +522,49 @@ const ProfitSalesWise = () => {
 
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex items-center gap-2 px-1.5 pt-1.5 sm:p-0">
-                        <h2 className="text-base font-semibold text-slate-800">Profit Records</h2>
-                        <span className="bg-brand-50 text-brand-700 px-3 py-0.5 rounded-full text-xs font-semibold">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Profits</span>
+                            <span className="hidden sm:inline">Profit Records</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="bg-orange-50 text-orange-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Sold: </span>
+                                <span className="hidden sm:inline">Net Sold: </span>
+                                {fmt(totals.pcs)} pcs
+                            </span>
+                            <span className="bg-violet-50 text-violet-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Cost: </span>
+                                <span className="hidden sm:inline">Total Cost: </span>
+                                ৳{fmt(totals.cost)}
+                            </span>
+                            <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Sell: </span>
+                                <span className="hidden sm:inline">Total Sell: </span>
+                                ৳{fmt(totals.revenue)}
+                            </span>
+                            <span className="bg-emerald-50 text-emerald-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Over: </span>
+                                <span className="hidden sm:inline">Over Rate: </span>
+                                ৳{fmt(totals.over)}
+                            </span>
+                            <span className="bg-rose-50 text-rose-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Under: </span>
+                                <span className="hidden sm:inline">Under Rate: </span>
+                                ৳{fmt(totals.under)}
+                            </span>
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${totals.profit < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                            >
+                                <span className="sm:hidden">{totals.profit < 0 ? 'Loss: ' : 'Profit: '}</span>
+                                <span className="hidden sm:inline">{totals.profit < 0 ? 'Total Loss: ' : 'Total Profit: '}</span>
+                                {money(totals.profit)}
+                            </span>
+                        </div>
                     </div>
 
                     {loading ? (
@@ -568,7 +594,7 @@ const ProfitSalesWise = () => {
                                             <div className="flex items-start gap-1.5">
                                                 <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                                                     <div className="flex items-center gap-1.5 min-w-0">
-                                                        <p className="font-bold text-[12.5px] text-slate-800 truncate leading-tight min-w-0">{r.customer}</p>
+                                                        <p className="font-bold text-[12.5px] text-slate-800 truncate leading-tight min-w-0">{r.customer}{r.phone ? <span className="font-normal text-slate-400"> · {r.phone}</span> : null}</p>
                                                         <button
                                                             type="button"
                                                             onClick={() => navigate(`/sales-details/${r.saleId}`)}
@@ -590,9 +616,9 @@ const ProfitSalesWise = () => {
                                                         <>
                                                             <p className="text-[10px] text-slate-500 leading-tight truncate">
                                                                 <span className="uppercase text-slate-400 font-bold">SR: </span>
-                                                                {r.sr || 'N/A'}
+                                                                {r.sr || 'N/A'}{phoneOfUser(r.srId) ? ` (${phoneOfUser(r.srId)})` : ''}
                                                                 <span className="uppercase text-slate-400 font-bold ml-2">Del: </span>
-                                                                {r.deliveredBy || 'N/A'}
+                                                                {r.deliveredBy || 'N/A'}{phoneOfUser(r.deliveredById) ? ` (${phoneOfUser(r.deliveredById)})` : ''}
                                                             </p>
                                                             <div>{toggleBtn(r, isOpen)}</div>
                                                         </>
@@ -635,18 +661,6 @@ const ProfitSalesWise = () => {
                                     );
                                 })}
 
-                                {/* Mobile total */}
-                                <div className="rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-2">
-                                    <p className="text-[10px] font-bold uppercase text-brand-700 mb-1">Total ({filtered.length} orders)</p>
-                                    <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[11px] font-bold">
-                                        <span className="flex justify-between"><span className="text-slate-500">Sold</span><span className="text-orange-600">{fmt(totals.pcs)} pcs</span></span>
-                                        <span className="flex justify-between"><span className="text-slate-500">Cost</span><span className="text-violet-600">৳{fmt(totals.cost)}</span></span>
-                                        <span className="flex justify-between"><span className="text-slate-500">Sell</span><span className="text-brand-700">৳{fmt(totals.revenue)}</span></span>
-                                        <span className="flex justify-between"><span className="text-slate-500">Profit</span><span className={profitColor(totals.profit)}>{money(totals.profit)}</span></span>
-                                        <span className="flex justify-between"><span className="text-slate-500">Over</span><span className={totals.over > 0 ? 'text-emerald-600' : 'text-slate-400'}>৳{fmt(totals.over)}</span></span>
-                                        <span className="flex justify-between"><span className="text-slate-500">Under</span><span className={totals.under > 0 ? 'text-rose-600' : 'text-slate-400'}>৳{fmt(totals.under)}</span></span>
-                                    </div>
-                                </div>
                             </div>
 
                             {/* Desktop table */}
@@ -677,6 +691,7 @@ const ProfitSalesWise = () => {
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{showDate(r.ts, r.dateRaw)}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-bold text-slate-800">{r.customer}</div>
+                                                        {r.phone && <div className="text-[11px] text-slate-400">📞 {r.phone}</div>}
                                                         <div className="flex items-center gap-2 mt-0.5">
                                                             <button
                                                                 type="button"
@@ -689,8 +704,8 @@ const ProfitSalesWise = () => {
                                                             {toggleBtn(r, isOpen)}
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-medium">{r.directSales ? <DirectPill /> : r.sr || 'N/A'}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-medium">{r.directSales ? <DirectPill /> : r.deliveredBy || 'N/A'}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap font-medium">{r.directSales ? <DirectPill /> : <>{r.sr || 'N/A'}{phoneOfUser(r.srId) ? <span className="block text-[11px] text-slate-400">📞 {phoneOfUser(r.srId)}</span> : null}</>}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap font-medium">{r.directSales ? <DirectPill /> : <>{r.deliveredBy || 'N/A'}{phoneOfUser(r.deliveredById) ? <span className="block text-[11px] text-slate-400">📞 {phoneOfUser(r.deliveredById)}</span> : null}</>}</td>
                                                     <td className="px-3 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{fmt(r.pcs)} pcs</td>
                                                     <td className="px-3 py-3 text-right font-bold text-violet-600 whitespace-nowrap">৳{fmt(r.cost)}</td>
                                                     <td className="px-3 py-3 text-right font-bold text-brand-700 whitespace-nowrap">৳{fmt(r.revenue)}</td>
@@ -717,17 +732,6 @@ const ProfitSalesWise = () => {
                                         );
                                     })}
 
-                                    <tfoot>
-                                        <tr className="bg-brand-50/60 font-extrabold text-[13px] border-t-2 border-brand-100">
-                                            <td className="px-3 py-3 text-slate-700" colSpan={5}>Total ({filtered.length} orders)</td>
-                                            <td className="px-3 py-3 text-right text-orange-600 whitespace-nowrap">{fmt(totals.pcs)} pcs</td>
-                                            <td className="px-3 py-3 text-right text-violet-600 whitespace-nowrap">৳{fmt(totals.cost)}</td>
-                                            <td className="px-3 py-3 text-right text-brand-700 whitespace-nowrap">৳{fmt(totals.revenue)}</td>
-                                            <td className={`px-3 py-3 text-right whitespace-nowrap ${totals.over > 0 ? 'text-emerald-600' : 'text-slate-300'}`}>৳{fmt(totals.over)}</td>
-                                            <td className={`px-3 py-3 text-right whitespace-nowrap ${totals.under > 0 ? 'text-rose-600' : 'text-slate-300'}`}>৳{fmt(totals.under)}</td>
-                                            <td className={`px-3 py-3 text-right whitespace-nowrap ${profitColor(totals.profit)}`}>{money(totals.profit)}</td>
-                                        </tr>
-                                    </tfoot>
                                 </table>
                             </div>
 

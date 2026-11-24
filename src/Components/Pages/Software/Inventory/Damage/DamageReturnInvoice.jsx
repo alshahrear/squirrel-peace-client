@@ -142,7 +142,8 @@ const DamageReturnInvoice = () => {
     const has = (val, q) => (val || '').toString().toLowerCase().includes(q.toLowerCase());
 
     const phoneOf = (item) =>
-        item.companyContact ||
+                item.companyContact ||
+        item.phone ||
         companies.find((c) => (c.businessName || '').trim().toLowerCase() === (item.company || '').trim().toLowerCase())?.contactNumber ||
         '';
 
@@ -165,7 +166,7 @@ const DamageReturnInvoice = () => {
             }
         }
         if (filters.company && !has(item.company, filters.company)) return false;
-        if (filters.companyContact && item.companyContact && item.companyContact !== filters.companyContact) return false;
+       if (filters.companyContact && phoneOf(item) && phoneOf(item) !== filters.companyContact) return false;
         if (filters.invoiceNo && !has(item.invoiceNo, filters.invoiceNo)) return false;
         if (filters.status) {
             const ok = isApprovedItem(item);
@@ -416,19 +417,9 @@ const DamageReturnInvoice = () => {
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Return Invoice</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Damage products returned to company</p>
-                    </div>
-                    <div className="px-4 py-2 rounded-xl bg-rose-50 border border-rose-100 text-center sm:text-right">
-                        <div className="text-[10px] font-bold uppercase text-rose-400">
-                            {isSelectionMode ? 'Selected Total Amount' : 'Total Amount'}
-                        </div>
-                        <div className="text-lg font-extrabold text-rose-600">
-                            ৳{grandAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                        </div>
-                    </div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Return Invoice</h1>
+                    <p className="text-sm text-slate-500 mt-0.5">Damage products returned to company</p>
                 </div>
 
                 {/* Filter */}
@@ -476,10 +467,17 @@ const DamageReturnInvoice = () => {
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 sm:px-0">
-                        <div className="flex items-center gap-2">
-                            <Pill tone={isSelectionMode ? 'rose' : 'brand'}>{isSelectionMode ? 'Selected' : 'Showing'}</Pill>
-                            <span className="text-sm text-slate-600">
-                                Rows: <b className="text-slate-800">{isSelectionMode ? selectedRows.length : filteredReturns.length}</b>
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                            <h3 className="text-base sm:text-lg font-bold text-slate-800">Return Directory</h3>
+                            <Pill tone={isSelectionMode ? 'rose' : 'brand'}>
+                                {isSelectionMode ? `${selectedRows.length} selected` : `${filteredReturns.length} invoices`}
+                            </Pill>
+                            <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-rose-50 text-rose-700 border-rose-200 text-[11px] sm:text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                {isSelectionMode ? 'Selected Amount' : 'Total Amount'}
+                                <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">
+                                    ৳{grandAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                                </span>
                             </span>
                         </div>
                         {isSelectionMode && (

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import Swal from 'sweetalert2';
 import { useNavigate } from 'react-router-dom';
 import {
     FaBox, FaBuilding, FaBarcode, FaTags, FaExclamationTriangle, FaDollarSign,
@@ -23,7 +24,7 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
     const { canAdd, canEdit } = useCan('product');
     const [companies, setCompanies] = useState([]);
     const [categories, setCategories] = useState([]);
-        const [units, setUnits] = useState([]);
+    const [units, setUnits] = useState([]);
     const [saving, setSaving] = useState(false);
     const savingRef = useRef(false);
 
@@ -97,7 +98,13 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
 
         const nameInput = formData.productName.trim().toLowerCase();
         const companyName = formData.company.trim().toLowerCase();
-        const contactInput = (formData.companyContact || '').trim();
+        const contactTyped = (formData.companyContact || '').trim();
+        const sameNameCompanies = companies.filter((c) => low(c.businessName).trim() === companyName);
+        if (!contactTyped && sameNameCompanies.length > 1) {
+            if (showToast) showToast('একই নামের একাধিক company আছে, list থেকে phone সহ select করুন!', 'error');
+            return;
+        }
+        const contactInput = contactTyped || (sameNameCompanies.length === 1 ? (sameNameCompanies[0].contactNumber || '').trim() : '');
 
         const isDuplicate = products.some(
             (p) =>
@@ -138,7 +145,7 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
         const baseData = {
             productName: formData.productName,
             company: formData.company,
-            companyContact: formData.companyContact || '',
+            companyContact: contactInput,
             sku: formData.sku,
             category: formData.category,
             alertQuantity: formData.alertQuantity,
@@ -152,7 +159,25 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
         };
         const finalData = isEditing ? baseData : { ...baseData, createdAt: getFormattedDateTime() };
 
-               if (savingRef.current) return;
+        if (isEditing) {
+            const oldProduct = products.find((p) => p._id === editingId);
+            if (oldProduct && (oldProduct.productName || '').trim() !== formData.productName.trim()) {
+                const r = await Swal.fire({
+                    title: 'Product এর নাম বদলাবেন?',
+                    text: 'পুরনো সব purchase, stock, order এও নতুন নাম বসে যাবে।',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#4a58e6',
+                    cancelButtonColor: '#64748b',
+                    confirmButtonText: 'হ্যাঁ, চালিয়ে যাই',
+                    cancelButtonText: 'বাতিল',
+                    customClass: { popup: 'rounded-2xl' },
+                });
+                if (!r.isConfirmed) return;
+            }
+        }
+
+        if (savingRef.current) return;
         savingRef.current = true;
         setSaving(true);
 
@@ -172,7 +197,7 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
                     document.getElementById('product-table-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 150);
             }
-               } catch (error) {
+        } catch (error) {
             console.error('Error saving product:', error);
         } finally {
             savingRef.current = false;
@@ -252,6 +277,7 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
                             onType={(v) => setFormData({ ...formData, company: v, companyContact: '' })}
                             onPick={(o) => setFormData({ ...formData, company: o.value.businessName, companyContact: o.value.contactNumber || '' })}
                         />
+                        {formData.companyContact && <p className="text-[11px] text-slate-400 mt-1">📞 {formData.companyContact}</p>}
                     </div>
 
                     <div>
@@ -435,12 +461,12 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
 
                 <div className="flex justify-end">
                     <button
-                                                type="submit"
+                        type="submit"
                         disabled={saving}
                         className={`w-full sm:w-auto px-8 min-h-[46px] text-sm font-semibold cursor-pointer transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed ${editingId ? 'bg-amber-500 hover:bg-amber-600 text-white rounded-full' : 'bg-brand-600 text-white'
                             }`}
                     >
-                                                {saving ? (editingId ? 'Updating...' : 'Adding...') : editingId ? 'Update Product Details' : 'Add Product'}
+                        {saving ? (editingId ? 'Updating...' : 'Adding...') : editingId ? 'Update Product Details' : 'Add Product'}
                     </button>
                 </div>
             </form>

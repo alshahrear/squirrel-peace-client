@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaPlus, FaChevronDown } from 'react-icons/fa';
+import { FaPlus, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
 import useCan from '../../../../hooks/useCan';
-import { DateInput } from '../Product/ProductUi';
-// NOTE: PurchaseUi er path tomar folder structure onujayi thik kore nio
-import { fmt, inputCls, labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -111,6 +110,49 @@ const qtyRow = (label, lines, cls, totCls) => {
     );
 };
 
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const SalesBulkReturn = () => {
     const [returns, setReturns] = useState([]);
     const [customers, setCustomers] = useState([]);
@@ -126,7 +168,20 @@ const SalesBulkReturn = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    const [filters, setFilters] = useState({ startDate: '', endDate: '', customer: '', customerContact: '', invoiceNo: '' });
+    const EMPTY_FILTERS = {
+        startDate: '',
+        endDate: '',
+        customer: '',
+        customerContact: '',
+        invoiceNo: '',
+        collectedRole: '',
+        collectedUser: '',
+        collectedUserId: '',
+    };
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [roles, setRoles] = useState([]);
+    const [users, setUsers] = useState([]);
     const [selectedIds, setSelectedIds] = useState([]);
     const [isSummaryOpen, setIsSummaryOpen] = useState(false);
 
@@ -156,6 +211,14 @@ const SalesBulkReturn = () => {
     useEffect(() => {
         fetchReturns();
         fetchCustomers();
+        fetch('http://localhost:5000/userRole')
+            .then((res) => res.json())
+            .then((data) => setRoles(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching roles:', error));
+        fetch('http://localhost:5000/user')
+            .then((res) => res.json())
+            .then((data) => setUsers(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching users:', error));
         fetch('http://localhost:5000/sales')
             .then((res) => res.json())
             .then((d) => setSales(Array.isArray(d) ? d : []))
@@ -165,23 +228,84 @@ const SalesBulkReturn = () => {
 
     const getPhoneByName = (name) =>
         customers.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
+    const rowPhone = (item) => item.phone || getPhoneByName(item.customer);
+    const getCollectorPhone = (item) => {
+        const u =
+            users.find((x) => item.collectedById && String(x._id) === String(item.collectedById)) ||
+            users.find(
+                (x) =>
+                    item.collectedBy &&
+                    String(x.name || '').trim().toLowerCase() === String(item.collectedBy).trim().toLowerCase() &&
+                    (!item.collectedByRole || roleKey(x.role) === roleKey(item.collectedByRole))
+            );
+        return u?.phone || '';
+    };
 
     const getAdjusted = (item) =>
         item.fromSales ? Number(sales.find((s) => String(s._id) === String(item.saleId))?.returnAdjustmentAmount) || 0 : 0;
 
-    const customerOptions = customers
-        .filter((c) => {
-            const s = filters.customer.toLowerCase();
-            return c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
-        })
-        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+    const customerOptions = (() => {
+        const s = (filters.customer || '').toLowerCase();
+        const exact = !!s && customers.some((c) => String(c.businessName || '').toLowerCase() === s);
+        return customers
+            .filter((c) => exact || !s || String(c.businessName || '').toLowerCase().includes(s) || String(c.contactNumber || '').toLowerCase().includes(s))
+            .slice(0, 200)
+            .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c, value: c }));
+    })();
+
+    const invoiceOptions = (() => {
+        const s = (filters.invoiceNo || '').toLowerCase();
+        const exact = !!s && returns.some((r) => String(r.invoiceNo || '').toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const r of returns) {
+            const v = String(r.invoiceNo || '');
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !v.toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: v, sub: r.customer || '', raw: v, value: v });
+        }
+        return out.slice(0, 100);
+    })();
+
+    const collectedRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCollectedUser = !!filters.collectedRole && roleKey(filters.collectedRole) !== 'superadmin';
+
+    const collectedUserOptions = (() => {
+        if (!showCollectedUser) return [];
+        const s = (filters.collectedUser || '').toLowerCase();
+        const list = users.filter((u) => roleKey(u.role) === roleKey(filters.collectedRole));
+        const exact = !!s && list.some((u) => (u.name || '').toLowerCase() === s);
+        return list
+            .filter((u) => exact || !s || (u.name || '').toLowerCase().includes(s) || String(u.phone || '').toLowerCase().includes(s))
+            .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', raw: u, value: u }));
+    })();
+
+    const setF = (patch) => {
+        setFilters((f) => ({ ...f, ...patch }));
+        setCurrentPage(1);
+    };
 
     const handleFilterChange = (e) => {
         setFilters({ ...filters, [e.target.name]: e.target.value });
         setCurrentPage(1);
     };
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', customer: '', customerContact: '', invoiceNo: '' });
+        setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
 
@@ -229,21 +353,7 @@ const SalesBulkReturn = () => {
             });
             if (!confirm.isConfirmed) return;
             try {
-                const sRes = await fetch(`http://localhost:5000/sales/${target.saleId}`);
-                const sale = await sRes.json();
-                if (sale && sale._id) {
-                    const retAdj = Number(sale.returnAdjustmentAmount) || 0;
-                    const upRes = await fetch(`http://localhost:5000/sales/${target.saleId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            returnItems: [],
-                            payableAmount: Math.round(((Number(sale.payableAmount) || 0) + retAdj) * 100) / 100,
-                            unsetFields: ['returnAdjustmentAmount'],
-                        }),
-                    });
-                    if (!upRes.ok) throw new Error('Order update failed');
-                }
+                // order ঠিক করা + bulk delete: backend একসাথে (transaction) করে
                 const delRes = await fetch(`http://localhost:5000/sales-bulk-return/${id}`, { method: 'DELETE' });
                 if (!delRes.ok) throw new Error('Delete failed');
                 showToast('Bulk return deleted successfully!', 'success');
@@ -304,10 +414,20 @@ const SalesBulkReturn = () => {
         }
         if (filters.customer && !item.customer?.toLowerCase().includes(filters.customer.toLowerCase())) return false;
         if (filters.customerContact) {
-            const phone = getPhoneByName(item.customer);
+            const phone = rowPhone(item);
             if (phone && phone !== filters.customerContact) return false;
         }
-        if (filters.invoiceNo && !item.invoiceNo?.toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
+        if (filters.invoiceNo && !String(item.invoiceNo || '').toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
+        if (filters.collectedRole) {
+            if (roleKey(item.collectedByRole) !== roleKey(filters.collectedRole)) return false;
+            if (roleKey(filters.collectedRole) !== 'superadmin') {
+                if (filters.collectedUserId) {
+                    if (String(item.collectedById) !== String(filters.collectedUserId)) return false;
+                } else if (filters.collectedUser && !String(item.collectedBy || '').toLowerCase().includes(filters.collectedUser.toLowerCase())) {
+                    return false;
+                }
+            }
+        }
         return true;
     });
 
@@ -337,7 +457,7 @@ const SalesBulkReturn = () => {
     const qtyInfo = buildQtyInfo(summaryRows, 'unitQty', 'subQty', 'pcsQty', 'totalQty');
     const freeInfo = buildQtyInfo(summaryRows, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeQty');
 
-    const activeCount = ['startDate', 'endDate', 'customer', 'invoiceNo'].filter((k) => filters[k]).length;
+    const activeCount = ['startDate', 'endDate', 'customer', 'invoiceNo', 'collectedRole', 'collectedUser'].filter((k) => filters[k]).length;
 
     const PaymentCell = ({ item }) => {
         if (item.payment) {
@@ -360,6 +480,7 @@ const SalesBulkReturn = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -377,38 +498,93 @@ const SalesBulkReturn = () => {
                 </div>
 
                 {/* Filter */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-4">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                        >
+                            <FaRedo size={10} /> Clear All
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer</span>
+                                <ComboBox
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={customerOptions}
+                                    emptyText="No customer found"
+                                    onType={(v) => setF({ customer: v, customerContact: '' })}
+                                    onPick={(o) => setF({ customer: o.raw.businessName, customerContact: o.raw.contactNumber || '' })}
+                                    onClear={() => setF({ customer: '', customerContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Invoice Number</span>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={invoiceOptions}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setF({ invoiceNo: v })}
+                                    onPick={(o) => setF({ invoiceNo: o.raw })}
+                                    onClear={() => setF({ invoiceNo: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Collected By</span>
+                                <SelectBox
+                                    value={filters.collectedRole}
+                                    options={collectedRoleOptions}
+                                    onChange={(v) => setF({ collectedRole: v, collectedUser: '', collectedUserId: '' })}
+                                    placeholder="All"
+                                />
+                            </div>
+                            {showCollectedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.collectedRole} Name</span>
+                                    <ComboBox
+                                        value={filters.collectedUser}
+                                        placeholder={`Search or select ${filters.collectedRole}...`}
+                                        options={collectedUserOptions}
+                                        emptyText={`No ${filters.collectedRole} found`}
+                                        onType={(v) => setF({ collectedUser: v, collectedUserId: '' })}
+                                        onPick={(o) => setF({ collectedUser: o.raw.name, collectedUserId: o.raw._id })}
+                                        onClear={() => setF({ collectedUser: '', collectedUserId: '' })}
+                                    />
+                                </div>
+                            )}
+                        </div>
                     </div>
-                    <ComboField
-                        label="Customer"
-                        value={filters.customer}
-                        placeholder="Search customer..."
-                        options={customerOptions}
-                        onType={(v) => {
-                            setFilters({ ...filters, customer: v, customerContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters({ ...filters, customer: '', customerContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ ...filters, customer: o.raw.businessName, customerContact: o.raw.contactNumber || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <div>
-                        <label className={labelCls}>Invoice Number</label>
-                        <input type="text" name="invoiceNo" placeholder="Search invoice..." value={filters.invoiceNo} onChange={handleFilterChange} className={inputCls} />
-                    </div>
-                </FilterPanel>
+                </div>
 
                 {/* Summary */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 space-y-3">
@@ -453,7 +629,7 @@ const SalesBulkReturn = () => {
                             <div className="md:hidden space-y-1.5">
                                 {currentReturns.map((item, index) => {
                                     const sel = selectedIds.includes(item._id);
-                                    const phone = getPhoneByName(item.customer);
+                                    const phone = rowPhone(item);
                                     return (
                                         <div
                                             key={item._id || index}
@@ -489,8 +665,9 @@ const SalesBulkReturn = () => {
                                                     {phone && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {phone}</p>}
                                                     <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                                         <span className="uppercase text-slate-400 font-bold">Collected By: </span>
-                                                        {item.collectedBy || 'N/A'}
+                                                        {item.collectedBy ? `${item.collectedBy}${item.collectedByRole ? ` (${item.collectedByRole})` : ''}` : 'N/A'}
                                                     </p>
+                                                    {getCollectorPhone(item) && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {getCollectorPhone(item)}</p>}
                                                     {qtyRow('Return', buildLines(item, 'unitQty', 'subQty', 'pcsQty', 'totalQty'), 'text-orange-600', 'text-brand-700')}
                                                     {qtyRow('Free', buildLines(item, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeQty'), 'text-emerald-600', 'text-emerald-700')}
                                                 </div>
@@ -534,7 +711,7 @@ const SalesBulkReturn = () => {
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {currentReturns.map((item, index) => {
                                             const sel = selectedIds.includes(item._id);
-                                            const phone = getPhoneByName(item.customer);
+                                            const phone = rowPhone(item);
                                             return (
                                                 <tr key={item._id || index} className={`align-middle ${sel ? 'bg-brand-50/60' : 'hover:bg-slate-50'}`}>
                                                     <td className="px-3 py-3 text-center">
@@ -545,7 +722,10 @@ const SalesBulkReturn = () => {
                                                         <div className="font-bold text-slate-800">{item.customer}</div>
                                                         {phone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-700">{item.collectedBy || 'N/A'}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <div className="font-semibold text-slate-700">{item.collectedBy ? `${item.collectedBy}${item.collectedByRole ? ` (${item.collectedByRole})` : ''}` : 'N/A'}</div>
+                                                        {getCollectorPhone(item) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {getCollectorPhone(item)}</div>}
+                                                    </td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-medium">
                                                         <div>{item.invoiceNo}</div>
                                                         {item.fromSales && <div className="mt-0.5"><Pill tone="brand">From Sales</Pill></div>}

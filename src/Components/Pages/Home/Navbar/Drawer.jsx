@@ -34,13 +34,12 @@ const ICONS = {
   settings: FaCog,
 };
 
-const getInitials = (name = "") =>
-  name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "U";
-
 const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
   const panelRef = useRef(null);
   const location = useLocation();
-  const [openKey, setOpenKey] = useState(null);
+  const [openKeys, setOpenKeys] = useState([]);
+  const toggleKey = (key) =>
+    setOpenKeys((prev) => (prev.includes(key) ? [] : [key]));
 
   const isOn = (paths = []) =>
     paths.some((p) => location.pathname === p || location.pathname.startsWith(p + "/"));
@@ -51,7 +50,10 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
       if (!drawerOpen) return;
       const inside = panelRef.current && panelRef.current.contains(event.target);
       const toggle = event.target.closest(".drawer-toggle-btn");
-      if (!inside && !toggle) setDrawerOpen(false);
+      if (!inside && !toggle) {
+        setDrawerOpen(false);
+        setOpenKeys([]);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -145,18 +147,14 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
 
   // ড্রয়ার খুললে বর্তমান পেজের ড্রপডাউন খোলা থাকবে
   useEffect(() => {
-    if (!drawerOpen) {
-      setOpenKey(null);
-      return;
-    }
     const active = menuItems.find((i) => i.type === "dropdown" && i.children.some((c) => isOn(c.match)));
-    setOpenKey(active ? active.key : null);
+    setOpenKeys(active ? [active.key] : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawerOpen, clientUser]);
+  }, [location.pathname]);
 
   return (
     <div
-      className={`fixed inset-x-0 top-[61px] bottom-[calc(68px+env(safe-area-inset-bottom,0px))] lg:bottom-0 z-40 transition-colors duration-200 ${drawerOpen ? "bg-slate-900/25 pointer-events-auto" : "bg-transparent pointer-events-none"}`}
+      className={`fixed inset-x-0 top-[61px] bottom-[calc(57px+env(safe-area-inset-bottom,0px))] lg:bottom-0 z-40 transition-colors duration-200 ${drawerOpen ? "bg-slate-900/25 pointer-events-auto" : "bg-transparent pointer-events-none"}`}
       onClick={() => setDrawerOpen(false)}
     >
       <aside
@@ -190,7 +188,10 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
                 <NavLink
                   key={item.key}
                   to={item.to}
-                  onClick={() => setDrawerOpen(false)}
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setOpenKeys([]);
+                  }}
                   className={`flex items-center gap-3 px-3 min-h-[48px] sm:min-h-[40px] py-2 sm:py-1.5 rounded-2xl text-[15px] sm:text-[14px] font-semibold transition-all active:scale-[0.98] ${active ? "bg-brand-100 text-brand-700 shadow-sm" : "bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700"}`}
                 >
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm">
@@ -201,12 +202,12 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
               );
             }
 
-            const open = openKey === item.key;
+            const open = openKeys.includes(item.key);
             const groupActive = item.children.some((c) => isOn(c.match));
             return (
               <div key={item.key}>
                 <button
-                  onClick={() => setOpenKey(open ? null : item.key)}
+                  onClick={() => toggleKey(item.key)}
                   className={`w-full flex items-center justify-between px-3 min-h-[48px] sm:min-h-[40px] py-2 sm:py-1.5 rounded-2xl text-[15px] sm:text-[14px] font-semibold transition-all cursor-pointer active:scale-[0.98] ${groupActive ? "bg-brand-50 text-brand-700 shadow-sm" : "bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700"}`}
                 >
                   <span className="flex items-center gap-3">
@@ -241,26 +242,6 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
             );
           })}
         </nav>
-
-        {/* Footer: user card */}
-        {clientUser && (
-          <div className="p-3 border-t border-slate-100">
-            <div className="flex items-center gap-3 px-2 py-2 rounded-2xl bg-slate-50">
-              <span className="h-9 w-9 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold flex items-center justify-center">
-                {getInitials(clientUser.name)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <p className="text-sm font-medium text-slate-800 truncate">{clientUser.name}</p>
-                  <span className="shrink-0 px-1.5 py-px rounded-full bg-brand-100 text-brand-700 text-[10px] font-bold leading-tight">
-                    {clientUser.isStaff ? clientUser.role || "Staff" : "Super Admin"}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 truncate">{clientUser.email}</p>
-              </div>
-            </div>
-          </div>
-        )}
       </aside>
     </div>
   );

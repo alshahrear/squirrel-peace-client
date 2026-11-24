@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { FaEdit, FaTrash, FaEye, FaPlus, FaMinus, FaFilter, FaRedo, FaBoxOpen } from 'react-icons/fa';
-import { FiChevronDown } from 'react-icons/fi';
+import { FaEdit, FaTrash, FaEye, FaPlus, FaMinus, FaFilter, FaRedo, FaBoxOpen, FaChevronDown } from 'react-icons/fa';
 import ProductForm from './ProductForm';
 import { ComboBox, Pager, RowMenu, Skeleton, PopStyle, DateInput, inputCls, labelCls } from './ProductUi';
 import useDraftState from '../../../../hooks/useDraftState';
@@ -68,6 +67,47 @@ const FreeInline = ({ p }) => {
     );
 };
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const Product = () => {
     const navigate = useNavigate();
     const [products, setProducts] = useState([]);
@@ -120,10 +160,11 @@ const Product = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const phoneOf = (p) =>
-        p.companyContact ||
-        companies.find((c) => c.businessName?.trim().toLowerCase() === p.company?.trim().toLowerCase())?.contactNumber ||
-        '';
+    const phoneOf = (p) => {
+        if (p.companyContact) return p.companyContact;
+        const m = companies.filter((c) => c.businessName?.trim().toLowerCase() === p.company?.trim().toLowerCase());
+        return m.length === 1 ? m[0].contactNumber || '' : '';
+    };
 
     const setF = (patch) => {
         setFilters((f) => ({ ...f, ...patch }));
@@ -153,6 +194,26 @@ const Product = () => {
     const companyOptions = companies
         .filter((c) => low(c.businessName).includes(low(filters.company)) || low(c.contactNumber).includes(low(filters.company)))
         .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
+    const skuOptions = (() => {
+        const s = low(filters.sku);
+        const exact = !!s && products.some((p) => low(p.sku) === s);
+        const seen = new Set();
+        const out = [];
+        for (const p of products) {
+            const v = p.sku;
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !low(v).includes(s)) continue;
+            seen.add(v);
+            out.push({ key: `sku-${v}`, title: v, sub: p.productName || '', value: p });
+        }
+        return out.slice(0, 50);
+    })();
+    const statusOptions = [
+        { value: '', label: 'All Status' },
+        { value: 'true', label: 'Active' },
+        { value: 'false', label: 'In-Active' },
+    ];
+    const activeFilterCount = Object.values(filters).filter(Boolean).length;
 
     const handleDelete = (id) => {
         if (!canDelete) return showToast('আপনার Delete করার অনুমতি নেই!', 'error');
@@ -175,6 +236,7 @@ const Product = () => {
                     }
                 } catch (error) {
                     console.error('Error deleting product:', error);
+                    showToast('Server error while deleting!', 'error'); console.error('Error deleting product:', error);
                 }
             }
         });
@@ -309,88 +371,106 @@ const Product = () => {
                 )}
 
                 {/* Filters */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex justify-between items-center gap-2">
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setFiltersOpen((v) => !v)}
                             aria-expanded={filtersOpen}
-                            className="lg:cursor-default flex items-center gap-2 text-sm font-bold text-slate-700 cursor-pointer min-h-[36px]"
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
-                            <FaFilter className="text-brand-600" /> Filter &amp; Search
-                            <FiChevronDown className={`lg:hidden w-4 h-4 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeFilterCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeFilterCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
+                            </span>
                         </button>
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="flex items-center gap-1.5 text-xs bg-white border border-slate-300 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 h-9 rounded-xl font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
                         >
-                            <FaRedo size={11} /> Clear
+                            <FaRedo size={10} /> Clear All
                         </button>
                     </div>
 
-                    <div className={`${filtersOpen ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <label className={labelCls}>Start Date</label>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <label className={labelCls}>End Date</label>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Product Name</label>
-                            <ComboBox
-                                value={filters.productName}
-                                placeholder="Search or select product..."
-                                options={productOptions}
-                                emptyText="No product found"
-                                onType={(v) => setF({ productName: v, company: '', companyContact: '' })}
-                                onPick={(o) =>
-                                    setF({
-                                        productName: o.value.productName?.trim() || '',
-                                        company: o.value.company?.trim() || '',
-                                        companyContact: phoneOf(o.value),
-                                    })
-                                }
-                                onClear={() => setF({ productName: '', company: '', companyContact: '' })}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>SKU</label>
-                            <input type="text" name="sku" placeholder="Search SKU..." value={filters.sku} onChange={handleFilterChange} className={inputCls} />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Category</label>
-                            <ComboBox
-                                value={filters.category}
-                                placeholder="Search or select category..."
-                                options={categoryOptions}
-                                emptyText="No category found"
-                                onType={(v) => setF({ category: v })}
-                                onPick={(o) => setF({ category: o.value.name })}
-                                onClear={() => setF({ category: '' })}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Company</label>
-                            <ComboBox
-                                value={filters.company}
-                                placeholder="Search or select company..."
-                                options={companyOptions}
-                                emptyText="No company found"
-                                onType={(v) => setF({ company: v, companyContact: '' })}
-                                onPick={(o) => setF({ company: o.value.businessName, companyContact: o.value.contactNumber || '' })}
-                                onClear={() => setF({ company: '', companyContact: '' })}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Status</label>
-                            <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All Status</option>
-                                <option value="true">Active</option>
-                                <option value="false">In-Active</option>
-                            </select>
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Product Name</span>
+                                <ComboBox
+                                    value={filters.productName}
+                                    placeholder="Search or select product..."
+                                    options={productOptions}
+                                    emptyText="No product found"
+                                    onType={(v) => setF({ productName: v, company: '', companyContact: '' })}
+                                    onPick={(o) =>
+                                        setF({
+                                            productName: o.value.productName?.trim() || '',
+                                            company: o.value.company?.trim() || '',
+                                            companyContact: phoneOf(o.value),
+                                        })
+                                    }
+                                    onClear={() => setF({ productName: '', company: '', companyContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>SKU</span>
+                                <ComboBox
+                                    value={filters.sku}
+                                    placeholder="Search or select SKU..."
+                                    options={skuOptions}
+                                    emptyText="No SKU found"
+                                    onType={(v) => setF({ sku: v })}
+                                    onPick={(o) => setF({ sku: o.value.sku || '' })}
+                                    onClear={() => setF({ sku: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Category</span>
+                                <ComboBox
+                                    value={filters.category}
+                                    placeholder="Search or select category..."
+                                    options={categoryOptions}
+                                    emptyText="No category found"
+                                    onType={(v) => setF({ category: v })}
+                                    onPick={(o) => setF({ category: o.value.name })}
+                                    onClear={() => setF({ category: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Company</span>
+                                <ComboBox
+                                    value={filters.company}
+                                    placeholder="Search or select company..."
+                                    options={companyOptions}
+                                    emptyText="No company found"
+                                    onType={(v) => setF({ company: v, companyContact: '' })}
+                                    onPick={(o) => setF({ company: o.value.businessName, companyContact: o.value.contactNumber || '' })}
+                                    onClear={() => setF({ company: '', companyContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Status</span>
+                                <SelectBox
+                                    value={filters.status}
+                                    options={statusOptions}
+                                    onChange={(v) => setF({ status: v })}
+                                    placeholder="All Status"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>

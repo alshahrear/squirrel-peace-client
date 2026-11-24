@@ -5,7 +5,8 @@ import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../Purchase/PurchaseUi';
-import { Card, QtyField, PaymentSection } from '../Purchase/PurchaseFormUi';
+import { FaChevronDown } from 'react-icons/fa';
+import { Card, QtyField } from '../Purchase/PurchaseFormUi';
 import { labelToISO } from '../Purchase/purchaseDate';
 
 const roundTo2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
@@ -41,6 +42,7 @@ const buildItem = (product) => {
         _id: product._id,
         productName: product.productName || '',
         company: product.company || '',
+        companyContact: product.companyContact || '',
         sku: product.sku || null,
 
         sellPricePcs: sellingPrice,
@@ -214,7 +216,7 @@ const PriceField = ({ label, value, onChange, disabled, hint, tone = 'slate' }) 
     };
     return (
         <label className="block min-w-0">
-            <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-500 mb-1">
+            <span className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-medium text-slate-500 mb-0.5 sm:mb-1">
                 <span className="truncate">{label}</span>
                 <span className={`font-bold shrink-0 ${tones[tone]}`}>{hint}</span>
             </span>
@@ -225,9 +227,58 @@ const PriceField = ({ label, value, onChange, disabled, hint, tone = 'slate' }) 
                 disabled={disabled}
                 value={value ?? ''}
                 onChange={(e) => priceOk(e.target.value) && onChange(e.target.value)}
-                className={inputCls}
+                className={`${inputCls} !py-1.5 sm:!py-2.5 !px-2`}
             />
         </label>
+    );
+};
+
+const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled = false }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    useEffect(() => {
+        if (disabled) setOpen(false);
+    }, [disabled]);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400 text-center">No option found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
     );
 };
 
@@ -247,9 +298,23 @@ const SalesBulkReturnForm = () => {
         company: editingReturn?.company || '',
         category: editingReturn?.category || '',
         date: editingReturn?.returnDate || getFormattedToday(),
+        companyContact: editingReturn?.companyContact || '',
         collectedById: editingReturn?.collectedById || '',
         collectedBy: editingReturn?.collectedBy || '',
+        collectedByRole: editingReturn?.collectedByRole || '',
     });
+
+    const [meUser, setMeUser] = useState(null);
+    useEffect(() => {
+        fetch('http://localhost:5000/client/me')
+            .then((res) => res.json())
+            .then((d) => {
+                if (d && d.name) {
+                    setMeUser({ _id: 'dealer', name: d.isStaff ? d.dealerName || d.name : d.name, role: 'Super Admin' });
+                }
+            })
+            .catch(() => { });
+    }, []);
 
     const [deliveryMen, setDeliveryMen] = useState([]);
     const [customers, setCustomers] = useState([]);
@@ -262,7 +327,9 @@ const SalesBulkReturnForm = () => {
         customer: editingReturn?.customer || '',
         company: editingReturn?.company || '',
         category: editingReturn?.category || '',
-        collectedBy: editingReturn?.collectedBy || '',
+        collectedBy: editingReturn?.collectedBy
+            ? `${editingReturn.collectedBy}${editingReturn.collectedByRole ? ` (${editingReturn.collectedByRole})` : ''}`
+            : '',
         product: '',
     });
     const updateSearch = (key, value) => setSearch((p) => ({ ...p, [key]: value }));
@@ -329,7 +396,7 @@ const SalesBulkReturnForm = () => {
             customerContact: c.contactNumber || '',
             customerAddress: c.address || '',
         });
-        updateSearch('customer', c.businessName);
+        updateSearch('customer', `${c.businessName}${c.contactNumber ? ` (${c.contactNumber})` : ''}`);
     };
 
     const handleClearCustomer = () => {
@@ -339,18 +406,25 @@ const SalesBulkReturnForm = () => {
     };
 
     // ---------- Collected By ----------
-    const filteredDeliveryMen = deliveryMen
-        .filter((u) => u.role === 'Delivery Man' && u.isActive === true)
-        .filter((u) => matchesSearch(search.collectedBy, [u.name, u.phone]));
+    const meOption = meUser
+        ? [{ key: `me-${meUser._id}`, title: `${meUser.name} (${meUser.role})`, sub: '', raw: { _id: meUser._id, name: meUser.name, role: meUser.role } }]
+        : [];
+    const collectedOptions = [
+        ...meOption.filter((o) => o.title.toLowerCase().includes((search.collectedBy || '').toLowerCase())),
+        ...deliveryMen
+            .filter((u) => u.role === 'Delivery Man' && u.isActive === true)
+            .filter((u) => matchesSearch(search.collectedBy, [u.name, u.phone]))
+            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})${u.phone ? ` - ${u.phone}` : ''}`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
+    ];
 
-    const handleSelectCollectedBy = (u) => {
-        updateForm({ collectedById: u._id, collectedBy: u.name });
-        updateSearch('collectedBy', u.name);
+    const handleSelectCollectedBy = (o) => {
+        updateForm({ collectedById: o.raw._id, collectedBy: o.raw.name, collectedByRole: o.raw.role || '' });
+        updateSearch('collectedBy', o.title);
     };
 
     const handleClearCollectedBy = () => {
         updateSearch('collectedBy', '');
-        updateForm({ collectedById: '', collectedBy: '' });
+        updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
     };
 
     // ---------- Company ----------
@@ -359,13 +433,13 @@ const SalesBulkReturnForm = () => {
     );
 
     const handleSelectCompany = (c) => {
-        updateForm({ company: c.businessName });
-        updateSearch('company', c.businessName);
+        updateForm({ company: c.businessName, companyContact: c.contactNumber || '' });
+        updateSearch('company', `${c.businessName}${c.contactNumber ? ` (${c.contactNumber})` : ''}`);
         updateSearch('product', '');
     };
 
     const handleClearCompany = () => {
-        updateForm({ company: '' });
+        updateForm({ company: '', companyContact: '' });
         updateSearch('company', '');
         updateSearch('product', '');
     };
@@ -403,15 +477,17 @@ const SalesBulkReturnForm = () => {
     const filteredProducts = products.filter((prod) => {
         if (!prod.productName) return false;
         if (prod.isActive !== true) return false;
-        if (formData.company && prod.company !== formData.company) return false;
+        if (formData.company && (prod.company !== formData.company || (formData.companyContact && prod.companyContact && prod.companyContact !== formData.companyContact))) return false;
         if (formData.category && prod.category !== formData.category) return false;
-        if (items.some((i) => i._id === prod._id || i.productName === prod.productName)) return false;
+        if (items.some((i) => String(i._id) === String(prod._id))) return false;
         return matchesSearch(search.product, [prod.productName, prod.sku]);
     });
 
     const hasStockInvoice = (prod) =>
         stockBatches.some(
-            (b) => String(b.productId) === String(prod._id) || (b.productName && b.productName === prod.productName)
+            (b) =>
+                String(b.productId) === String(prod._id) ||
+                (b.productName && b.productName === prod.productName && (!b.company || !prod.company || b.company === prod.company))
         );
 
     const handleSelectProduct = (product) => {
@@ -451,6 +527,7 @@ const SalesBulkReturnForm = () => {
         });
     const uniqueAccounts = Array.from(uniqueAccountsMap.values());
     const selectedAccountInfo = uniqueAccounts.find((inv) => getAccountKey(inv) === selectedAccountKey);
+    const accountTypes = [...new Set(investments.map((inv) => inv.accountType).filter(Boolean))];
 
     // User nijer hate change na korle Payment Amount = Return Amount auto sync
     useEffect(() => {
@@ -514,7 +591,10 @@ const SalesBulkReturnForm = () => {
             const n = (v) => Number(v) || 0;
             const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
             const name = String(formData.customer || '').trim().toLowerCase();
-            const same = (a) => String(a || '').trim().toLowerCase() === name;
+            const myPhone = String(formData.customerContact || '').trim();
+            const same = (a, ph) =>
+                String(a || '').trim().toLowerCase() === name &&
+                (!ph || !myPhone || String(ph).trim() === myPhone);
             const itemAmt = (it) =>
                 Number(it.itemTotal ?? it.subtotal ?? (n(it.sellPricePcs ?? it.sellPrice) * n(it.totalQty))) || 0;
             const sumItems = (list) => (list || []).reduce((s, it) => s + itemAmt(it), 0);
@@ -548,7 +628,7 @@ const SalesBulkReturnForm = () => {
 
             // Sales payments
             sales.forEach((s) => {
-                if (!same(s.customer)) return;
+                if (!same(s.customer, s.phone)) return;
                 if (s.paidAmount === undefined || s.paidAmount === null || s.paidAmount === '' || !s.paymentMethod) return;
                 const prev = n(s.previousBalanceAmount);
                 const payable =
@@ -580,7 +660,7 @@ const SalesBulkReturnForm = () => {
 
             // Bulk return (edit hole nijer entry bad)
             bulks.forEach((b) => {
-                if (!same(b.customer)) return;
+                if (!same(b.customer, b.phone)) return;
                 if (isEditMode && String(b._id) === String(editId)) return;
                 const adj =
                     b.fromSales === true
@@ -594,7 +674,7 @@ const SalesBulkReturnForm = () => {
 
             // Damage (standalone)
             damages.forEach((d) => {
-                if (!d.customer || !same(d.customer)) return;
+                if (!d.customer || !same(d.customer, d.phone)) return;
                 const amt = n(d.damageAmount) || n(d.returnAmount) || sumItems(d.items);
                 const rec = d.payment ? n(d.payment.amount) : 0;
                 pay += Math.max(amt - rec, 0);
@@ -614,7 +694,7 @@ const SalesBulkReturnForm = () => {
 
             // Customer due payment
             duePays.forEach((p) => {
-                if (!same(p.customer)) return;
+                if (!same(p.customer, p.customerContact)) return;
                 const amt = r2(n(p.amount));
                 const isPay = p.type === 'Pay' || p.status === 'Pay' || p.paymentAccount?.dueType === 'Pay';
                 if (isPay) get += amt;
@@ -669,6 +749,7 @@ const SalesBulkReturnForm = () => {
 
         if (!formData.customerId) return showToast('Customer is required!', true);
         if (!formData.date) return showToast('Date is required!', true);
+        if (!formData.collectedBy) return showToast('Collected By is required!', true);
         if (items.length === 0) return showToast('Please add at least one product!', true);
         if (items.some((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0)) {
             return showToast('Each product must have a valid quantity!', true);
@@ -727,6 +808,7 @@ const SalesBulkReturnForm = () => {
             productId: i._id,
             productName: i.productName,
             company: i.company,
+            companyContact: i.companyContact || '',
             sku: i.sku,
             sellPricePcs: roundTo2(i.sellPricePcs),
             sellPriceUnit: roundTo2(i.sellPriceUnit),
@@ -754,10 +836,12 @@ const SalesBulkReturnForm = () => {
             phone: formData.customerContact,
             address: formData.customerAddress,
             company: formData.company,
+            companyContact: formData.companyContact || '',
             category: formData.category,
             returnDate: formData.date,
             collectedById: formData.collectedById || '',
             collectedBy: formData.collectedBy || '',
+            collectedByRole: formData.collectedByRole || '',
             items: itemsPayload,
             returnAmount,
             note,
@@ -801,7 +885,7 @@ const SalesBulkReturnForm = () => {
                             {isEditMode ? (
                                 <div>
                                     <span className={labelCls}>Customer *</span>
-                                    <input readOnly disabled value={search.customer} className={inputCls} />
+                                    <input readOnly disabled value={`${search.customer}${formData.customerContact ? ` (${formData.customerContact})` : ''}`} className={inputCls} />
                                 </div>
                             ) : (
                                 <ComboField
@@ -837,7 +921,7 @@ const SalesBulkReturnForm = () => {
                                 }))}
                                 onType={(v) => {
                                     updateSearch('company', v);
-                                    updateForm({ company: '' });
+                                    updateForm({ company: '', companyContact: '' });
                                 }}
                                 onClear={handleClearCompany}
                                 onPick={(o) => handleSelectCompany(o.raw)}
@@ -849,21 +933,16 @@ const SalesBulkReturnForm = () => {
                             </div>
 
                             <ComboField
-                                label="Collected By (Optional)"
+                                label="Collected By *"
                                 value={search.collectedBy}
-                                placeholder="Search or select delivery man..."
-                                options={filteredDeliveryMen.map((u) => ({
-                                    key: u._id,
-                                    title: u.name,
-                                    sub: u.phone ? `📞 ${u.phone}` : '',
-                                    raw: u,
-                                }))}
+                                placeholder="Search or select..."
+                                options={collectedOptions}
                                 onType={(v) => {
                                     updateSearch('collectedBy', v);
-                                    updateForm({ collectedById: '', collectedBy: '' });
+                                    updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
                                 }}
                                 onClear={handleClearCollectedBy}
-                                onPick={(o) => handleSelectCollectedBy(o.raw)}
+                                onPick={(o) => handleSelectCollectedBy(o)}
                             />
 
                             <ComboField
@@ -889,7 +968,7 @@ const SalesBulkReturnForm = () => {
                                     options={filteredProducts.map((p) => ({
                                         key: p._id,
                                         title: p.productName,
-                                        sub: `Company: ${p.company}${p.category ? ` | Category: ${p.category}` : ''}${p.sellingPrice ? ` | ৳${p.sellingPrice}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}${stockHint(p)}`,
+                                        sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sellingPrice ? ` | ৳${p.sellingPrice}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}${stockHint(p)}`,
                                         raw: p,
                                     }))}
                                     onType={(v) => updateSearch('product', v)}
@@ -920,12 +999,12 @@ const SalesBulkReturnForm = () => {
                             const price = (field) => (v) => handleItemChange(item.uniqueId, field, v);
                             const qtyCols = item.parentMode ? 'grid-cols-3' : 'grid-cols-2';
                             return (
-                                <div key={item.uniqueId} className="bg-white rounded-2xl border border-slate-200 p-4">
-                                    <div className="flex items-start justify-between gap-3 mb-3">
+                                <div key={item.uniqueId} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                                    <div className="flex items-start justify-between gap-3 mb-2">
                                         <div className="min-w-0">
                                             <p className="font-bold text-slate-800 truncate">{item.productName}</p>
                                             <p className="text-xs text-slate-500 truncate">
-                                                {item.company}{item.sku ? ` · SKU: ${item.sku}` : ''}
+                                                {item.company}{item.companyContact ? ` (${item.companyContact})` : ''}{item.sku ? ` · SKU: ${item.sku}` : ''}
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
@@ -937,23 +1016,23 @@ const SalesBulkReturnForm = () => {
                                                 type="button"
                                                 aria-label="Remove product"
                                                 onClick={() => handleRemoveItem(item.uniqueId)}
-                                                className="w-10 h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
                                             >
                                                 ✕
                                             </button>
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
                                         {/* Main qty */}
-                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
-                                            <div className="flex items-center justify-between gap-2 mb-2">
+                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
                                                 <span className="text-xs font-bold text-brand-700">Return Qty</span>
                                                 <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${Number(item.totalQty) > 0 ? 'bg-brand-100 text-brand-700' : 'bg-slate-100 text-slate-400'}`}>
                                                     Total: {item.totalQty} pcs
                                                 </span>
                                             </div>
-                                            <div className={`grid ${qtyCols} gap-2`}>
+                                            <div className={`grid ${qtyCols} gap-1.5 sm:gap-2`}>
                                                 <QtyField label={unitLabel} value={item.unitQty} onChange={num('unitQty')} />
                                                 {item.parentMode && (
                                                     <QtyField label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num('subQty')} />
@@ -963,14 +1042,14 @@ const SalesBulkReturnForm = () => {
                                         </div>
 
                                         {/* Free qty */}
-                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
-                                            <div className="flex items-center justify-between gap-2 mb-2">
+                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
                                                 <span className="text-xs font-bold text-emerald-700">Free Qty</span>
                                                 <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${Number(item.freeQty) > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
                                                     Total: {item.freeQty} pcs
                                                 </span>
                                             </div>
-                                            <div className={`grid ${qtyCols} gap-2`}>
+                                            <div className={`grid ${qtyCols} gap-1.5 sm:gap-2`}>
                                                 <QtyField label={unitLabel} value={item.freeUnitQty} onChange={num('freeUnitQty')} />
                                                 {item.parentMode && (
                                                     <QtyField label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num('freeSubQty')} />
@@ -980,14 +1059,14 @@ const SalesBulkReturnForm = () => {
                                         </div>
 
                                         {/* Prices */}
-                                        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                                            <div className="flex items-center justify-between gap-2 mb-2">
+                                        <div className="col-span-2 lg:col-span-1 rounded-xl border border-slate-200 bg-slate-50/60 p-2 sm:p-3">
+                                            <div className="flex items-center justify-between gap-2 mb-1.5">
                                                 <span className="text-xs font-bold text-slate-700">Sell Price</span>
                                                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border border-slate-200 text-emerald-700">
                                                     ৳{rowGross.toFixed(2)}
                                                 </span>
                                             </div>
-                                            <div className={`grid ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+                                            <div className={`grid ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 sm:gap-2`}>
                                                 <PriceField
                                                     label={unitLabel}
                                                     tone="brand"
@@ -1031,30 +1110,90 @@ const SalesBulkReturnForm = () => {
                     </Card>
 
                     {/* ---------------- Payment ---------------- */}
-                    <div>
-                        <PaymentSection
-                            returnAmount={returnAmount}
-                            open={paymentOpen}
-                            setOpen={setPaymentOpen}
-                            amount={paymentAmount}
-                            setAmount={handlePaymentAmount}
-                            setTouched={setPaymentAmountTouched}
-                            accountType={paymentAccountType}
-                            setAccountType={setPaymentAccountType}
-                            accountKey={selectedAccountKey}
-                            setAccountKey={setSelectedAccountKey}
-                            note={paymentNote}
-                            setNote={setPaymentNote}
-                            investments={investments}
-                        />
-                        {paymentOpen && accAvailable !== null && (
-                            <p
-                                className={`mt-2 px-1 text-xs font-semibold ${accAvailable < (Number(paymentAmount) || 0) ? 'text-rose-600' : 'text-emerald-600'}`}
+                    <Card>
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-sm sm:text-base font-bold text-slate-800">Payment (Optional)</p>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Return Amount: <b className="text-orange-600">৳{returnAmount.toFixed(2)}</b>
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setPaymentOpen((p) => !p)}
+                                aria-expanded={paymentOpen}
+                                className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
                             >
-                                Available: ৳{accAvailable.toFixed(2)}
-                            </p>
+                                {paymentOpen ? 'Close Payment' : 'Add Payment'}
+                            </button>
+                        </div>
+
+                        {paymentOpen && (
+                            <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                <div>
+                                    <span className={labelCls}>Payment Amount</span>
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="0.00"
+                                        value={paymentAmount}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            if (val !== '' && !/^\d*\.?\d{0,2}$/.test(val)) return;
+                                            setPaymentAmountTouched(true);
+                                            handlePaymentAmount(val);
+                                        }}
+                                        className={inputCls}
+                                    />
+                                    {accAvailable !== null && (
+                                        <p className={`mt-1 text-[11px] font-semibold ${accAvailable < (Number(paymentAmount) || 0) ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                            Available: ৳{accAvailable.toFixed(2)}
+                                        </p>
+                                    )}
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Payment Method</span>
+                                    <SelectBox
+                                        value={paymentAccountType}
+                                        options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                        placeholder="Select method"
+                                        onChange={(val) => {
+                                            setPaymentAccountType(val);
+                                            setSelectedAccountKey(val === 'Cash' ? 'cash' : '');
+                                        }}
+                                    />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Account</span>
+                                    <SelectBox
+                                        value={selectedAccountKey}
+                                        disabled={!paymentAccountType}
+                                        placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
+                                        options={uniqueAccounts.map((inv) => ({
+                                            value: getAccountKey(inv),
+                                            label:
+                                                inv.accountType === 'Bank'
+                                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
+                                                    : inv.accountType === 'Mobile Banking'
+                                                        ? `${inv.accountName} (${inv.accountNumber})`
+                                                        : 'Cash',
+                                        }))}
+                                        onChange={(val) => setSelectedAccountKey(val)}
+                                    />
+                                </div>
+                                <div className="sm:col-span-2 lg:col-span-3">
+                                    <span className={labelCls}>Payment Note</span>
+                                    <input
+                                        type="text"
+                                        placeholder="Optional note..."
+                                        value={paymentNote}
+                                        onChange={(e) => setPaymentNote(e.target.value)}
+                                        className={inputCls}
+                                    />
+                                </div>
+                            </div>
                         )}
-                    </div>
+                    </Card>
 
                     {/* ---------------- Note ---------------- */}
                     <Card>

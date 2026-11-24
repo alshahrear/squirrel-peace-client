@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaStickyNote, FaTimes, FaPlus, FaMinus } from 'react-icons/fa';
+import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
 import SalesDuePaymentForm from './SalesDuePaymentForm';
 import { calcCustomerBalance } from '../../Software/Contact/Customer/CustomerAccountAc';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
-import { DateInput } from '../Product/ProductUi';
-import { inputCls, labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
+import { inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
 const getTodayISO = () => {
     const d = new Date();
@@ -24,10 +24,9 @@ const emptyForm = () => ({
     amount: '',
     note: '',
     type: 'Get',
-    srId: '',
-    sr: '',
-    deliveredById: '',
-    deliveredBy: '',
+    collectedRole: '',
+    collectedById: '',
+    collectedBy: '',
 });
 
 const displayFormattedDate = (dateString) => {
@@ -84,6 +83,59 @@ const getDueType = (p) =>
 
 const money = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
+
+// SR থাকলে SR, না থাকলে Delivery Man, দুটোই না থাকলে Super Admin
+const collectorOf = (p) => {
+    if (p.collectedByRole) {
+        return { role: p.collectedByRole, name: p.collectedBy || (roleKey(p.collectedByRole) === 'superadmin' ? 'Super Admin' : ''), id: p.collectedById || '' };
+    }
+    if (p.srId || p.sr) return { role: 'SR', name: p.sr || '', id: p.srId || '' };
+    if (p.deliveredById || p.deliveredBy) return { role: 'Delivery Man', name: p.deliveredBy || '', id: p.deliveredById || '' };
+    return { role: 'Super Admin', name: 'Super Admin', id: '' };
+};
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const SalesDuePayment = () => {
     const can = useCan('sales_due_payment');
     const [payments, setPayments] = useState([]);
@@ -106,7 +158,20 @@ const SalesDuePayment = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    const [filters, setFilters] = useState({ startDate: '', endDate: '', customer: '', customerContact: '', invoiceNo: '', status: '' });
+    const EMPTY_FILTERS = {
+        startDate: '',
+        endDate: '',
+        customer: '',
+        customerContact: '',
+        invoiceNo: '',
+        status: '',
+        collectedRole: '',
+        collectedUser: '',
+        collectedUserId: '',
+    };
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [roles, setRoles] = useState([]);
 
     const showToast = (message, type = 'success') => (type === 'error' ? toast.error(message) : toast.success(message));
 
@@ -136,6 +201,7 @@ const SalesDuePayment = () => {
         load('http://localhost:5000/sales-damage', setDamageReturns, 'damage returns');
         load('http://localhost:5000/investment', setInvestments, 'investments');
         load('http://localhost:5000/user', setUsers, 'users');
+        load('http://localhost:5000/userRole', setRoles, 'roles');
     }, []);
 
     // ---------------- SR / Delivery Man list ----------------
@@ -144,6 +210,19 @@ const SalesDuePayment = () => {
     const deliveryFiltered = users.filter((u) => roleOf(u).includes('deliver'));
     const srList = srFiltered.length > 0 ? srFiltered : users;
     const deliveryList = deliveryFiltered.length > 0 ? deliveryFiltered : users;
+    const userPh = (id) => {
+        const ph = users.find((u) => String(u._id) === String(id))?.phone;
+        return ph ? ` (${ph})` : '';
+    };
+    const getUserPhone = (id) => users.find((u) => String(u._id) === String(id))?.phone || '';
+    const collectorLabel = (p) => {
+        const c = collectorOf(p);
+        return c.role === 'Super Admin' ? 'Super Admin' : `${c.name || 'N/A'} (${c.role})`;
+    };
+    const collectorPhone = (p) => {
+        const c = collectorOf(p);
+        return c.role === 'Super Admin' ? '' : getUserPhone(c.id);
+    };
 
     // ---------------- Payment accounts ----------------
     const accountTypes = [...new Set(investments.map((inv) => inv.accountType).filter(Boolean))];
@@ -159,8 +238,18 @@ const SalesDuePayment = () => {
 
     // ---------------- Balance ----------------
     const balance = (() => {
+        const ph = String(formData.customerContact || '').trim();
+        const nm = String(formData.customer || '').trim().toLowerCase();
+        const keep = (n, p) =>
+            !ph || String(n || '').trim().toLowerCase() !== nm || !String(p || '').trim() || String(p).trim() === ph;
         const b = calcCustomerBalance(
-            { sales, bulkReturns, damageReturns, duePayments: payments, customers },
+            {
+                sales: sales.filter((s) => keep(s.customer, s.phone)),
+                bulkReturns: bulkReturns.filter((x) => keep(x.customer, x.phone)),
+                damageReturns: damageReturns.filter((x) => keep(x.customer, x.phone)),
+                duePayments: payments.filter((x) => keep(x.customer, x.customerContact)),
+                customers: ph ? customers.filter((c) => keep(c.businessName, c.contactNumber)) : customers,
+            },
             formData.customer
         );
         return { pay: b.net > 0 ? b.net : 0, get: b.net < 0 ? -b.net : 0 };
@@ -171,6 +260,8 @@ const SalesDuePayment = () => {
         !!formData.date &&
         !!formData.paymentMethod &&
         !!formData.accountKey &&
+        !!formData.collectedRole &&
+        (roleKey(formData.collectedRole) === 'superadmin' || !!formData.collectedById) &&
         Number(formData.amount) > 0;
 
     // ---------------- Submit ----------------
@@ -240,7 +331,9 @@ const SalesDuePayment = () => {
                 customers.find(
                     (c) =>
                         String(c.businessName || '').trim().toLowerCase() ===
-                        String(formData.customer || '').trim().toLowerCase()
+                        String(formData.customer || '').trim().toLowerCase() &&
+                        (!formData.customerContact ||
+                            String(c.contactNumber || '').trim() === String(formData.customerContact).trim())
                 );
             const limitRaw = custInfo?.creditLimit;
             const hasLimit =
@@ -265,10 +358,13 @@ const SalesDuePayment = () => {
             customer: formData.customer,
             customerId: formData.customerId,
             customerContact: formData.customerContact,
-            srId: formData.srId || '',
-            sr: formData.sr || '',
-            deliveredById: formData.deliveredById || '',
-            deliveredBy: formData.deliveredBy || '',
+            collectedByRole: formData.collectedRole,
+            collectedById: roleKey(formData.collectedRole) === 'superadmin' ? '' : formData.collectedById,
+            collectedBy: roleKey(formData.collectedRole) === 'superadmin' ? 'Super Admin' : formData.collectedBy,
+            srId: roleKey(formData.collectedRole) === 'sr' ? formData.collectedById : '',
+            sr: roleKey(formData.collectedRole) === 'sr' ? formData.collectedBy : '',
+            deliveredById: roleKey(formData.collectedRole) === 'deliveryman' ? formData.collectedById : '',
+            deliveredBy: roleKey(formData.collectedRole) === 'deliveryman' ? formData.collectedBy : '',
             date: formData.date,
             paymentMethod: formData.paymentMethod,
             paymentAccount: { ...paymentAccount, dueType },
@@ -345,7 +441,11 @@ const SalesDuePayment = () => {
         setCurrentPage(1);
     };
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', customer: '', customerContact: '', invoiceNo: '', status: '' });
+        setFilters(EMPTY_FILTERS);
+        setCurrentPage(1);
+    };
+    const setF = (patch) => {
+        setFilters((f) => ({ ...f, ...patch }));
         setCurrentPage(1);
     };
 
@@ -353,12 +453,62 @@ const SalesDuePayment = () => {
         customers.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
     const getPaymentPhone = (p) => p.customerContact || getPhoneByName(p.customer);
 
-    const customerFilterOptions = customers
-        .filter((c) => {
-            const s = filters.customer.toLowerCase();
-            return c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
-        })
-        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+    const customerFilterOptions = (() => {
+        const s = (filters.customer || '').toLowerCase();
+        const exact = !!s && customers.some((c) => String(c.businessName || '').toLowerCase() === s);
+        return customers
+            .filter((c) => exact || !s || String(c.businessName || '').toLowerCase().includes(s) || String(c.contactNumber || '').toLowerCase().includes(s))
+            .slice(0, 200)
+            .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c, value: c }));
+    })();
+
+    const invoiceFilterOptions = (() => {
+        const s = (filters.invoiceNo || '').toLowerCase();
+        const exact = !!s && payments.some((p) => getInvoiceNo(p).toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const p of payments) {
+            const v = getInvoiceNo(p);
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !v.toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: v, sub: p.customer || '', raw: v, value: v });
+        }
+        return out.slice(0, 100);
+    })();
+
+    const statusOptions = [
+        { value: '', label: 'All' },
+        { value: 'Get', label: 'Get' },
+        { value: 'Pay', label: 'Pay' },
+    ];
+
+    const collectedRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCollectedUser = !!filters.collectedRole && roleKey(filters.collectedRole) !== 'superadmin';
+
+    const collectedUserOptions = (() => {
+        if (!showCollectedUser) return [];
+        const s = (filters.collectedUser || '').toLowerCase();
+        const list = users.filter((u) => roleKey(u.role) === roleKey(filters.collectedRole));
+        const exact = !!s && list.some((u) => String(u.name || '').toLowerCase() === s);
+        return list
+            .filter((u) => exact || !s || String(u.name || '').toLowerCase().includes(s) || String(u.phone || '').toLowerCase().includes(s))
+            .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', raw: u, value: u }));
+    })();
 
     const filteredPayments = payments.filter((p) => {
         if (filters.startDate && (!p.date || p.date < filters.startDate)) return false;
@@ -370,6 +520,17 @@ const SalesDuePayment = () => {
         }
         if (filters.invoiceNo && !getInvoiceNo(p).toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
         if (filters.status && getDueType(p) !== filters.status) return false;
+        if (filters.collectedRole) {
+            const c = collectorOf(p);
+            if (roleKey(c.role) !== roleKey(filters.collectedRole)) return false;
+            if (roleKey(filters.collectedRole) !== 'superadmin') {
+                if (filters.collectedUserId) {
+                    if (String(c.id) !== String(filters.collectedUserId)) return false;
+                } else if (filters.collectedUser && !String(c.name || '').toLowerCase().includes(filters.collectedUser.toLowerCase())) {
+                    return false;
+                }
+            }
+        }
         return true;
     });
 
@@ -385,13 +546,14 @@ const SalesDuePayment = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
-    const activeCount = ['startDate', 'endDate', 'customer', 'invoiceNo', 'status'].filter((k) => filters[k]).length;
+    const activeCount = ['startDate', 'endDate', 'customer', 'invoiceNo', 'status', 'collectedRole', 'collectedUser'].filter((k) => filters[k]).length;
 
     const typePill = (p) => (getDueType(p) === 'Get' ? <Pill tone="green">Get</Pill> : <Pill tone="rose">Pay</Pill>);
     const menuItems = (p) => [{ label: 'Delete', tone: 'danger', onClick: () => handleDelete(p._id) }];
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -430,52 +592,103 @@ const SalesDuePayment = () => {
                         getAccountKey={getAccountKey}
                         canPay={canPay}
                         dueAmount={formData.type === 'Pay' ? balance.pay : balance.get}
-                        srList={srList}
-                        deliveryList={deliveryList}
+                        roles={roles}
+                        users={users}
                         isSubmitting={isSubmitting}
                     />
                 )}
 
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-5">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((v) => !v)}
+                            aria-expanded={filtersOpen}
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                    {activeCount}
+                                </span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">
+                                {filtersOpen ? 'Hide' : 'Show'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                        >
+                            <FaRedo size={10} /> Clear All
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                    <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer</span>
+                                <ComboBox
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={customerFilterOptions}
+                                    emptyText="No customer found"
+                                    onType={(v) => setF({ customer: v, customerContact: '' })}
+                                    onPick={(o) => setF({ customer: o.raw.businessName, customerContact: o.raw.contactNumber || '' })}
+                                    onClear={() => setF({ customer: '', customerContact: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Invoice Number</span>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={invoiceFilterOptions}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setF({ invoiceNo: v })}
+                                    onPick={(o) => setF({ invoiceNo: o.raw })}
+                                    onClear={() => setF({ invoiceNo: '' })}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Status</span>
+                                <SelectBox value={filters.status} options={statusOptions} onChange={(v) => setF({ status: v })} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Collected By</span>
+                                <SelectBox
+                                    value={filters.collectedRole}
+                                    options={collectedRoleOptions}
+                                    onChange={(v) => setF({ collectedRole: v, collectedUser: '', collectedUserId: '' })}
+                                    placeholder="All"
+                                />
+                            </div>
+                            {showCollectedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.collectedRole} Name</span>
+                                    <ComboBox
+                                        value={filters.collectedUser}
+                                        placeholder={`Search or select ${filters.collectedRole}...`}
+                                        options={collectedUserOptions}
+                                        emptyText={`No ${filters.collectedRole} found`}
+                                        onType={(v) => setF({ collectedUser: v, collectedUserId: '' })}
+                                        onPick={(o) => setF({ collectedUser: o.raw.name, collectedUserId: o.raw._id })}
+                                        onClear={() => setF({ collectedUser: '', collectedUserId: '' })}
+                                    />
+                                </div>
+                            )}
+                        </div>
                     </div>
-                    <div>
-                        <label className={labelCls}>Invoice Number</label>
-                        <input type="text" name="invoiceNo" placeholder="Search invoice..." value={filters.invoiceNo} onChange={handleFilterChange} className={inputCls} />
-                    </div>
-                    <div>
-                        <label className={labelCls}>Status</label>
-                        <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                            <option value="">All</option>
-                            <option value="Get">Get</option>
-                            <option value="Pay">Pay</option>
-                        </select>
-                    </div>
-                    <ComboField
-                        label="Customer"
-                        value={filters.customer}
-                        placeholder="Search customer..."
-                        options={customerFilterOptions}
-                        onType={(v) => {
-                            setFilters({ ...filters, customer: v, customerContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters({ ...filters, customer: '', customerContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ ...filters, customer: o.raw.businessName, customerContact: o.raw.contactNumber || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                </FilterPanel>
+                </div>
 
                 {/* History */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
@@ -521,12 +734,11 @@ const SalesDuePayment = () => {
                                                         <span className="uppercase text-slate-400 font-bold">{p.paymentMethod || 'Method'}: </span>
                                                         {getAccountLabel(p.paymentMethod, p.paymentAccount)}
                                                     </p>
-                                                    {(p.sr || p.deliveredBy) && (
-                                                        <p className="text-[10.5px] text-slate-500 leading-snug truncate">
-                                                            <span className="uppercase text-slate-400 font-bold">{p.sr ? 'SR' : 'Delivery'}: </span>
-                                                            {p.sr || p.deliveredBy}
-                                                        </p>
-                                                    )}
+                                                    <p className="text-[10.5px] text-slate-500 leading-snug truncate">
+                                                        <span className="uppercase text-slate-400 font-bold">Collected By: </span>
+                                                        {collectorLabel(p)}
+                                                    </p>
+                                                    {collectorPhone(p) && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {collectorPhone(p)}</p>}
                                                 </div>
 
                                                 <div className="shrink-0 w-[104px] flex flex-col items-end justify-between gap-1.5">
@@ -567,8 +779,7 @@ const SalesDuePayment = () => {
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
-                                            <th className="px-3 py-3">SR</th>
-                                            <th className="px-3 py-3">Delivery Man</th>
+                                            <th className="px-3 py-3">Collected By</th>
                                             <th className="px-3 py-3">Method</th>
                                             <th className="px-3 py-3">Account</th>
                                             <th className="px-3 py-3">Amount</th>
@@ -586,8 +797,10 @@ const SalesDuePayment = () => {
                                                 </td>
                                                 <td className="px-3 py-3 whitespace-nowrap">{displayFormattedDate(p.date)}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap font-medium">{getInvoiceNo(p) || 'N/A'}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap">{p.sr || 'N/A'}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap">{p.deliveredBy || 'N/A'}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap">
+                                                    <div className="font-semibold text-slate-700">{collectorLabel(p)}</div>
+                                                    {collectorPhone(p) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {collectorPhone(p)}</div>}
+                                                </td>
                                                 <td className="px-3 py-3"><Pill tone="slate">{p.paymentMethod}</Pill></td>
                                                 <td className="px-3 py-3">{getAccountLabel(p.paymentMethod, p.paymentAccount)}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap font-semibold text-emerald-600">৳ {money(p.amount)}</td>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaEdit, FaTrash, FaEye, FaPlus, FaMinus, FaFilter, FaRedo, FaBuilding } from 'react-icons/fa';
+import { FaEdit, FaTrash, FaEye, FaPlus, FaMinus, FaFilter, FaRedo, FaBuilding, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
 import CompanyForm from './CompanyForm';
 import { useNavigate } from 'react-router-dom';
 import useDraftState from '../../../../../hooks/useDraftState';
@@ -20,6 +20,27 @@ const EMPTY_FILTERS = {
 };
 
 const NA = () => <span className="text-slate-400 italic">N/A</span>;
+
+const AddressCell = ({ name, address, limit = 22, onView }) => {
+    if (!address) return <span>N/A</span>;
+    const long = address.length > limit;
+    return (
+        <span className="inline-flex items-center gap-1.5 max-w-full">
+            <span className="truncate">{long ? `${address.slice(0, limit)}...` : address}</span>
+            {long && (
+                <button
+                    type="button"
+                    aria-label="View full address"
+                    title="View full address"
+                    onClick={() => onView({ name, address })}
+                    className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 cursor-pointer"
+                >
+                    <FaMapMarkerAlt size={10} />
+                </button>
+            )}
+        </span>
+    );
+};
 
 const BalanceCell = ({ item }) => (
     <span className="font-semibold text-emerald-600 whitespace-nowrap">
@@ -46,6 +67,7 @@ const Company = () => {
 
     const [isFormOpen, setIsFormOpen] = useDraftState('companyFormOpen', false);
     const [showFilters, setShowFilters] = useState(false);
+    const [addressModal, setAddressModal] = useState(null);
 
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
@@ -173,17 +195,46 @@ const Company = () => {
         { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(c._id) },
     ];
 
+    const uniqueOptions = (field) => {
+        const s = String(filters[field] || '').toLowerCase();
+        const exact = !!s && companies.some((c) => String(c[field] || '').toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const c of companies) {
+            const v = c[field];
+            if (!v || seen.has(v)) continue;
+            if (s && !exact && !String(v).toLowerCase().includes(s)) continue;
+            seen.add(v);
+            out.push({
+                key: `${field}-${v}`,
+                title: String(v).length > 60 ? `${String(v).slice(0, 60)}...` : v,
+                sub: c.businessName || '',
+                value: c,
+            });
+        }
+        return out.slice(0, 50);
+    };
+
     const textField = (name, label, placeholder) => (
         <div>
-            <label htmlFor={`cf-${name}`} className={labelCls}>{label}</label>
-            <input
-                id={`cf-${name}`}
-                type="text"
-                name={name}
-                placeholder={placeholder}
+            <span className={labelCls}>{label}</span>
+            <ComboBox
                 value={filters[name]}
-                onChange={handleFilterChange}
-                className={inputCls}
+                placeholder={placeholder}
+                options={uniqueOptions(name)}
+                emptyText={`No ${label.toLowerCase()} found`}
+                onType={(v) => {
+                    setFilters({ ...filters, [name]: v });
+                    setCurrentPage(1);
+                }}
+                onPick={(o) => {
+                    setFilters({ ...filters, [name]: o.value[name] || '' });
+                    setCurrentPage(1);
+                }}
+                onClear={() => {
+                    setFilters({ ...filters, [name]: '' });
+                    setCurrentPage(1);
+                }}
             />
         </div>
     );
@@ -191,13 +242,54 @@ const Company = () => {
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
             <PopStyle />
+            {addressModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
+                    onClick={() => setAddressModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 sm:p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaMapMarkerAlt size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800">Address</h3>
+                                    <p className="text-xs text-slate-500 truncate">{addressModal.name}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setAddressModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700 leading-relaxed break-words max-h-[50vh] overflow-y-auto">
+                            {addressModal.address}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setAddressModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
             <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5">
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Company Management</h1>
                         <p className="text-sm text-slate-500 mt-0.5">
-                            Manage your business contacts, balances, and details efficiently.
+                            Manage your company contacts, balances, and details efficiently.
                         </p>
                     </div>
                     <button
@@ -241,7 +333,7 @@ const Company = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" /> Filter & Search
                             {activeFilterCount > 0 && (
@@ -249,7 +341,7 @@ const Company = () => {
                                     {activeFilterCount}
                                 </span>
                             )}
-                            <span className="lg:hidden text-xs font-medium text-brand-600">
+                            <span className="text-xs font-medium text-brand-600">
                                 {showFilters ? 'Hide' : 'Show'}
                             </span>
                         </button>
@@ -262,8 +354,8 @@ const Company = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'block' : 'hidden'} lg:block mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -273,7 +365,7 @@ const Company = () => {
                                 <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                             </div>
                             <div>
-                                <span className={labelCls}>Business Name</span>
+                                <span className={labelCls}>Company Name</span>
                                 <ComboBox
                                     value={filters.businessName}
                                     placeholder="Search or select company..."
@@ -288,16 +380,16 @@ const Company = () => {
                                         setCurrentPage(1);
                                     }}
                                     onClear={() => {
-                                        setFilters({ ...filters, businessName: '' });
+                                        setFilters({ ...filters, businessName: '', contactNumber: '' });
                                         setCurrentPage(1);
                                     }}
                                 />
                             </div>
-                            {textField('contactNumber', 'Contact Number', 'Search number...')}
-                            {textField('email', 'Email', 'Search email...')}
-                            {textField('contactName', 'Contact Name', 'Search contact...')}
-                            {textField('businessNumber', 'Business Number', 'Search reg / ID...')}
-                            {textField('address', 'Address', 'Search address...')}
+                            {textField('contactNumber', 'Contact Number', 'Search or select number...')}
+                            {textField('email', 'Email', 'Search or select email...')}
+                            {textField('contactName', 'Contact Name', 'Search or select contact...')}
+                            {textField('businessNumber', 'Business Number', 'Search or select reg / ID...')}
+                            {textField('address', 'Address', 'Search or select address...')}
                         </div>
                     </div>
                 </div>
@@ -355,7 +447,7 @@ const Company = () => {
                                                 </p>
                                                 <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                                     <span className="uppercase text-slate-400 font-bold">📍 </span>
-                                                    {company.address || 'N/A'}
+                                                    <AddressCell name={company.businessName} address={company.address} limit={20} onView={setAddressModal} />
                                                 </p>
                                             </div>
 
@@ -386,7 +478,7 @@ const Company = () => {
                                 <table className="min-w-full text-sm">
                                     <thead className="bg-slate-50">
                                         <tr>
-                                            {['Business Name', 'Contact Number', 'Contact Name', 'Business Number', 'Opening Balance', 'Address'].map((h) => (
+                                            {['Company Name', 'Contact Number', 'Contact Name', 'Business Number', 'Opening Balance', 'Address'].map((h) => (
                                                 <th key={h} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">{h}</th>
                                             ))}
                                             <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Actions</th>
@@ -410,7 +502,13 @@ const Company = () => {
                                                 <td className="px-4 py-3 whitespace-nowrap text-slate-600">{company.contactName || <NA />}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-slate-600">{company.businessNumber || <NA />}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap"><BalanceCell item={company} /></td>
-                                                <td className="px-4 py-3 text-slate-600 max-w-[240px] truncate" title={company.address}>{company.address || <NA />}</td>
+                                                <td className="px-4 py-3 text-slate-600 max-w-[240px]">
+                                                    {company.address ? (
+                                                        <AddressCell name={company.businessName} address={company.address} limit={24} onView={setAddressModal} />
+                                                    ) : (
+                                                        <NA />
+                                                    )}
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-center">
                                                     <RowMenu items={menuItems(company)} />
                                                 </td>

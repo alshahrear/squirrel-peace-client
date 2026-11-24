@@ -1,3 +1,4 @@
+// StockReportAll.jsx
 import React, { useState, useEffect } from 'react';
 import { FaBoxes, FaExclamationTriangle } from 'react-icons/fa';
 import StockCurrentRepo from './StockCurrentRepo';
@@ -10,11 +11,11 @@ import { hasAction } from '../../../../../hooks/permissionConfig';
 import TabBar from '../../../../../hooks/TabBar';
 
 const ALL_TABS = [
-    { key: 'currentstock', label: 'Current Stock', icon: FaBoxes },
-    { key: 'damagedaily', label: 'Daily Damage Report', icon: FaExclamationTriangle },
-    { key: 'damagesummery', label: 'Damage Summery', icon: FaExclamationTriangle },
-    { key: 'damreturn', label: 'Damage Return Repo', icon: FaExclamationTriangle },
-    { key: 'damreturnsummery', label: 'Damage Return Summery', icon: FaExclamationTriangle },
+    { key: 'currentstock', label: 'Current Stock', icon: FaBoxes, Comp: StockCurrentRepo },
+    { key: 'damagedaily', label: 'Daily Damage Report', icon: FaExclamationTriangle, Comp: StockDamageDailyRepo },
+    { key: 'damagesummery', label: 'Damage Summery', icon: FaExclamationTriangle, Comp: StockDamageSummeryRepo },
+    { key: 'damreturn', label: 'Damage Return Repo', icon: FaExclamationTriangle, Comp: StockDamReturnRepo },
+    { key: 'damreturnsummery', label: 'Damage Return Summery', icon: FaExclamationTriangle, Comp: StockDamReturnSummeryRepo },
 ];
 
 const TAB_MODULE = {
@@ -30,12 +31,13 @@ const StockReportAll = () => {
     const TABS = ALL_TABS.filter(
         (t) => !clientUser?.isStaff || hasAction(clientUser.permissions, TAB_MODULE[t.key], 'get')
     );
+
     const [activeTab, setActiveTab] = useState(() => {
         try {
             const saved = sessionStorage.getItem('stockReportTab');
-            return TABS.some((t) => t.key === saved) ? saved : (TABS[0]?.key || 'currentstock');
+            return TABS.some((t) => t.key === saved) ? saved : TABS[0]?.key || 'currentstock';
         } catch (e) {
-            return 'currentstock';
+            return TABS[0]?.key || 'currentstock';
         }
     });
 
@@ -55,15 +57,16 @@ const StockReportAll = () => {
         onClick: () => setActiveTab(t.key),
     }));
 
-    return (
-        <div>
-            <TabBar tabs={tabs} wrap />
+    const ActiveComp = (TABS.find((t) => t.key === activeTab) || TABS[0])?.Comp;
 
-            {activeTab === 'currentstock' && <StockCurrentRepo />}
-            {activeTab === 'damagedaily' && <StockDamageDailyRepo />}
-            {activeTab === 'damagesummery' && <StockDamageSummeryRepo />}
-            {activeTab === 'damreturn' && <StockDamReturnRepo />}
-            {activeTab === 'damreturnsummery' && <StockDamReturnSummeryRepo />}
+    return (
+        <div className="min-w-0">
+            <TabBar tabs={tabs} wrap />
+            {ActiveComp ? (
+                <ActiveComp />
+            ) : (
+                <div className="p-8 text-center text-sm text-slate-400">No report access!</div>
+            )}
         </div>
     );
 };

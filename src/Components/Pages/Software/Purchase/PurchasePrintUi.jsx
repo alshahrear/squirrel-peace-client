@@ -244,7 +244,7 @@ export const ReturnItemCards = ({ items }) => (
                 key={i}
                 index={i + 1}
                 title={item.productName}
-                sub={item.company}
+                sub={item.companyContact ? `${item.company} (${item.companyContact})` : item.company}
                 total={`৳${Number(item.itemTotal ?? item.subtotal ?? 0).toFixed(2)}`}
                 boxes={[
                     { label: 'Quantity', cls: 'text-orange-600', value: <Qty u={item.unitQty || 0} unit={item.unit} s={item.subQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.pcsQty || 0} total={item.totalQty} /> },

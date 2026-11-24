@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { FaFilter, FaRedo, FaTimes, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaMoneyBillWave } from 'react-icons/fa';
 import { FiDollarSign, FiArrowDownLeft, FiArrowUpRight } from 'react-icons/fi';
 import { buildBatchCostMap, getBulkReturnEffect, getDamageReturnEffect } from '../../../Software/Account/AccountBalance';
+import { inputCls, labelCls, Pager, DateInput } from '../../../Software/Product/ProductUi';
 
 const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
@@ -59,13 +60,6 @@ const toDayKey = (ts) => {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-const displayFormattedDate = (dateString) => {
-    if (!dateString) return '';
-    const [y, m, d] = dateString.split('-');
-    if (!y || !m || !d) return dateString;
-    return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
 const accOf = (method, a = {}) => ({
     accType: catOf(method),
     accName: (method === 'Bank' ? a.bankName : a.accountName) || a.accountName || a.bankName || 'Cash',
@@ -106,24 +100,55 @@ const SOURCES = [
     'Sales Due Payment',
 ];
 
+const EMPTY_FILTERS = {
+    startDate: '',
+    endDate: '',
+    source: '',
+    direction: '',
+    search: '',
+};
+
+const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const CashPill = () => (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap bg-emerald-50 text-emerald-700">
+        <FiDollarSign className="w-3 h-3" />
+        Cash
+    </span>
+);
+
+const SourcePill = ({ source }) => (
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-bold whitespace-nowrap">
+        {source}
+    </span>
+);
+
+const Desc = ({ text, className = '' }) => {
+    const s = String(text || '');
+    const m = s.match(/^(.*?)\s*(?:-\s*)?\(?(Invoice:\s*[^)\s]+)\)?(.*)$/);
+    const main = m ? `${m[1]} ${m[3]}`.replace(/\s+/g, ' ').trim() : s;
+    const invoice = m ? m[2] : '';
+    return (
+        <div className={className}>
+            <p>{main}</p>
+            {invoice && <p className="text-slate-500">({invoice})</p>}
+        </div>
+    );
+};
+
 const AcCashBookRepo = () => {
     const [data, setData] = useState({});
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    const [filters, setFilters] = useState({
-        startDate: '',
-        endDate: '',
-        source: '',
-        direction: '',
-        search: '',
-    });
-    const startDateRef = useRef(null);
-    const endDateRef = useRef(null);
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (manual = false) => {
         try {
+            if (manual) setRefreshing(true);
             const [inv, adj, inc, exp, rexp, tr, pur, bulk, stk, dmg, dueP, sales, sBulk, sDmg, sDue] = await Promise.all([
                 safe(`${API}/investment`),
                 safe(`${API}/adjustment`),
@@ -141,11 +166,27 @@ const AcCashBookRepo = () => {
                 safe(`${API}/sales-damage`),
                 safe(`${API}/sales-due-payment`),
             ]);
-            setData({ inv, adj, inc, exp, rexp, tr, pur, bulk, stk, dmg, dueP, sales, sBulk, sDmg, sDue });
+            const ph = (list, nameKey, phoneKey) =>
+                (Array.isArray(list) ? list : []).map((x) =>
+                    x && x[phoneKey] ? { ...x, [nameKey]: `${x[nameKey] || 'N/A'} (${x[phoneKey]})` } : x
+                );
+            setData({
+                inv, adj, inc, exp, tr, stk,
+                rexp: ph(rexp, 'deliveredBy', 'deliveredByPhone'),
+                pur: ph(pur, 'company', 'phone'),
+                bulk: ph(bulk, 'company', 'phone'),
+                dmg: ph(dmg, 'company', 'phone'),
+                dueP: ph(dueP, 'company', 'companyContact'),
+                sales: ph(sales, 'customer', 'phone'),
+                sBulk: ph(sBulk, 'customer', 'phone'),
+                sDmg: ph(sDmg, 'customer', 'phone'),
+                sDue: ph(sDue, 'customer', 'customerContact'),
+            });
         } catch (e) {
             console.error('Error fetching cash book data:', e);
         } finally {
             setLoading(false);
+            setRefreshing(false);
         }
     }, []);
 
@@ -174,7 +215,7 @@ const AcCashBookRepo = () => {
                 ts: pickTs(i.date, i.createdAt) || oidTime(i._id),
                 source: 'Opening Account',
                 ...accOfItem(i),
-                description: `Opening balance - ${i.accountName || i.bankName || 'Cash'}${i.accountNumber ? ` (${i.accountNumber})` : ''}${i.note ? ` - ${i.note}` : ''}`,
+                description: `Opening balance - ${i.accountName || i.bankName || 'Cash'}${i.accountNumber ? ` (${i.accountNumber})` : ''}`,
                 amount: n(i.amount),
                 isIn: true,
             });
@@ -190,7 +231,7 @@ const AcCashBookRepo = () => {
                 ts: pickTs(a.date, a.createdAt) || oidTime(a._id),
                 source: 'Adjustment',
                 ...acc,
-                description: `Adjustment: ${isIn ? 'Deposit to' : 'Withdraw from'} ${acc.accName}${acc.accNumber ? ` (${acc.accNumber})` : ''}${a.note ? ` - ${a.note}` : ''}`,
+                description: `Adjustment: ${isIn ? 'Deposit to' : 'Withdraw from'} ${acc.accName}${acc.accNumber ? ` (${acc.accNumber})` : ''}`,
                 amount: n(a.amount),
                 isIn,
             });
@@ -203,7 +244,7 @@ const AcCashBookRepo = () => {
                 ts: pickTs(i.date, i.createdAt) || oidTime(i._id),
                 source: 'Income',
                 ...accOfItem(i),
-                description: `Received from ${i.name || 'N/A'} (${i.incomeCategory || 'Income'})${i.invoiceNumber ? ` - Invoice: ${i.invoiceNumber}` : ''}${i.note ? ` - ${i.note}` : ''}`,
+                description: `Received from ${i.name || 'N/A'} (${i.incomeCategory || 'Income'})${i.invoiceNumber ? ` - Invoice: ${i.invoiceNumber}` : ''}`,
                 amount: n(i.amount),
                 isIn: true,
             });
@@ -216,7 +257,7 @@ const AcCashBookRepo = () => {
                 ts: pickTs(i.date, i.createdAt) || oidTime(i._id),
                 source: 'Expense',
                 ...accOfItem(i),
-                description: `Payment to ${i.name || 'N/A'} (${i.expenseCategory || 'Expense'})${i.invoiceNumber ? ` - Invoice: ${i.invoiceNumber}` : ''}${i.note ? ` - ${i.note}` : ''}`,
+                description: `Payment to ${i.name || 'N/A'} (${i.expenseCategory || 'Expense'})${i.invoiceNumber ? ` - Invoice: ${i.invoiceNumber}` : ''}`,
                 amount: n(i.amount),
                 isIn: false,
             });
@@ -229,7 +270,7 @@ const AcCashBookRepo = () => {
                 ts: pickTs(i.date, i.createdAt) || oidTime(i._id),
                 source: 'Route Expense',
                 ...accOfItem(i),
-                description: `Payment to ${i.name || 'N/A'} (${i.routeExpenseCategory || 'Route Expense'}${i.routeName ? ` - Route: ${i.routeName}` : ''}${i.deliveredBy ? ` - ${i.deliveredBy}` : ''})${i.invoiceNumber ? ` - Invoice: ${i.invoiceNumber}` : ''}${i.note ? ` - ${i.note}` : ''}`,
+                description: `Payment to ${i.name || 'N/A'} (${i.routeExpenseCategory || 'Route Expense'}${i.routeName ? ` - Route: ${i.routeName}` : ''}${i.deliveredBy ? ` - ${i.deliveredBy}` : ''})${i.invoiceNumber ? ` - Invoice: ${i.invoiceNumber}` : ''}`,
                 amount: n(i.amount),
                 isIn: false,
             });
@@ -257,7 +298,7 @@ const AcCashBookRepo = () => {
                 ts,
                 source: 'Transfer',
                 ...from,
-                description: `Transfer to ${toLabel}${t.note ? ` - ${t.note}` : ''}`,
+                description: `Transfer to ${toLabel}`,
                 amount: n(t.amount),
                 isIn: false,
             });
@@ -266,7 +307,7 @@ const AcCashBookRepo = () => {
                 ts,
                 source: 'Transfer',
                 ...to,
-                description: `Transfer from ${fromLabel}${t.note ? ` - ${t.note}` : ''}`,
+                description: `Transfer from ${fromLabel}`,
                 amount: n(t.amount),
                 isIn: true,
             });
@@ -443,312 +484,264 @@ const AcCashBookRepo = () => {
     }, [data]);
 
     // ---------- Filters ----------
-    const setFilter = (name, value) => {
-        setFilters((prev) => ({ ...prev, [name]: value }));
+    const handleFilterChange = (e) => {
+        setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
         setCurrentPage(1);
     };
-    const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
-        setFilters({ startDate: '', endDate: '', source: '', direction: '', search: '' });
+        setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
+    const activeCount = Object.values(filters).filter(Boolean).length;
 
-    const filtered = rows.filter((r) => {
-        const day = toDayKey(r.ts);
-        if (filters.startDate && (!day || day < filters.startDate)) return false;
-        if (filters.endDate && (!day || day > filters.endDate)) return false;
-        if (filters.source && r.source !== filters.source) return false;
-        if (filters.direction === 'in' && !r.isIn) return false;
-        if (filters.direction === 'out' && r.isIn) return false;
-        if (filters.search && !String(r.description || '').toLowerCase().includes(filters.search.toLowerCase())) return false;
-        return true;
-    });
+    const filtered = useMemo(() => {
+        const search = filters.search.toLowerCase();
+        return rows.filter((r) => {
+            const day = toDayKey(r.ts);
+            if (filters.startDate && (!day || day < filters.startDate)) return false;
+            if (filters.endDate && (!day || day > filters.endDate)) return false;
+            if (filters.source && r.source !== filters.source) return false;
+            if (filters.direction === 'in' && !r.isIn) return false;
+            if (filters.direction === 'out' && r.isIn) return false;
+            if (search && !String(r.description || '').toLowerCase().includes(search)) return false;
+            return true;
+        });
+    }, [rows, filters]);
 
-    const totalIn = r2(filtered.filter((r) => r.isIn).reduce((s, r) => s + r.amount, 0));
-    const totalOut = r2(filtered.filter((r) => !r.isIn).reduce((s, r) => s + r.amount, 0));
+    const totalIn = useMemo(() => r2(filtered.filter((r) => r.isIn).reduce((s, r) => s + r.amount, 0)), [filtered]);
+    const totalOut = useMemo(() => r2(filtered.filter((r) => !r.isIn).reduce((s, r) => s + r.amount, 0)), [filtered]);
     const net = r2(totalIn - totalOut);
 
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
-    const start = (currentPage - 1) * itemsPerPage;
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
     const current = filtered.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
 
     return (
-        <div className="p-4 md:p-6">
-            <div className="max-w-[1700px] mx-auto space-y-6">
-
-                {/* Title */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white flex flex-col md:flex-row justify-between items-center gap-4">
-                    <div>
-                        <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                            Cash Book
-                        </h2>
-                        <p className="text-gray-500 text-sm mt-1">শুধুমাত্র Cash এ আসা ও যাওয়া সব transaction এর তারিখ অনুযায়ী হিসাব</p>
-                    </div>
-                    <span className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-100 text-emerald-600 font-semibold text-xs rounded-full">
-                        <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
-                        Live Updating
-                    </span>
-                </div>
-
-                {/* Summary Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-emerald-500 to-teal-600">
-                        <p className="text-sm text-white/80">Total In (Cash এ ঢুকেছে)</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(totalIn)}</p>
-                    </div>
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-rose-500 to-red-600">
-                        <p className="text-sm text-white/80">Total Out (Cash থেকে বের)</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(totalOut)}</p>
-                    </div>
-                    <div className={`rounded-3xl shadow-xl p-6 text-white ${net < 0 ? 'bg-gradient-to-br from-orange-500 to-rose-500' : 'bg-gradient-to-br from-sky-500 to-blue-600'}`}>
-                        <p className="text-sm text-white/80">Net Effect (In - Out)</p>
-                        <p className="text-2xl font-extrabold mt-1">{net < 0 ? '-' : ''}৳ {fmt(Math.abs(net))}</p>
-                    </div>
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-indigo-500 to-purple-600">
-                        <p className="text-sm text-white/80">Total Transactions</p>
-                        <p className="text-2xl font-extrabold mt-1">{filtered.length}</p>
-                    </div>
-                </div>
-
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-4 md:p-5 border border-white space-y-4">
-
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-xl font-bold text-gray-800">Cash Book Report</h3>
-                        <span className="px-3 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs rounded-full shadow-sm">
-                            Showing: {filtered.length > 0 ? `${start + 1}-${Math.min(start + itemsPerPage, filtered.length)}` : 0} of {filtered.length} ({rows.length} total)
+        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <div className="max-w-[1600px] mx-auto space-y-4">
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                            <FaMoneyBillWave size={15} />
                         </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Cash Book</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                                শুধুমাত্র Cash এ আসা ও যাওয়া সব transaction এর তারিখ অনুযায়ী হিসাব
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <span className="hidden sm:inline-flex items-center gap-2 px-3 h-10 bg-emerald-50 border border-emerald-100 text-emerald-600 font-semibold text-xs rounded-xl">
+                            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                            Live
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => fetchData(true)}
+                            aria-label="Refresh"
+                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                            <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                    </div>
+                </div>
+
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear
+                        </button>
                     </div>
 
-                    {/* Filter Panel */}
-                    <div className="bg-white shadow-lg rounded-2xl p-5 border border-indigo-100">
-                        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
-                            <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                                <FaFilter className="text-indigo-600" /> Filter & Search Panel
-                            </h3>
-                            <button
-                                onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs bg-gray-100 hover:bg-red-50 hover:text-red-600 text-gray-600 px-3 py-1.5 rounded-lg transition-all font-semibold cursor-pointer"
-                            >
-                                <FaRedo size={11} /> Clear All Filters
-                            </button>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-                            {/* Start Date */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Start Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => startDateRef.current?.showPicker?.() || startDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={startDateRef}
-                                        type="date"
-                                        name="startDate"
-                                        value={filters.startDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select start date"
-                                        value={displayFormattedDate(filters.startDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* End Date */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">End Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => endDateRef.current?.showPicker?.() || endDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={endDateRef}
-                                        type="date"
-                                        name="endDate"
-                                        value={filters.endDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select end date"
-                                        value={displayFormattedDate(filters.endDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Source */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Source</label>
-                                <select
-                                    name="source"
-                                    value={filters.source}
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Source</label>
+                            <select name="source" value={filters.source} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
+                                <option value="">All</option>
+                                {SOURCES.map((s) => (
+                                    <option key={s} value={s}>{s}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className={labelCls}>In / Out</label>
+                            <select name="direction" value={filters.direction} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
+                                <option value="">All</option>
+                                <option value="in">Received (In)</option>
+                                <option value="out">Payment (Out)</option>
+                            </select>
+                        </div>
+                        <div className="col-span-2 lg:col-span-1">
+                            <label className={labelCls}>Description</label>
+                            <div className="relative">
+                                <input
+                                    type="text"
+                                    name="search"
+                                    placeholder="Search name / invoice..."
+                                    value={filters.search}
                                     onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    {SOURCES.map((s) => (
-                                        <option key={s} value={s}>{s}</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            {/* Direction */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">In / Out</label>
-                                <select
-                                    name="direction"
-                                    value={filters.direction}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    <option value="in">Received (In)</option>
-                                    <option value="out">Payment (Out)</option>
-                                </select>
-                            </div>
-
-                            {/* Description search */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Description</label>
-                                <div className="relative">
-                                    <input
-                                        type="text"
-                                        name="search"
-                                        placeholder="Search name / invoice..."
-                                        value={filters.search}
-                                        onChange={handleFilterChange}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                                    />
-                                    {filters.search && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setFilter('search', '')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500"
-                                        >
-                                            <FaTimes size={10} />
-                                        </button>
-                                    )}
-                                </div>
+                                    className={`${inputCls} pr-8`}
+                                />
+                                {filters.search && (
+                                    <button
+                                        type="button"
+                                        aria-label="Clear search"
+                                        onClick={() => {
+                                            setFilters((prev) => ({ ...prev, search: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                    >
+                                        <FaTimes size={11} />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    {/* Table */}
-                    {loading ? (
-                        <div className="text-center py-20 text-gray-500 font-medium">Loading cash book...</div>
-                    ) : filtered.length === 0 ? (
-                        <div className="text-center py-20 text-gray-400 font-medium">No transaction found!</div>
-                    ) : (
-                        <div className="overflow-x-auto rounded-2xl border border-gray-100 shadow-sm">
-                            <table className="w-full text-left border-collapse min-w-[1000px]">
-                                <thead>
-                                    <tr className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white text-[11px] uppercase tracking-wide whitespace-nowrap">
-                                        <th className="px-3 py-3">#</th>
-                                        <th className="px-3 py-3">Date</th>
-                                        <th className="px-3 py-3">Source</th>
-                                        <th className="px-3 py-3">Description</th>
-                                        <th className="px-3 py-3 text-right">Amount</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
-                                    {current.map((r, i) => (
-                                        <tr key={r.id} className="hover:bg-indigo-50/40 transition duration-150">
-                                            <td className="px-3 py-3 text-gray-400">{start + i + 1}</td>
-                                            <td className="px-3 py-3 whitespace-nowrap text-gray-600 font-medium">{formatDate(r.ts)}</td>
-                                            <td className="px-3 py-3 whitespace-nowrap">
-                                                <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-100 text-[11px] font-semibold">
-                                                    {r.source}
-                                                </span>
-                                            </td>
-                                            <td className="px-3 py-3 font-medium text-gray-700 min-w-[260px]">
-                                                <span className="inline-flex items-center gap-1 mr-2 px-2 py-0.5 rounded-full border text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-100">
-                                                    <FiDollarSign className="w-3 h-3" /> Cash
-                                                </span>
-                                                {r.description}
-                                            </td>
-                                            <td className={`px-3 py-3 text-right font-extrabold whitespace-nowrap ${r.isIn ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                <span className="inline-flex items-center gap-1">
-                                                    {r.isIn ? <FiArrowDownLeft /> : <FiArrowUpRight />}
-                                                    {r.isIn ? '+' : '-'}৳ {fmt(r.amount)}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-
-                    {/* Pagination */}
-                    {!loading && filtered.length > 0 && (
-                        <div className="px-2 py-2 flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <span className="text-xs text-gray-500 font-medium">
-                                Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Cash Book</span>
+                            <span className="hidden sm:inline">Cash Book Report</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filtered.length} of {rows.length}
+                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} bg-emerald-50 text-emerald-700`}>
+                                <span className="sm:hidden">In: </span>
+                                <span className="hidden sm:inline">Total In: </span>
+                                ৳{fmt(totalIn)}
                             </span>
-
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    <FaChevronLeft size={10} /> Previous
-                                </button>
-
-                                <div className="hidden sm:flex items-center gap-1">
-                                    {[...Array(totalPages)].map((_, index) => {
-                                        const pageNum = index + 1;
-                                        if (
-                                            pageNum === 1 ||
-                                            pageNum === totalPages ||
-                                            (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                        ) {
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                        : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
-                                            return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                        }
-                                        return null;
-                                    })}
-                                </div>
-
-                                <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    Next <FaChevronRight size={10} />
-                                </button>
-                            </div>
+                            <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                <span className="sm:hidden">Out: </span>
+                                <span className="hidden sm:inline">Total Out: </span>
+                                ৳{fmt(totalOut)}
+                            </span>
+                            <span className={`${chip} ${net < 0 ? 'bg-rose-50 text-rose-700' : 'bg-indigo-50 text-indigo-700'}`}>
+                                <span className="sm:hidden">Net: </span>
+                                <span className="hidden sm:inline">Net Effect: </span>
+                                {net < 0 ? '-' : ''}৳{fmt(Math.abs(net))}
+                            </span>
                         </div>
+                    </div>
+
+                    {loading ? (
+                        <div className="space-y-3">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
+                    ) : filtered.length === 0 ? (
+                        <div className="text-center py-16 text-slate-400 text-sm">No transaction found!</div>
+                    ) : (
+                        <>
+                            {/* Mobile cards */}
+                            <div className="md:hidden space-y-1.5">
+                                {current.map((r) => (
+                                    <div key={r.id} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
+                                        <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${r.isIn ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                                        <div className="flex items-start gap-1.5">
+                                            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                                                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                                    <SourcePill source={r.source} />
+                                                    <CashPill />
+                                                    <span className="text-[10px] text-slate-500 whitespace-nowrap">{formatDate(r.ts)}</span>
+                                                </div>
+                                                <Desc text={r.description} className="text-[11.5px] font-semibold text-slate-800 leading-snug break-words" />
+                                            </div>
+                                            <div className="shrink-0 w-[96px]">
+                                                <div className={`rounded-md px-1.5 py-1 text-right ${r.isIn ? 'bg-emerald-50' : 'bg-rose-50'}`}>
+                                                    <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">{r.isIn ? 'In' : 'Out'}</p>
+                                                    <p className={`text-[12px] font-extrabold whitespace-nowrap leading-tight mt-0.5 ${r.isIn ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                        {r.isIn ? '+' : '-'}৳{fmt(r.amount)}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Desktop table */}
+                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full min-w-[900px] text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3">Date</th>
+                                            <th className="px-3 py-3">Source</th>
+                                            <th className="px-3 py-3">Description</th>
+                                            <th className="px-3 py-3 text-right">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {current.map((r, i) => (
+                                            <tr key={r.id} className="hover:bg-slate-50">
+                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{formatDate(r.ts)}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap">
+                                                    <SourcePill source={r.source} />
+                                                </td>
+                                                <td className="px-3 py-3 min-w-[260px]">
+                                                    <div className="flex flex-col items-start gap-1">
+                                                        <CashPill />
+                                                        <Desc text={r.description} className="text-xs font-medium text-slate-700 space-y-0.5" />
+                                                    </div>
+                                                </td>
+                                                <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${r.isIn ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                    <span className="inline-flex items-center gap-1">
+                                                        {r.isIn ? <FiArrowDownLeft /> : <FiArrowUpRight />}
+                                                        {r.isIn ? '+' : '-'}৳{fmt(r.amount)}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="px-1 py-1">
+                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

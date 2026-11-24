@@ -1,12 +1,15 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { FaFilter, FaRedo, FaTimes, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
-import { FiDollarSign, FiSmartphone, FiCreditCard, FiHash, FiMapPin } from 'react-icons/fi';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaRoute } from 'react-icons/fa';
+import { FiDollarSign, FiSmartphone, FiCreditCard, FiHash, FiMapPin, FiEye } from 'react-icons/fi';
+import Swal from 'sweetalert2';
+import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
 const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
 
 const fmt = (v) => Number(v || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const has = (val, q) => String(val || '').toLowerCase().includes(String(q || '').toLowerCase());
 
 const safe = (url) =>
     fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
@@ -34,43 +37,108 @@ const toDayKey = (ts) => {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-const displayFormattedDate = (dateString) => {
-    if (!dateString) return '';
-    const [y, m, d] = dateString.split('-');
-    if (!y || !m || !d) return dateString;
-    return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+const EMPTY_FILTERS = {
+    startDate: '',
+    endDate: '',
+    routeExpenseType: '',
+    deliveredBy: '',
+    routeName: '',
+    category: '',
+    accountType: '',
+    account: '',
+    search: '',
 };
+
+const TYPE_TONE = {
+    'Mobile Banking': 'bg-amber-50 text-amber-700',
+    Bank: 'bg-indigo-50 text-indigo-700',
+    Cash: 'bg-emerald-50 text-emerald-700',
+};
+
+const typeIcon = (t) =>
+    t === 'Cash' ? <FiDollarSign className="w-3 h-3" /> : t === 'Mobile Banking' ? <FiSmartphone className="w-3 h-3" /> : <FiCreditCard className="w-3 h-3" />;
+
+const TypePill = ({ type }) => (
+    <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${TYPE_TONE[type] || 'bg-slate-100 text-slate-600'}`}
+    >
+        {typeIcon(type)}
+        {type || 'N/A'}
+    </span>
+);
+
+const RouteTypePill = ({ type }) => (
+    <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${type === 'Outside' ? 'bg-orange-50 text-orange-700' : 'bg-teal-50 text-teal-700'
+            }`}
+    >
+        <span className={`w-1.5 h-1.5 rounded-full ${type === 'Outside' ? 'bg-orange-500' : 'bg-teal-500'}`} />
+        {type}
+    </span>
+);
+
+const StatementPill = ({ value }) =>
+    value ? (
+        <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${value === 'Yes' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                }`}
+        >
+            Statement: {value}
+        </span>
+    ) : null;
+
+const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const handleViewNote = (note) => {
+    const safeNote = String(note || 'No note available for this record.')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    Swal.fire({
+        title: '<span style="font-size:18px;font-weight:700;color:#1e293b">Route Expense Note</span>',
+        html: `<div style="padding:12px;color:#475569;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;max-height:240px;overflow-y:auto;text-align:left;line-height:1.6;font-size:14px;word-break:break-word">${safeNote}</div>`,
+        confirmButtonText: 'Close',
+        confirmButtonColor: '#4a58e6',
+        width: 420,
+        customClass: { popup: 'rounded-2xl' },
+    });
+};
+
+const noteBtn = (r, full = false) => (
+    <button
+        type="button"
+        onClick={() => handleViewNote(r.note)}
+        className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-9 px-3 text-xs' : 'h-6 px-2 text-[10px] w-full'
+            }`}
+    >
+        <FiEye className={full ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+        Note
+    </button>
+);
+
+const accNameOf = (r) =>
+    r.accountType === 'Bank' ? r.bankName : r.accountType === 'Mobile Banking' ? r.accountName : '';
 
 const AcRouteExpenseRepo = () => {
     const [routeExpenses, setRouteExpenses] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
-    const emptyFilters = {
-        startDate: '',
-        endDate: '',
-        routeExpenseType: '',
-        deliveredBy: '',
-        routeName: '',
-        category: '',
-        accountType: '',
-        account: '',
-        search: '',
-    };
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const [showFilters, setShowFilters] = useState(false);
 
-    const [filters, setFilters] = useState(emptyFilters);
-    const startDateRef = useRef(null);
-    const endDateRef = useRef(null);
-
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (manual = false) => {
         try {
+            if (manual) setRefreshing(true);
             const data = await safe(`${API}/routeExpense`);
             setRouteExpenses(data);
         } catch (e) {
             console.error('Error fetching route expense data:', e);
         } finally {
             setLoading(false);
+            setRefreshing(false);
         }
     }, []);
 
@@ -81,466 +149,456 @@ const AcRouteExpenseRepo = () => {
     }, [fetchData]);
 
     // ---------- Build rows ----------
-    const rows = useMemo(() => {
-        return routeExpenses
-            .map((i) => ({
-                ...i,
-                ts: toTs(i.date) || toTs(i.createdAt) || oidTime(i._id),
-                ord: oidTime(i._id),
-            }))
-            .sort((a, b) => (b.ts - a.ts) || (b.ord - a.ord));
-    }, [routeExpenses]);
+    const rows = useMemo(
+        () =>
+            routeExpenses
+                .map((i) => ({
+                    ...i,
+                    ts: toTs(i.date) || toTs(i.createdAt) || oidTime(i._id),
+                    deliveredByLabel: i.deliveredBy ? `${i.deliveredBy}${i.deliveredByPhone ? ` (${i.deliveredByPhone})` : ''}` : '',
+                    ord: oidTime(i._id),
+                }))
+                .sort((a, b) => (b.ts - a.ts) || (b.ord - a.ord)),
+        [routeExpenses]
+    );
 
     const categories = useMemo(
         () => [...new Set(rows.map((r) => r.routeExpenseCategory).filter(Boolean))].sort(),
         [rows]
     );
-    const deliveryMen = useMemo(
-        () => [...new Set(rows.map((r) => r.deliveredBy).filter(Boolean))].sort(),
-        [rows]
-    );
-    const routeNames = useMemo(
-        () => [...new Set(rows.map((r) => r.routeName).filter(Boolean))].sort(),
-        [rows]
-    );
+    const deliveryOptions = useMemo(() => {
+        const m = new Map();
+        rows.forEach((r) => {
+            if (r.deliveredByLabel && !m.has(r.deliveredByLabel)) {
+                m.set(r.deliveredByLabel, { name: r.deliveredBy, phone: r.deliveredByPhone || '', label: r.deliveredByLabel });
+            }
+        });
+        return [...m.values()]
+            .filter((p) => has(p.label, filters.deliveredBy))
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((p) => ({ key: p.label, title: p.name, sub: p.phone ? `📞 ${p.phone}` : '', value: p.label }));
+    }, [rows, filters.deliveredBy]);
+
+    const routeOptions = useMemo(() => {
+        const m = new Map();
+        rows.forEach((r) => {
+            if (r.routeName) m.set(r.routeName, (m.get(r.routeName) || 0) + 1);
+        });
+        return [...m.entries()]
+            .filter(([name]) => has(name, filters.routeName))
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([name, c]) => ({ key: name, title: name, sub: `🛣️ ${c} record${c > 1 ? 's' : ''}`, value: name }));
+    }, [rows, filters.routeName]);
 
     // ---------- Filters ----------
+    const handleFilterChange = (e) => {
+        setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+        setCurrentPage(1);
+    };
     const setFilter = (name, value) => {
         setFilters((prev) => ({ ...prev, [name]: value }));
         setCurrentPage(1);
     };
-    const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
-        setFilters(emptyFilters);
+        setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
+    const activeCount = Object.values(filters).filter(Boolean).length;
 
-    const filtered = rows.filter((r) => {
-        const day = toDayKey(r.ts);
-        if (filters.startDate && (!day || day < filters.startDate)) return false;
-        if (filters.endDate && (!day || day > filters.endDate)) return false;
-        if (filters.routeExpenseType && (r.routeExpenseType || 'Inside') !== filters.routeExpenseType) return false;
-        if (filters.deliveredBy && r.deliveredBy !== filters.deliveredBy) return false;
-        if (filters.routeName && r.routeName !== filters.routeName) return false;
-        if (filters.category && r.routeExpenseCategory !== filters.category) return false;
-        if (filters.accountType && r.accountType !== filters.accountType) return false;
-        if (filters.account) {
-            const s = filters.account.toLowerCase();
-            if (![r.bankName, r.accountName, r.accountNumber, r.accountBranch].some((v) => String(v || '').toLowerCase().includes(s))) return false;
-        }
-        if (filters.search) {
-            const s = filters.search.toLowerCase();
-            if (![r.invoiceNumber, r.note, r.routeExpenseCategory, r.deliveredBy, r.routeName].some((v) => String(v || '').toLowerCase().includes(s))) return false;
-        }
-        return true;
-    });
+    const filtered = useMemo(() => {
+        const acc = filters.account.toLowerCase();
+        const search = filters.search.toLowerCase();
+        return rows.filter((r) => {
+            const day = toDayKey(r.ts);
+            if (filters.startDate && (!day || day < filters.startDate)) return false;
+            if (filters.endDate && (!day || day > filters.endDate)) return false;
+            if (filters.routeExpenseType && (r.routeExpenseType || 'Inside') !== filters.routeExpenseType) return false;
+            if (filters.deliveredBy && !has(r.deliveredByLabel, filters.deliveredBy)) return false;
+            if (filters.routeName && !has(r.routeName, filters.routeName)) return false;
+            if (filters.category && r.routeExpenseCategory !== filters.category) return false;
+            if (filters.accountType && r.accountType !== filters.accountType) return false;
+            if (acc && ![r.bankName, r.accountName, r.accountNumber, r.accountBranch].some((v) => String(v || '').toLowerCase().includes(acc))) return false;
+            if (search && ![r.invoiceNumber, r.note, r.routeExpenseCategory, r.deliveredByLabel, r.routeName].some((v) => String(v || '').toLowerCase().includes(search))) return false;
+            return true;
+        });
+    }, [rows, filters]);
 
-    const totalAmount = r2(filtered.reduce((s, r) => s + (Number(r.amount) || 0), 0));
-    const cashTotal = r2(filtered.filter((r) => r.accountType === 'Cash').reduce((s, r) => s + (Number(r.amount) || 0), 0));
-    const mobileTotal = r2(filtered.filter((r) => r.accountType === 'Mobile Banking').reduce((s, r) => s + (Number(r.amount) || 0), 0));
-    const bankTotal = r2(filtered.filter((r) => r.accountType === 'Bank').reduce((s, r) => s + (Number(r.amount) || 0), 0));
+    const sumBy = (type) =>
+        r2(filtered.filter((r) => !type || r.accountType === type).reduce((s, r) => s + (Number(r.amount) || 0), 0));
+    const totalAmount = useMemo(() => sumBy(), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
+    const cashTotal = useMemo(() => sumBy('Cash'), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
+    const mobileTotal = useMemo(() => sumBy('Mobile Banking'), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
+    const bankTotal = useMemo(() => sumBy('Bank'), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
-    const start = (currentPage - 1) * itemsPerPage;
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
     const current = filtered.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
 
-    const typeIcon = (t) =>
-        t === 'Cash' ? <FiDollarSign className="w-3 h-3" /> : t === 'Mobile Banking' ? <FiSmartphone className="w-3 h-3" /> : <FiCreditCard className="w-3 h-3" />;
-
-    const typeBadge = (t) =>
-        t === 'Cash'
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-            : t === 'Mobile Banking'
-                ? 'bg-amber-50 text-amber-700 border-amber-100'
-                : 'bg-indigo-50 text-indigo-700 border-indigo-100';
-
     return (
-        <div className="p-4 md:p-6">
-            <div className="max-w-[1700px] mx-auto space-y-6">
-
-                {/* Title */}
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-6 md:p-8 border border-white flex flex-col md:flex-row justify-between items-center gap-4">
-                    <div>
-                        <h2 className="text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent">
-                            Route Expense Report
-                        </h2>
-                        <p className="text-gray-500 text-sm mt-1">সব Route Expense এর তারিখ অনুযায়ী হিসাব</p>
-                    </div>
-                    <span className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-100 text-emerald-600 font-semibold text-xs rounded-full">
-                        <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
-                        Live Updating
-                    </span>
-                </div>
-
-                {/* Summary Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-rose-500 to-red-600">
-                        <p className="text-sm text-white/80">Total Route Expense</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(totalAmount)}</p>
-                    </div>
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-sky-500 to-blue-600">
-                        <p className="text-sm text-white/80">Cash Route Expense</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(cashTotal)}</p>
-                    </div>
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-amber-500 to-orange-600">
-                        <p className="text-sm text-white/80">Mobile Banking Route Expense</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(mobileTotal)}</p>
-                    </div>
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-purple-500 to-pink-600">
-                        <p className="text-sm text-white/80">Bank Route Expense</p>
-                        <p className="text-2xl font-extrabold mt-1">৳ {fmt(bankTotal)}</p>
-                    </div>
-                    <div className="rounded-3xl shadow-xl p-6 text-white bg-gradient-to-br from-indigo-500 to-purple-600">
-                        <p className="text-sm text-white/80">Total Records</p>
-                        <p className="text-2xl font-extrabold mt-1">{filtered.length}</p>
-                    </div>
-                </div>
-
-                <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl p-4 md:p-5 border border-white space-y-4">
-
-                    <div className="flex items-center gap-3">
-                        <h3 className="text-xl font-bold text-gray-800">Route Expense Records</h3>
-                        <span className="px-3 py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs rounded-full shadow-sm">
-                            Showing: {filtered.length > 0 ? `${start + 1}-${Math.min(start + itemsPerPage, filtered.length)}` : 0} of {filtered.length} ({rows.length} total)
+        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <div className="max-w-[1600px] mx-auto space-y-4">
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                            <FaRoute size={15} />
                         </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Route Expense Report</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">সব Route Expense এর তারিখ অনুযায়ী হিসাব</p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <span className="hidden sm:inline-flex items-center gap-2 px-3 h-10 bg-emerald-50 border border-emerald-100 text-emerald-600 font-semibold text-xs rounded-xl">
+                            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                            Live
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => fetchData(true)}
+                            aria-label="Refresh"
+                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                            <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                    </div>
+                </div>
+
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                        >
+                            <FaFilter className="text-brand-600" size={13} />
+                            Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear
+                        </button>
                     </div>
 
-                    {/* Filter Panel */}
-                    <div className="bg-white shadow-lg rounded-2xl p-5 border border-indigo-100">
-                        <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
-                            <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                                <FaFilter className="text-indigo-600" /> Filter & Search Panel
-                            </h3>
-                            <button
-                                onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs bg-gray-100 hover:bg-red-50 hover:text-red-600 text-gray-600 px-3 py-1.5 rounded-lg transition-all font-semibold cursor-pointer"
-                            >
-                                <FaRedo size={11} /> Clear All Filters
-                            </button>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                            {/* Start Date */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Start Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => startDateRef.current?.showPicker?.() || startDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={startDateRef}
-                                        type="date"
-                                        name="startDate"
-                                        value={filters.startDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select start date"
-                                        value={displayFormattedDate(filters.startDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* End Date */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">End Date</label>
-                                <div
-                                    className="relative w-full cursor-pointer"
-                                    onClick={() => endDateRef.current?.showPicker?.() || endDateRef.current?.click()}
-                                >
-                                    <input
-                                        ref={endDateRef}
-                                        type="date"
-                                        name="endDate"
-                                        value={filters.endDate}
-                                        onChange={handleFilterChange}
-                                        className="absolute opacity-0 w-0 h-0 pointer-events-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        placeholder="Select end date"
-                                        value={displayFormattedDate(filters.endDate)}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer pointer-events-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Route Expense Type */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Route Expense Type</label>
-                                <select
-                                    name="routeExpenseType"
-                                    value={filters.routeExpenseType}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    <option value="Inside">Inside</option>
-                                    <option value="Outside">Outside</option>
-                                </select>
-                            </div>
-
-                            {/* Delivered By */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Delivered By</label>
-                                <select
-                                    name="deliveredBy"
-                                    value={filters.deliveredBy}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    {deliveryMen.map((c) => (
-                                        <option key={c} value={c}>{c}</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            {/* Route Name */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Route Name</label>
-                                <select
-                                    name="routeName"
-                                    value={filters.routeName}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    {routeNames.map((c) => (
-                                        <option key={c} value={c}>{c}</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            {/* Category */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Category</label>
-                                <select
-                                    name="category"
-                                    value={filters.category}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    {categories.map((c) => (
-                                        <option key={c} value={c}>{c}</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            {/* Account Type */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Account Type</label>
-                                <select
-                                    name="accountType"
-                                    value={filters.accountType}
-                                    onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50 text-gray-700 cursor-pointer"
-                                >
-                                    <option value="">All</option>
-                                    <option value="Cash">Cash</option>
-                                    <option value="Mobile Banking">Mobile Banking</option>
-                                    <option value="Bank">Bank</option>
-                                </select>
-                            </div>
-
-                            {/* Account */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Account</label>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Route Expense Type</label>
+                            <select name="routeExpenseType" value={filters.routeExpenseType} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
+                                <option value="">All</option>
+                                <option value="Inside">Inside</option>
+                                <option value="Outside">Outside</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className={labelCls}>Delivered By</label>
+                            <ComboBox
+                                value={filters.deliveredBy}
+                                placeholder="Search delivery man..."
+                                options={deliveryOptions}
+                                onType={(v) => setFilter('deliveredBy', v)}
+                                onPick={(o) => setFilter('deliveredBy', o.value)}
+                                onClear={() => setFilter('deliveredBy', '')}
+                                emptyText="No delivery man found"
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Route Name</label>
+                            <ComboBox
+                                value={filters.routeName}
+                                placeholder="Search route..."
+                                options={routeOptions}
+                                onType={(v) => setFilter('routeName', v)}
+                                onPick={(o) => setFilter('routeName', o.value)}
+                                onClear={() => setFilter('routeName', '')}
+                                emptyText="No route found"
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Category</label>
+                            <select name="category" value={filters.category} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
+                                <option value="">All</option>
+                                {categories.map((c) => (
+                                    <option key={c} value={c}>{c}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className={labelCls}>Account Type</label>
+                            <select name="accountType" value={filters.accountType} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
+                                <option value="">All</option>
+                                <option value="Cash">Cash</option>
+                                <option value="Mobile Banking">Mobile Banking</option>
+                                <option value="Bank">Bank</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className={labelCls}>Account</label>
+                            <input
+                                type="text"
+                                name="account"
+                                placeholder="Name / number / branch..."
+                                value={filters.account}
+                                onChange={handleFilterChange}
+                                className={inputCls}
+                            />
+                        </div>
+                        <div className="col-span-2 lg:col-span-4">
+                            <label className={labelCls}>Search</label>
+                            <div className="relative">
                                 <input
                                     type="text"
-                                    name="account"
-                                    placeholder="Name / number / branch..."
-                                    value={filters.account}
+                                    name="search"
+                                    placeholder="Invoice / note / category / route..."
+                                    value={filters.search}
                                     onChange={handleFilterChange}
-                                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
+                                    className={`${inputCls} pr-8`}
                                 />
-                            </div>
-
-                            {/* Search */}
-                            <div>
-                                <label className="block text-gray-600 text-[11px] font-semibold mb-1">Search</label>
-                                <div className="relative">
-                                    <input
-                                        type="text"
-                                        name="search"
-                                        placeholder="Invoice / note / category..."
-                                        value={filters.search}
-                                        onChange={handleFilterChange}
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 outline-none bg-gray-50/50"
-                                    />
-                                    {filters.search && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setFilter('search', '')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500"
-                                        >
-                                            <FaTimes size={10} />
-                                        </button>
-                                    )}
-                                </div>
+                                {filters.search && (
+                                    <button
+                                        type="button"
+                                        aria-label="Clear search"
+                                        onClick={() => {
+                                            setFilters((prev) => ({ ...prev, search: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                    >
+                                        <FaTimes size={11} />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    {/* Table */}
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Route Expenses</span>
+                            <span className="hidden sm:inline">Route Expense Records</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filtered.length} of {rows.length}
+                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                <span className="sm:hidden">Total: </span>
+                                <span className="hidden sm:inline">Total Route Expense: </span>
+                                ৳{fmt(totalAmount)}
+                            </span>
+                            <span className={`${chip} bg-sky-50 text-sky-700`}>Cash: ৳{fmt(cashTotal)}</span>
+                            <span className={`${chip} bg-amber-50 text-amber-700`}>
+                                <span className="sm:hidden">Mobile: </span>
+                                <span className="hidden sm:inline">Mobile Banking: </span>
+                                ৳{fmt(mobileTotal)}
+                            </span>
+                            <span className={`${chip} bg-indigo-50 text-indigo-700`}>Bank: ৳{fmt(bankTotal)}</span>
+                        </div>
+                    </div>
+
                     {loading ? (
-                        <div className="text-center py-20 text-gray-500 font-medium">Loading route expense report...</div>
+                        <div className="space-y-3">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                                <div key={i} className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
                     ) : filtered.length === 0 ? (
-                        <div className="text-center py-20 text-gray-400 font-medium">No route expense record found!</div>
+                        <div className="text-center py-16 text-slate-400 text-sm">No route expense record found!</div>
                     ) : (
-                        <div className="overflow-x-auto rounded-2xl border border-gray-100 shadow-sm">
-                            <table className="w-full text-left border-collapse min-w-[1400px]">
-                                <thead>
-                                    <tr className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white text-[11px] uppercase tracking-wide whitespace-nowrap">
-                                        <th className="px-3 py-3">#</th>
-                                        <th className="px-3 py-3">Date</th>
-                                        <th className="px-3 py-3">Invoice</th>
-                                        <th className="px-3 py-3">Route Expense Type</th>
-                                        <th className="px-3 py-3">Daily Statement Collection</th>
-                                        <th className="px-3 py-3">Delivered By</th>
-                                        <th className="px-3 py-3">Route Name</th>
-                                        <th className="px-3 py-3">Category</th>
-                                        <th className="px-3 py-3">Account Type</th>
-                                        <th className="px-3 py-3">Account Details</th>
-                                        <th className="px-3 py-3 text-right">Amount</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
-                                    {current.map((r, i) => {
-                                        const type = r.routeExpenseType || 'Inside';
-                                        const accName = r.accountType === 'Bank' ? r.bankName : r.accountType === 'Mobile Banking' ? r.accountName : '';
-                                        return (
-                                            <tr key={r._id || i} className="hover:bg-indigo-50/40 transition duration-150">
-                                                <td className="px-3 py-3 text-gray-400">{start + i + 1}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap text-gray-600 font-medium">{r.date || 'N/A'}</td>
-                                                <td className="px-3 py-3 font-mono text-indigo-600 font-semibold">{r.invoiceNumber || 'N/A'}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap">
-                                                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-semibold text-[11px] ${type === 'Outside'
-                                                        ? 'bg-orange-50 text-orange-700 border-orange-200'
-                                                        : 'bg-teal-50 text-teal-700 border-teal-200'
-                                                        }`}>
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${type === 'Outside' ? 'bg-orange-500' : 'bg-teal-500'}`}></span>
-                                                        {type}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3 py-3 whitespace-nowrap">
-                                                    {r.dailyStatementCollection ? (
-                                                        <span className={`px-2.5 py-1 rounded-full font-semibold text-[11px] ${r.dailyStatementCollection === 'Yes'
-                                                            ? 'bg-emerald-100 text-emerald-700'
-                                                            : 'bg-rose-100 text-rose-700'
-                                                            }`}>
-                                                            {r.dailyStatementCollection}
+                        <>
+                            {/* Mobile cards */}
+                            <div className="md:hidden space-y-1.5">
+                                {current.map((r, i) => {
+                                    const type = r.routeExpenseType || 'Inside';
+                                    const accName = accNameOf(r);
+                                    return (
+                                        <div key={r._id || i} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
+                                            <span className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-rose-500" />
+                                            <div className="flex items-start gap-1.5">
+                                                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <p className="font-bold text-[12.5px] text-slate-800 truncate leading-tight min-w-0">
+                                                            {r.routeExpenseCategory || 'N/A'}
+                                                        </p>
+                                                        {r.invoiceNumber && (
+                                                            <span className="shrink-0 bg-brand-50 text-brand-700 px-1.5 py-px rounded-full text-[9.5px] font-bold leading-tight">
+                                                                #{r.invoiceNumber}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                                        <RouteTypePill type={type} />
+                                                        <StatementPill value={r.dailyStatementCollection} />
+                                                        <span className="text-[10px] text-slate-500 whitespace-nowrap">
+                                                            <span className="uppercase text-slate-400 font-bold">Date: </span>
+                                                            {r.date || 'N/A'}
                                                         </span>
-                                                    ) : (
-                                                        <span className="text-gray-400">N/A</span>
+                                                    </div>
+                                                    {(r.deliveredBy || r.routeName) && (
+                                                        <p className="text-[10px] text-slate-500 leading-tight truncate">
+                                                            {r.deliveredBy && (
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold">By: </span>
+                                                                    <span className="font-semibold text-sky-700">{r.deliveredByLabel}</span>
+                                                                </>
+                                                            )}
+                                                            {r.routeName && (
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold ml-2">Route: </span>
+                                                                    {r.routeName}
+                                                                </>
+                                                            )}
+                                                        </p>
                                                     )}
-                                                </td>
-                                                <td className="px-3 py-3 whitespace-nowrap">
-                                                    <span className="px-2.5 py-1 bg-sky-100 text-sky-700 rounded-full font-semibold text-[11px]">
-                                                        {r.deliveredBy || 'N/A'}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3 py-3 whitespace-nowrap text-gray-600">{r.routeName || 'N/A'}</td>
-                                                <td className="px-3 py-3 font-bold text-gray-800">{r.routeExpenseCategory || 'N/A'}</td>
-                                                <td className="px-3 py-3">
-                                                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap ${typeBadge(r.accountType)}`}>
-                                                        {typeIcon(r.accountType)} {r.accountType || 'N/A'}
-                                                    </span>
-                                                    {accName && <p className="font-semibold text-gray-700 mt-1">{accName}</p>}
-                                                </td>
-                                                <td className="px-3 py-3 text-[11px] text-gray-500">
-                                                    {r.accountNumber || r.accountBranch ? (
-                                                        <div className="space-y-0.5">
+                                                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                        <TypePill type={r.accountType} />
+                                                        {accName && <span className="text-[10px] font-semibold text-slate-600 truncate">{accName}</span>}
+                                                    </div>
+                                                    {(r.accountNumber || r.accountBranch) && (
+                                                        <p className="text-[10px] text-slate-500 leading-tight truncate">
                                                             {r.accountNumber && (
-                                                                <p className="flex items-center gap-1"><FiHash className="w-3 h-3" /> {r.accountNumber}</p>
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold">A/C: </span>
+                                                                    {r.accountNumber}
+                                                                </>
                                                             )}
                                                             {r.accountBranch && (
-                                                                <p className="flex items-center gap-1"><FiMapPin className="w-3 h-3" /> {r.accountBranch}</p>
+                                                                <>
+                                                                    <span className="uppercase text-slate-400 font-bold ml-2">Br: </span>
+                                                                    {r.accountBranch}
+                                                                </>
                                                             )}
-                                                        </div>
-                                                    ) : (
-                                                        <span>Cash</span>
+                                                        </p>
                                                     )}
-                                                </td>
-                                                <td className="px-3 py-3 text-right font-extrabold whitespace-nowrap text-rose-600">
-                                                    ৳ {fmt(r.amount)}
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-
-                    {/* Pagination */}
-                    {!loading && filtered.length > 0 && (
-                        <div className="px-2 py-2 flex flex-col sm:flex-row justify-between items-center gap-4">
-                            <span className="text-xs text-gray-500 font-medium">
-                                Page <span className="font-bold text-gray-700">{currentPage}</span> of <span className="font-bold text-gray-700">{totalPages}</span>
-                            </span>
-
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    <FaChevronLeft size={10} /> Previous
-                                </button>
-
-                                <div className="hidden sm:flex items-center gap-1">
-                                    {[...Array(totalPages)].map((_, index) => {
-                                        const pageNum = index + 1;
-                                        if (
-                                            pageNum === 1 ||
-                                            pageNum === totalPages ||
-                                            (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)
-                                        ) {
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentPage === pageNum
-                                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                                        : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
-                                            return <span key={pageNum} className="text-gray-400 px-1">...</span>;
-                                        }
-                                        return null;
-                                    })}
-                                </div>
-
-                                <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 border border-gray-200 shadow-sm cursor-pointer'
-                                        }`}
-                                >
-                                    Next <FaChevronRight size={10} />
-                                </button>
+                                                </div>
+                                                <div className="shrink-0 w-[100px] flex flex-col gap-1">
+                                                    <div className="rounded-md bg-rose-50 px-1.5 py-1 text-right">
+                                                        <p className="text-[8.5px] font-bold text-slate-500 uppercase leading-none">Expense</p>
+                                                        <p className="text-[12px] font-extrabold text-rose-600 whitespace-nowrap leading-tight mt-0.5">
+                                                            ৳{fmt(r.amount)}
+                                                        </p>
+                                                    </div>
+                                                    {noteBtn(r)}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        </div>
+
+                            {/* Desktop table */}
+                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full min-w-[1200px] text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3">Date</th>
+                                            <th className="px-3 py-3">Invoice</th>
+                                            <th className="px-3 py-3">Type</th>
+                                            <th className="px-3 py-3">Statement</th>
+                                            <th className="px-3 py-3">Delivered By</th>
+                                            <th className="px-3 py-3">Route</th>
+                                            <th className="px-3 py-3">Category</th>
+                                            <th className="px-3 py-3">Account</th>
+                                            <th className="px-3 py-3">Details</th>
+                                            <th className="px-3 py-3 text-center">Note</th>
+                                            <th className="px-3 py-3 text-right">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {current.map((r, i) => {
+                                            const type = r.routeExpenseType || 'Inside';
+                                            const accName = accNameOf(r);
+                                            return (
+                                                <tr key={r._id || i} className="hover:bg-slate-50">
+                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
+                                                        {r.invoiceNumber || 'N/A'}
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <RouteTypePill type={type} />
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        {r.dailyStatementCollection ? (
+                                                            <span
+                                                                className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${r.dailyStatementCollection === 'Yes'
+                                                                    ? 'bg-emerald-50 text-emerald-700'
+                                                                    : 'bg-rose-50 text-rose-700'
+                                                                    }`}
+                                                            >
+                                                                {r.dailyStatementCollection}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-slate-300 text-xs">N/A</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <span className="inline-flex px-2 py-0.5 bg-sky-50 text-sky-700 rounded-full font-bold text-[10px]">
+                                                            {r.deliveredByLabel || 'N/A'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">{r.routeName || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800">{r.routeExpenseCategory || 'N/A'}</td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            <TypePill type={r.accountType} />
+                                                            {accName && <span className="font-semibold text-slate-700 text-xs">{accName}</span>}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-3 text-[11px] text-slate-500">
+                                                        {r.accountNumber || r.accountBranch ? (
+                                                            <div className="space-y-0.5">
+                                                                {r.accountNumber && (
+                                                                    <p className="flex items-center gap-1"><FiHash className="w-3 h-3" /> {r.accountNumber}</p>
+                                                                )}
+                                                                {r.accountBranch && (
+                                                                    <p className="flex items-center gap-1"><FiMapPin className="w-3 h-3" /> {r.accountBranch}</p>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span>Cash</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-3 text-center">{noteBtn(r, true)}</td>
+                                                    <td className="px-3 py-3 text-right font-bold whitespace-nowrap text-rose-600">
+                                                        ৳{fmt(r.amount)}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="px-1 py-1">
+                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                            </div>
+                        </>
                     )}
                 </div>
             </div>
