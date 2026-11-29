@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { FaPlus } from 'react-icons/fa';
+import { FaPlus, FaFilter, FaRedo } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
-import { DateInput } from '../../Product/ProductUi';
-import { fmt, labelCls, inputCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
+import { fmt, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -44,6 +44,7 @@ const StockAdjustment = () => {
     const [companies, setCompanies] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [showFilters, setShowFilters] = useState(false);
     const fetched = useRef(false);
 
     const showToast = (message, type = 'success') => (type === 'error' ? toast.error(message) : toast.success(message));
@@ -77,12 +78,36 @@ const StockAdjustment = () => {
         setCurrentPage(1);
     };
 
-    const companyOptions = companies
-        .filter((c) => {
-            const s = filters.company.toLowerCase();
-            return c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
-        })
-        .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+    // নাম exact মিললে (select করার পর) সব company দেখাবে, না মিললে টাইপ অনুযায়ী filter
+    const companyOptions = (() => {
+        const s = (filters.company || '').trim().toLowerCase();
+        const exact = !!s && companies.some((c) => (c.businessName || '').trim().toLowerCase() === s);
+        return companies
+            .filter(
+                (c) =>
+                    exact ||
+                    !s ||
+                    (c.businessName || '').toLowerCase().includes(s) ||
+                    (c.contactNumber || '').toLowerCase().includes(s)
+            )
+            .slice(0, 200)
+            .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
+    })();
+
+    const invoiceOptions = (() => {
+        const s = (filters.invoiceNo || '').trim().toLowerCase();
+        const exact = !!s && rows.some((r) => String(r.invoiceNo || '').toLowerCase() === s);
+        const seen = new Set();
+        const out = [];
+        for (const r of rows) {
+            const v = r.invoiceNo;
+            if (!v || seen.has(String(v))) continue;
+            if (s && !exact && !String(v).toLowerCase().includes(s)) continue;
+            seen.add(String(v));
+            out.push({ key: `inv-${v}`, title: String(v), sub: r.company || '', raw: String(v) });
+        }
+        return out.slice(0, 100);
+    })();
 
     const getPhoneByName = (name) =>
         companies.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
@@ -162,6 +187,7 @@ const StockAdjustment = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -179,38 +205,82 @@ const StockAdjustment = () => {
                 </div>
 
                 {/* Filter */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-4">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" size={13} /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear all
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                        </div>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Company</span>
+                            <ComboBox
+                                value={filters.company}
+                                placeholder="Search or select company..."
+                                options={companyOptions}
+                                emptyText="No company found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters((prev) => ({ ...prev, company: o.raw.businessName, companyContact: o.raw.contactNumber || '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Invoice Number</span>
+                            <ComboBox
+                                value={filters.invoiceNo}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, invoiceNo: v }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters((prev) => ({ ...prev, invoiceNo: o.raw }));
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, invoiceNo: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
                     </div>
-                    <ComboField
-                        label="Company"
-                        value={filters.company}
-                        placeholder="Search company..."
-                        options={companyOptions}
-                        onType={(v) => {
-                            setFilters({ ...filters, company: v, companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters({ ...filters, company: '', companyContact: '' });
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ ...filters, company: o.raw.businessName, companyContact: o.raw.contactNumber || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <div>
-                        <label className={labelCls}>Invoice Number</label>
-                        <input type="text" name="invoiceNo" placeholder="Search invoice..." value={filters.invoiceNo} onChange={handleFilterChange} className={inputCls} />
-                    </div>
-                </FilterPanel>
+                </div>
 
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">

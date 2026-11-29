@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxOpen } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
@@ -24,9 +24,57 @@ const dayOnly = (ts) => {
 
 const EMPTY_FILTERS = { startDate: '', endDate: '', company: '', companyContact: '', invoice: '', result: '' };
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const RESULT_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'profit', label: 'Profit' },
+    { value: 'loss', label: 'Loss' },
+];
+
 const ProfitOthers = () => {
     const [returns, setReturns] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [companies, setCompanies] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
 
@@ -79,6 +127,13 @@ const ProfitOthers = () => {
     useEffect(() => {
         fetchAll();
     }, [fetchAll]);
+
+    useEffect(() => {
+        fetch('http://localhost:5000/company')
+            .then((res) => res.json())
+            .then((data) => setCompanies(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching companies:', error));
+    }, []);
 
     // Sudhu profit / loss product row (even hole bad)
     const rows = useMemo(() => {
@@ -166,16 +221,37 @@ const ProfitOthers = () => {
     };
     const companyOptions = useMemo(() => {
         const m = new Map();
-        rows.forEach((r) => {
-            if (!r.companyName) return;
-            const k = `${r.companyName}|${r.companyPhone}`;
-            if (!m.has(k)) m.set(k, { name: r.companyName, phone: r.companyPhone });
-        });
-        const q = filters.company.toLowerCase();
+        const add = (name, phone) => {
+            if (!name) return;
+            const k = `${name}|${phone || ''}`;
+            if (!m.has(k)) m.set(k, { name, phone: phone || '' });
+        };
+        companies.forEach((c) => add(c.companyName || c.businessName || c.name, c.contactNumber || c.phone));
+        returns.forEach((r) => add(r.company, r.companyPhone));
+        const q = filters.company.trim().toLowerCase();
         return [...m.entries()]
             .filter(([, c]) => c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q))
             .map(([k, c]) => ({ key: k, title: c.name, sub: c.phone ? `📞 ${c.phone}` : '', value: c.name, phone: c.phone }));
-    }, [rows, filters.company]);
+    }, [companies, returns, filters.company]);
+
+    const invoiceOptions = useMemo(() => {
+        const q = filters.invoice.trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        returns.forEach((r) => {
+            const no = String(r.invoiceNo || '').trim();
+            if (!no || seen.has(no)) return;
+            if (q && !no.toLowerCase().includes(q) && !String(r.company || '').toLowerCase().includes(q)) return;
+            seen.add(no);
+            list.push({
+                key: `${r.id}-${no}`,
+                title: `#${no}`,
+                sub: `${r.company || 'N/A'}${r.companyPhone ? ` | 📞 ${r.companyPhone}` : ''}`,
+                value: no,
+            });
+        });
+        return list.slice(0, 200);
+    }, [returns, filters.invoice]);
 
     const patch = (obj) => {
         setFilters((prev) => ({ ...prev, ...obj }));
@@ -183,6 +259,8 @@ const ProfitOthers = () => {
     };
 
     const activeCount = Object.entries(filters).filter(([k, v]) => v && k !== 'companyContact').length;
+
+    const setFilter = (name, value) => patch({ [name]: value });
 
     const isProfit = totals.profit >= 0;
     const pText = (v) => (v >= 0 ? 'text-emerald-600' : 'text-rose-600');
@@ -231,14 +309,14 @@ const ProfitOthers = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -249,7 +327,7 @@ const ProfitOthers = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -259,10 +337,10 @@ const ProfitOthers = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label className={labelCls}>Company</label>
+                            <span className={labelCls}>Company</span>
                             <ComboBox
                                 value={filters.company}
-                                placeholder="Search company..."
+                                placeholder="Search or select company..."
                                 options={companyOptions}
                                 onType={(v) => patch({ company: v, companyContact: '' })}
                                 onPick={(o) => patch({ company: o.value, companyContact: o.phone || '' })}
@@ -271,23 +349,25 @@ const ProfitOthers = () => {
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Invoice</label>
-                            <input
-                                type="text"
-                                name="invoice"
-                                placeholder="Search invoice..."
+                            <span className={labelCls}>Invoice</span>
+                            <ComboBox
                                 value={filters.invoice}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setFilter('invoice', v)}
+                                onPick={(o) => setFilter('invoice', o.value)}
+                                onClear={() => setFilter('invoice', '')}
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Result</label>
-                            <select name="result" value={filters.result} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="profit">Profit</option>
-                                <option value="loss">Loss</option>
-                            </select>
+                            <span className={labelCls}>Result</span>
+                            <SelectBox
+                                value={filters.result}
+                                options={RESULT_OPTIONS}
+                                onChange={(v) => setFilter('result', v)}
+                                placeholder="All"
+                            />
                         </div>
                     </div>
                 </div>

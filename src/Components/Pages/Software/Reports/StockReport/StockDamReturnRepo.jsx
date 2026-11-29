@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUndo } from 'react-icons/fa';
-import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../Product/ProductUi';
+import { labelCls, Pager, ComboBox, DateInput } from '../../Product/ProductUi';
 
 const n = (v) => Number(v) || 0;
 const round2 = (v) => Math.round(n(v) * 100) / 100;
@@ -80,6 +80,7 @@ const StockDamReturnRepo = () => {
 
     const [returns, setReturns] = useState([]);
     const [companies, setCompanies] = useState([]);
+    const [productList, setProductList] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const [currentPage, setCurrentPage] = useState(1);
@@ -97,12 +98,14 @@ const StockDamReturnRepo = () => {
                 const data = await res.json().catch(() => []);
                 return Array.isArray(data) ? data : [];
             };
-            const [dr, pur, comp] = await Promise.all([
+            const [dr, pur, comp, prod] = await Promise.all([
                 get('http://localhost:5000/damage-return'),
                 get('http://localhost:5000/purchase'),
                 get('http://localhost:5000/company'),
+                get('http://localhost:5000/product'),
             ]);
             setCompanies(comp);
+            setProductList(prod);
             const all = [
                 ...dr.filter((r) => (r.items || []).length > 0).map((r) => ({ ...r, isFromPurchase: false })),
                 ...pur
@@ -219,36 +222,60 @@ const StockDamReturnRepo = () => {
         [rows]
     );
 
-    const productOptions = useMemo(
+    const companyPhoneMap = useMemo(() => {
+        const m = new Map();
+        companies.forEach((c) => m.set((c.businessName || '').trim().toLowerCase(), c.contactNumber || ''));
+        return m;
+    }, [companies]);
+    const phoneOfCompany = useCallback(
+        (name, own) => own || companyPhoneMap.get((name || '').trim().toLowerCase()) || '',
+        [companyPhoneMap]
+    );
+
+    const invoiceOptions = useMemo(
         () =>
             buildOptions(
-                (r) => r.productName && `${r.productName}|${r.company || ''}`.toLowerCase(),
-                (r, k) => ({
-                    key: k,
-                    title: r.productName,
-                    sub: `🏢 ${r.company || 'N/A'}${r.companyPhone ? ` | 📞 ${r.companyPhone}` : ''}`,
-                    search: `${r.productName} ${r.company || ''} ${r.companyPhone || ''}`,
-                    value: r,
-                }),
-                filters.product
+                (r) => String(r.order.invoiceNo || '').trim().toLowerCase(),
+                (r) => {
+                    const inv = String(r.order.invoiceNo || '').trim();
+                    return { key: inv.toLowerCase(), title: inv, sub: r.company || '', search: `${inv} ${r.company || ''}`, value: inv };
+                },
+                filters.invoiceNo
             ),
-        [buildOptions, filters.product]
+        [buildOptions, filters.invoiceNo]
     );
-    const companyOptions = useMemo(
-        () =>
-            buildOptions(
-                (r) => r.company && `${r.company}|${r.companyPhone || ''}`.toLowerCase(),
-                (r, k) => ({
-                    key: k,
-                    title: r.company,
-                    sub: r.companyPhone ? `📞 ${r.companyPhone}` : '',
-                    search: `${r.company} ${r.companyPhone || ''}`,
-                    value: r,
-                }),
-                filters.company
-            ),
-        [buildOptions, filters.company]
-    );
+
+    const productOptions = useMemo(() => {
+        const s = filters.product.trim().toLowerCase();
+        return productList
+            .filter((p) => {
+                if (!p.productName || p.isActive === false) return false;
+                const ph = phoneOfCompany(p.company, p.companyContact);
+                return (
+                    p.productName.toLowerCase().includes(s) ||
+                    (p.company || '').toLowerCase().includes(s) ||
+                    ph.toLowerCase().includes(s)
+                );
+            })
+            .slice(0, 50)
+            .map((p) => {
+                const ph = phoneOfCompany(p.company, p.companyContact);
+                return {
+                    key: p._id,
+                    title: p.productName,
+                    sub: `🏢 ${p.company || 'N/A'}${ph ? ` | 📞 ${ph}` : ''}`,
+                    value: p,
+                };
+            });
+    }, [productList, filters.product, phoneOfCompany]);
+
+    const companyOptions = useMemo(() => {
+        const s = filters.company.trim().toLowerCase();
+        return companies
+            .filter((c) => (c.businessName || '').toLowerCase().includes(s) || (c.contactNumber || '').toLowerCase().includes(s))
+            .slice(0, 50)
+            .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
+    }, [companies, filters.company]);
 
     // ===== Filter =====
     const filteredRows = useMemo(() => {
@@ -344,14 +371,14 @@ const StockDamReturnRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -362,7 +389,7 @@ const StockDamReturnRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -371,15 +398,16 @@ const StockDamReturnRepo = () => {
                             <span className={labelCls}>End Date</span>
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Invoice</label>
-                            <input
-                                type="text"
-                                name="invoiceNo"
-                                placeholder="Search invoice..."
+                        <div>
+                            <span className={labelCls}>Invoice</span>
+                            <ComboBox
                                 value={filters.invoiceNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setF({ invoiceNo: v })}
+                                onPick={(o) => setF({ invoiceNo: o.value })}
+                                onClear={() => setF({ invoiceNo: '' })}
                             />
                         </div>
                         <div>
@@ -392,9 +420,9 @@ const StockDamReturnRepo = () => {
                                 onType={(v) => setF({ product: v, company: '', companyContact: '' })}
                                 onPick={(o) =>
                                     setF({
-                                        product: o.value.productName || '',
-                                        company: o.value.company || '',
-                                        companyContact: o.value.companyPhone || '',
+                                        product: o.value.productName?.trim() || '',
+                                        company: o.value.company?.trim() || '',
+                                        companyContact: phoneOfCompany(o.value.company, o.value.companyContact),
                                     })
                                 }
                                 onClear={() => setF({ product: '', company: '', companyContact: '' })}
@@ -408,7 +436,7 @@ const StockDamReturnRepo = () => {
                                 options={companyOptions}
                                 emptyText="No company found"
                                 onType={(v) => setF({ company: v, companyContact: '' })}
-                                onPick={(o) => setF({ company: o.value.company || '', companyContact: o.value.companyPhone || '' })}
+                                onPick={(o) => setF({ company: o.value.businessName || '', companyContact: o.value.contactNumber || '' })}
                                 onClear={() => setF({ company: '', companyContact: '' })}
                             />
                         </div>

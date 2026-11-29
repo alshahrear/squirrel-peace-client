@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaTimes } from 'react-icons/fa';
+import { FaTimes, FaChevronDown } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
 import { DateInput } from '../../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../../Purchase/PurchaseUi';
@@ -20,6 +20,51 @@ const generateInvoiceNo = () => {
     const min = String(now.getMinutes()).padStart(2, '0');
     const ss = String(now.getSeconds()).padStart(2, '0');
     return `${yy}${mm}${dd}${hh}${min}${ss}`;
+};
+
+const SelectBox = ({ value, options, onChange, placeholder = 'Select...' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
+            >
+                <span className={`truncate ${value === '' ? 'text-slate-500' : 'text-slate-800'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400 text-center">No invoice found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
 };
 
 // In Stock + / Out Stock - toggle
@@ -559,18 +604,15 @@ const StockAdjustmentForm = () => {
 
                                             <div className="mt-3">
                                                 <label className={labelCls}>Stock Invoice <span className="text-rose-500">*</span></label>
-                                                <select
+                                                <SelectBox
                                                     value={item.batchId}
-                                                    onChange={(e) => handleBatchChange(item.uniqueId, e.target.value)}
-                                                    className={`${inputCls} cursor-pointer`}
-                                                >
-                                                    <option value="">Select invoice...</option>
-                                                    {opts.map((o) => (
-                                                        <option key={o.batchId} value={o.batchId}>
-                                                            #{o.invoiceNo} | ৳{o.cost}{o.isFreeProduct ? ' (Others Free)' : ''} | Main {o.paid} / Free {o.free}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                    placeholder="Select invoice..."
+                                                    options={opts.map((o) => ({
+                                                        value: o.batchId,
+                                                        label: `#${o.invoiceNo} | ৳${o.cost}${o.isFreeProduct ? ' (Others Free)' : ''} | Main ${o.paid} / Free ${o.free}`,
+                                                    }))}
+                                                    onChange={(v) => handleBatchChange(item.uniqueId, v)}
+                                                />
                                                 {batch && (
                                                     <p className="mt-1 text-[11px] font-semibold text-slate-400">Batch: {batch.batchNo} | Cost: ৳{batch.cost}</p>
                                                 )}

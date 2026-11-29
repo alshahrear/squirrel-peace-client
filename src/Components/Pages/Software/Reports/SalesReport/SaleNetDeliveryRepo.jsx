@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTruck } from 'react-icons/fa';
 import { FiPhone, FiBriefcase } from 'react-icons/fi';
@@ -70,6 +70,62 @@ const EMPTY_FILTERS = {
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
+const RETURN_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'has', label: 'Has Return' },
+    { value: 'none', label: 'No Return' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 // "Main (11 Pcs)" / "2 Bundle 0 Pcs"
 const QtyCell = ({ lines, unit, subUnit, parentMode, small = false, emptyText = '—', row = false }) => {
     if (!lines || lines.length === 0) {
@@ -98,6 +154,8 @@ const SaleNetDeliveryRepo = () => {
     const [orders, setOrders] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [users, setUsers] = useState([]);
+    const [products, setProducts] = useState([]);
+    const [routes, setRoutes] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -113,14 +171,20 @@ const SaleNetDeliveryRepo = () => {
     const load = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const [res, coRes, uRes] = await Promise.all([
+            const [res, coRes, uRes, pRes, rRes] = await Promise.all([
                 fetch(`${API}/sales`),
                 fetch(`${API}/company`),
                 fetch(`${API}/user`),
+                fetch(`${API}/product`),
+                fetch(`${API}/route`),
             ]);
             const data = await res.json().catch(() => []);
             const coData = await coRes.json().catch(() => []);
             const uData = await uRes.json().catch(() => []);
+            const pData = await pRes.json().catch(() => []);
+            const rData = await rRes.json().catch(() => []);
+            setProducts(Array.isArray(pData) ? pData : []);
+            setRoutes(Array.isArray(rData) ? rData : []);
             setOrders(Array.isArray(data) ? data : []);
             setCompanies(Array.isArray(coData) ? coData : []);
             setUsers(Array.isArray(uData) ? uData : []);
@@ -320,50 +384,62 @@ const SaleNetDeliveryRepo = () => {
         [companyItems]
     );
 
-    const productOptions = useMemo(() => {
-        const m = new Map();
-        rows.forEach((r) => {
-            if (!r.productName) return;
-            const phone = (r.companyContact || getCompanyPhone(r.company));
-            const key = `${r.productName}|${r.company || ''}|${phone}`;
-            if (!m.has(key)) m.set(key, { key, name: r.productName, company: r.company || '', phone });
-        });
-        const q = filters.product.toLowerCase();
-        return Array.from(m.values())
-            .filter((it) => it.name.toLowerCase().includes(q) || it.company.toLowerCase().includes(q) || it.phone.toLowerCase().includes(q))
-            .map((it) => ({
-                key: it.key,
-                title: it.name,
-                sub: `🏢 ${it.company || 'N/A'}${it.phone ? ` | 📞 ${it.phone}` : ''}`,
-                value: it.name,
-                company: it.company,
-                phone: it.phone,
-            }));
-    }, [rows, filters.product, getCompanyPhone]);
+    // ---------- Options (database থেকে: সব product / company / delivery man / route) ----------
+    const productOptions = useMemo(
+        () =>
+            products
+                .filter((p) => p.productName && p.isActive !== false)
+                .map((p) => {
+                    const phone = p.companyContact || getCompanyPhone(p.company);
+                    return {
+                        key: `p-${p._id}`,
+                        title: p.productName.trim(),
+                        sub: `🏢 ${p.company || 'N/A'}${phone ? ` | 📞 ${phone}` : ''}`,
+                        value: { name: p.productName.trim(), company: (p.company || '').trim(), phone },
+                    };
+                }),
+        [products, getCompanyPhone]
+    );
 
-    const companyOptions = useMemo(() => {
-        const q = filters.company.toLowerCase();
-        return companyItems
-            .filter((it) => it.name.toLowerCase().includes(q) || it.phone.toLowerCase().includes(q))
-            .map((it) => ({ key: it._id, title: it.name, sub: it.phone ? `📞 ${it.phone}` : '', value: it.name, phone: it.phone }));
-    }, [companyItems, filters.company]);
+    const companyOptions = useMemo(
+        () =>
+            companyItems
+                .filter((it) => it.name.trim())
+                .map((it) => ({
+                    key: `co-${it._id}`,
+                    title: it.name.trim(),
+                    sub: it.phone ? `📞 ${it.phone}` : '',
+                    value: { name: it.name.trim(), phone: it.phone },
+                })),
+        [companyItems]
+    );
 
     const deliveredByOptions = useMemo(
         () =>
             users
-                .filter((u) => u.role === 'Delivery Man' && has(u.name, filters.deliveredBy))
-                .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u })),
-        [users, filters.deliveredBy]
+                .filter((u) => String(u.role || '').trim().toLowerCase() === 'delivery man')
+                .map((u) => ({
+                    key: `u-${u._id}`,
+                    title: (u.name || '').trim(),
+                    sub: u.phone ? `📞 ${u.phone}` : '',
+                    value: { name: (u.name || '').trim(), id: String(u._id) },
+                }))
+                .filter((o) => o.title),
+        [users]
     );
+
     const routeOpts = useMemo(() => {
-        const map = new Map();
-        deliveredOrders.forEach((o) => {
-            if (o.route) map.set(o.route, (map.get(o.route) || 0) + 1);
+        const seen = new Set();
+        const out = [];
+        routes.forEach((r) => {
+            if (r.isActive === false || r.status === 'Inactive') return;
+            const name = String(r.routeName || r.name || '').trim();
+            if (!name || seen.has(name.toLowerCase())) return;
+            seen.add(name.toLowerCase());
+            out.push({ key: `rt-${r._id || name}`, title: name, sub: '', value: name });
         });
-        return [...map.entries()]
-            .filter(([r]) => has(r, filters.route))
-            .map(([r, c]) => ({ key: r, title: r, sub: `🛣️ ${c} invoice${c > 1 ? 's' : ''}`, value: r }));
-    }, [deliveredOrders, filters.route]);
+        return out;
+    }, [routes]);
 
     const getDeliveryPhone = (r) =>
         users.find(
@@ -452,14 +528,14 @@ const SaleNetDeliveryRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -470,111 +546,114 @@ const SaleNetDeliveryRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Delivery Start Date</span>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <span className={labelCls}>Delivery End Date</span>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Product</label>
-                            <ComboBox
-                                value={filters.product}
-                                placeholder="Search product..."
-                                options={productOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, product: o.value, company: o.company, companyContact: o.phone }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, product: '', company: '', companyContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No product found"
-                            />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Company</label>
-                            <ComboBox
-                                value={filters.company}
-                                placeholder="Search company..."
-                                options={companyOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, company: o.value, companyContact: o.phone || '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No company found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Delivered By</label>
-                            <ComboBox
-                                value={filters.deliveredBy}
-                                placeholder="Search delivery man..."
-                                options={deliveredByOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: o.value.name, deliveredById: o.value._id }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No one found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Route</label>
-                            <ComboBox
-                                value={filters.route}
-                                placeholder="Search route..."
-                                options={routeOpts}
-                                onType={(v) => setFilter('route', v)}
-                                onPick={(o) => setFilter('route', o.value)}
-                                onClear={() => setFilter('route', '')}
-                                emptyText="No route found"
-                            />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <div className="flex items-center justify-between">
-                                <label className={labelCls}>Return</label>
-                                <label className="flex items-center gap-1 text-[10px] font-semibold text-teal-700 cursor-pointer select-none mb-1.5">
-                                    <input
-                                        type="checkbox"
-                                        checked={directOnly}
-                                        onChange={(e) => {
-                                            setDirectOnly(e.target.checked);
-                                            setCurrentPage(1);
-                                        }}
-                                        className="w-3 h-3 accent-teal-600 cursor-pointer"
-                                    />
-                                    Direct Sales
-                                </label>
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Delivery Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
                             </div>
-                            <select name="returnStatus" value={filters.returnStatus} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="has">Has Return</option>
-                                <option value="none">No Return</option>
-                            </select>
+                            <div>
+                                <span className={labelCls}>Delivery End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Product</span>
+                                <ComboBox
+                                    value={filters.product}
+                                    placeholder="Search or select product..."
+                                    options={matchOpts(productOptions, filters.product)}
+                                    emptyText="No product found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({
+                                            ...prev,
+                                            product: o.value.name,
+                                            company: o.value.company,
+                                            companyContact: o.value.phone || '',
+                                        }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, product: '', company: '', companyContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Company</span>
+                                <ComboBox
+                                    value={filters.company}
+                                    placeholder="Search or select company..."
+                                    options={matchOpts(companyOptions, filters.company)}
+                                    emptyText="No company found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, company: o.value.name, companyContact: o.value.phone || '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Delivered By</span>
+                                <ComboBox
+                                    value={filters.deliveredBy}
+                                    placeholder="Search or select delivery man..."
+                                    options={matchOpts(deliveredByOptions, filters.deliveredBy)}
+                                    emptyText="No delivery man found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: o.value.name, deliveredById: o.value.id }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Route</span>
+                                <ComboBox
+                                    value={filters.route}
+                                    placeholder="Search or select route..."
+                                    options={matchOpts(routeOpts, filters.route)}
+                                    emptyText="No route found"
+                                    onType={(v) => setFilter('route', v)}
+                                    onPick={(o) => setFilter('route', o.value)}
+                                    onClear={() => setFilter('route', '')}
+                                />
+                            </div>
+                            <div>
+                                <div className="flex items-center justify-between">
+                                    <span className={labelCls}>Return</span>
+                                    <label className="flex items-center gap-1 text-[11px] font-semibold text-teal-700 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={directOnly}
+                                            onChange={(e) => {
+                                                setDirectOnly(e.target.checked);
+                                                setCurrentPage(1);
+                                            }}
+                                            className="w-3.5 h-3.5 accent-teal-600 cursor-pointer"
+                                        />
+                                        Direct
+                                    </label>
+                                </div>
+                                <SelectBox value={filters.returnStatus} options={RETURN_OPTIONS} onChange={(v) => setFilter('returnStatus', v)} placeholder="All" />
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -427,7 +427,8 @@ const SalesSrTarget = () => {
 
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="min-w-0">
-                                                    <p className="font-bold text-[14px] text-brand-700 truncate leading-tight">{t.sr ? `${t.sr}${srPh(t.srId)}` : 'N/A'}</p>
+                                                    <p className="font-bold text-[14px] text-brand-700 truncate leading-tight">{t.sr || 'N/A'}</p>
+                                                    {srPh(t.srId) && <p className="text-[10.5px] text-slate-500 leading-tight truncate mt-0.5">📞 {srPh(t.srId).replace(/[() ]/g, '')}</p>}
                                                     <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                                         <span className="px-1.5 py-px rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold leading-tight">
                                                             {displayMonthYear(t.targetMonth)}
@@ -504,7 +505,10 @@ const SalesSrTarget = () => {
                                                     <td className="px-3 py-3 whitespace-nowrap text-slate-500">
                                                         {t.createdAt ? formatCreatedDate(t.createdAt) : <span className="text-slate-300">N/A</span>}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{t.sr ? `${t.sr}${srPh(t.srId)}` : 'N/A'}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <div className="font-bold text-slate-800">{t.sr || 'N/A'}</div>
+                                                        {srPh(t.srId) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {srPh(t.srId).replace(/[() ]/g, '')}</div>}
+                                                    </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <Pill tone="slate">{displayMonthYear(t.targetMonth)}</Pill>
                                                     </td>

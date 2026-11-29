@@ -133,6 +133,48 @@ const SalesReturnDetails = () => {
     const [collectedSearch, setCollectedSearch] = useState('');
     const [meUser, setMeUser] = useState(null);
 
+    // ---------- Save Collected By (database এ save থাকবে) ----------
+    const [saveCollected, setSaveCollected] = useState(false);
+
+    useEffect(() => {
+        if (isEditMode) return;
+        fetch('http://localhost:5000/feature/salesReturnSaveCollectedBy')
+            .then((res) => res.json())
+            .then((data) => {
+                if (data.enabled && data.value && data.value.id) {
+                    setCollectedBy({ id: data.value.id, name: data.value.name, role: data.value.role || '' });
+                    setCollectedSearch(data.value.label || data.value.name);
+                    setSaveCollected(true);
+                }
+            })
+            .catch((error) => console.error('Error fetching saved collected by:', error));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleToggleSaveCollected = (checked) => {
+        if (checked && !collectedBy.name) return;
+        setSaveCollected(checked);
+        fetch('http://localhost:5000/feature/salesReturnSaveCollectedBy', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                enabled: checked,
+                value: checked
+                    ? {
+                        id: collectedBy.id,
+                        name: collectedBy.name,
+                        role: collectedBy.role,
+                        label: collectedSearch,
+                    }
+                    : null,
+            }),
+        })
+            .then((res) => {
+                if (!res.ok) throw new Error('Save failed');
+            })
+            .catch(() => setSaveCollected(!checked));
+    };
+
     useEffect(() => {
         fetch('http://localhost:5000/client/me')
             .then((res) => res.json())
@@ -165,7 +207,7 @@ const SalesReturnDetails = () => {
                     String(u._id) !== String(meUser?._id) &&
                     (u.name || '').toLowerCase().includes(collectedSearch.toLowerCase())
             )
-            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})${u.phone ? ` - ${u.phone}` : ''}`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
+            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
     ];
 
     // ---------------- Payment (optional, default collapsed) ----------------
@@ -193,12 +235,14 @@ const SalesReturnDetails = () => {
                         : null;
                     setReturnNote(editingEntry?.returnNote || '');
                     setReturnDate(editingEntry?.returnDate || getFormattedToday());
-                    setCollectedBy({ id: editingEntry?.collectedById || '', name: editingEntry?.collectedBy || '', role: editingEntry?.collectedByRole || '' });
-                    setCollectedSearch(
-                        editingEntry?.collectedBy
-                            ? `${editingEntry.collectedBy}${editingEntry.collectedByRole ? ` (${editingEntry.collectedByRole})` : ''}`
-                            : ''
-                    );
+                    if (editingEntry) {
+                        setCollectedBy({ id: editingEntry.collectedById || '', name: editingEntry.collectedBy || '', role: editingEntry.collectedByRole || '' });
+                        setCollectedSearch(
+                            editingEntry.collectedBy
+                                ? `${editingEntry.collectedBy}${editingEntry.collectedByRole ? ` (${editingEntry.collectedByRole})` : ''}`
+                                : ''
+                        );
+                    }
 
                     const savedPay = editingEntry?.payment;
                     if (savedPay) {
@@ -886,24 +930,47 @@ const SalesReturnDetails = () => {
                             <span className={labelCls}>Return Date *</span>
                             <DateInput name="returnDate" value={labelToISO(returnDate)} onChange={handleReturnDateChange} placeholder="Select date" />
                         </div>
-                        <ComboField
-                            label="Collected By *"
-                            value={collectedSearch}
-                            placeholder="Search delivery man..."
-                            options={collectedOptions}
-                            onType={(val) => {
-                                setCollectedSearch(val);
-                                setCollectedBy({ id: '', name: '', role: '' });
-                            }}
-                            onClear={() => {
-                                setCollectedSearch('');
-                                setCollectedBy({ id: '', name: '', role: '' });
-                            }}
-                            onPick={(o) => {
-                                setCollectedBy({ id: o.raw._id, name: o.raw.name, role: o.raw.role || '' });
-                                setCollectedSearch(o.title);
-                            }}
-                        />
+                        <div className="relative min-w-0">
+                            {!isEditMode && (
+                                <label
+                                    className={`absolute right-0 top-0 z-10 inline-flex items-center gap-1.5 text-[11px] font-semibold select-none ${!saveCollected && !collectedBy.name ? 'text-slate-400 cursor-not-allowed' : 'text-brand-700 cursor-pointer'}`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={saveCollected}
+                                        disabled={!saveCollected && !collectedBy.name}
+                                        onChange={(e) => handleToggleSaveCollected(e.target.checked)}
+                                        className="w-3.5 h-3.5 accent-brand-600 cursor-pointer disabled:cursor-not-allowed"
+                                    />
+                                    Save
+                                </label>
+                            )}
+                            {saveCollected ? (
+                                <div>
+                                    <span className={labelCls}>Collected By *</span>
+                                    <input readOnly disabled value={collectedSearch} className={inputCls} />
+                                </div>
+                            ) : (
+                                <ComboField
+                                    label="Collected By *"
+                                    value={collectedSearch}
+                                    placeholder="Search delivery man..."
+                                    options={collectedOptions}
+                                    onType={(val) => {
+                                        setCollectedSearch(val);
+                                        setCollectedBy({ id: '', name: '', role: '' });
+                                    }}
+                                    onClear={() => {
+                                        setCollectedSearch('');
+                                        setCollectedBy({ id: '', name: '', role: '' });
+                                    }}
+                                    onPick={(o) => {
+                                        setCollectedBy({ id: o.raw._id, name: o.raw.name, role: o.raw.role || '' });
+                                        setCollectedSearch(o.title);
+                                    }}
+                                />
+                            )}
+                        </div>
                     </div>
                 </Card>
 

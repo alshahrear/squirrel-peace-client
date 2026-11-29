@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Swal from 'sweetalert2';
 import { FiEye, FiPieChart, FiX } from 'react-icons/fi';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaRoute } from 'react-icons/fa';
@@ -49,6 +49,54 @@ const TypePill = ({ type }) => (
 const accountTitle = (i) =>
     i.accountType === 'Mobile Banking' ? i.accountName : i.accountType === 'Bank' ? i.bankName : '';
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const ACCOUNT_TYPE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Cash', label: 'Cash' },
+    { value: 'Mobile Banking', label: 'Mobile Banking' },
+    { value: 'Bank', label: 'Bank' },
+];
+
 const ProfitRouteExpense = () => {
     const [routeExpenses, setRouteExpenses] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -57,6 +105,9 @@ const ProfitRouteExpense = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+
+    const [deliveryMen, setDeliveryMen] = useState([]);
+    const [routes, setRoutes] = useState([]);
 
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [breakdownVisible, setBreakdownVisible] = useState(false);
@@ -78,6 +129,22 @@ const ProfitRouteExpense = () => {
         fetchRouteExpenses();
     }, [fetchRouteExpenses]);
 
+    useEffect(() => {
+        fetch('http://localhost:5000/user')
+            .then((res) => res.json())
+            .then((data) =>
+                setDeliveryMen(
+                    Array.isArray(data) ? data.filter((u) => u.role === 'Delivery Man' && u.isActive === true) : []
+                )
+            )
+            .catch((error) => console.error('Error fetching delivery men:', error));
+
+        fetch('http://localhost:5000/route')
+            .then((res) => res.json())
+            .then((data) => setRoutes(Array.isArray(data) ? data.filter((r) => r.isActive === true) : []))
+            .catch((error) => console.error('Error fetching routes:', error));
+    }, []);
+
     // Shudhu Inside route expense (routeExpenseType na thakle Inside dhora hoy)
     const insideRouteExpenses = useMemo(
         () =>
@@ -89,33 +156,39 @@ const ProfitRouteExpense = () => {
     );
 
     const deliveredByOptions = useMemo(() => {
-        const m = new Map();
-        insideRouteExpenses.forEach((i) => {
-            if (!i.deliveredBy) return;
-            const k = i.deliveredById || i.deliveredBy;
-            if (!m.has(k)) m.set(k, { id: i.deliveredById || '', name: i.deliveredBy, phone: i.deliveredByPhone || '' });
-        });
-        const q = filters.deliveredBy.toLowerCase();
-        return [...m.entries()]
-            .filter(([, u]) => u.name.toLowerCase().includes(q) || u.phone.toLowerCase().includes(q))
-            .map(([k, u]) => ({ key: k, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u }));
-    }, [insideRouteExpenses, filters.deliveredBy]);
+        const q = filters.deliveredBy.trim().toLowerCase();
+        return deliveryMen
+            .filter((u) => (u.name || '').toLowerCase().includes(q) || String(u.phone || '').toLowerCase().includes(q))
+            .map((u) => ({
+                key: u._id,
+                title: u.name,
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                value: { id: u._id, name: u.name },
+            }));
+    }, [deliveryMen, filters.deliveredBy]);
 
     const routeNameOptions = useMemo(() => {
-        const m = new Map();
-        insideRouteExpenses.forEach((i) => {
-            if (i.routeName) m.set(i.routeName, (m.get(i.routeName) || 0) + 1);
-        });
-        const q = filters.routeName.toLowerCase();
-        return [...m.entries()]
-            .filter(([r]) => r.toLowerCase().includes(q))
-            .map(([r, c]) => ({ key: r, title: r, sub: `🛣️ ${c} record${c > 1 ? 's' : ''}`, value: r }));
-    }, [insideRouteExpenses, filters.routeName]);
+        const q = filters.routeName.trim().toLowerCase();
+        return routes
+            .filter((r) => (r.name || '').toLowerCase().includes(q))
+            .map((r) => ({ key: r._id, title: r.name, sub: '', value: r.name }));
+    }, [routes, filters.routeName]);
 
-    const categoryOptions = useMemo(
-        () => [...new Set(insideRouteExpenses.map((i) => i.routeExpenseCategory).filter(Boolean))],
-        [insideRouteExpenses]
-    );
+    const uniqueOpts = (getKey, getSub, query) => {
+        const q = (query || '').trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        insideRouteExpenses.forEach((i) => {
+            const k = (getKey(i) || '').toString().trim();
+            if (!k || seen.has(k.toLowerCase())) return;
+            if (q && !k.toLowerCase().includes(q)) return;
+            seen.add(k.toLowerCase());
+            list.push({ key: `${i._id}-${k}`, title: k, sub: getSub(i), value: k });
+        });
+        return list.slice(0, 200);
+    };
+    const invoiceOptions = uniqueOpts((i) => i.invoiceNumber, (i) => i.routeExpenseCategory || '', filters.invoice);
+    const categoryOptions = uniqueOpts((i) => i.routeExpenseCategory, (i) => i.accountType || '', filters.category);
 
     const filtered = useMemo(() => {
         const st = filters.startDate ? dayOnly(parseDate(filters.startDate)) : 0;
@@ -130,7 +203,7 @@ const ProfitRouteExpense = () => {
                 if (String(i.deliveredById || '') !== String(filters.deliveredById)) return false;
             } else if (filters.deliveredBy && !String(i.deliveredBy || '').toLowerCase().includes(filters.deliveredBy.toLowerCase())) return false;
             if (filters.routeName && !String(i.routeName || '').toLowerCase().includes(filters.routeName.toLowerCase())) return false;
-            if (filters.category && i.routeExpenseCategory !== filters.category) return false;
+            if (filters.category && !String(i.routeExpenseCategory || '').toLowerCase().includes(filters.category.trim().toLowerCase())) return false;
             if (filters.accountType && i.accountType !== filters.accountType) return false;
             return true;
         });
@@ -159,6 +232,8 @@ const ProfitRouteExpense = () => {
         setCurrentPage(1);
     };
     const activeCount = Object.entries(filters).filter(([k, v]) => v && k !== 'deliveredById').length;
+
+    const setFilter = (name, value) => patch({ [name]: value });
 
     const handleViewNote = (note) => {
         const safe = String(note || 'No note available for this record.')
@@ -315,14 +390,14 @@ const ProfitRouteExpense = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -333,7 +408,7 @@ const ProfitRouteExpense = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -343,21 +418,22 @@ const ProfitRouteExpense = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label className={labelCls}>Invoice</label>
-                            <input
-                                type="text"
-                                name="invoice"
-                                placeholder="Search invoice..."
+                            <span className={labelCls}>Invoice</span>
+                            <ComboBox
                                 value={filters.invoice}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setFilter('invoice', v)}
+                                onPick={(o) => setFilter('invoice', o.value)}
+                                onClear={() => setFilter('invoice', '')}
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Delivered By</label>
+                            <span className={labelCls}>Delivered By</span>
                             <ComboBox
                                 value={filters.deliveredBy}
-                                placeholder="Search delivered by..."
+                                placeholder="Search or select delivery man..."
                                 options={deliveredByOptions}
                                 onType={(v) => patch({ deliveredBy: v, deliveredById: '' })}
                                 onPick={(o) => patch({ deliveredBy: o.value.name, deliveredById: o.value.id })}
@@ -366,10 +442,10 @@ const ProfitRouteExpense = () => {
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Route Name</label>
+                            <span className={labelCls}>Route Name</span>
                             <ComboBox
                                 value={filters.routeName}
-                                placeholder="Search route..."
+                                placeholder="Search or select route..."
                                 options={routeNameOptions}
                                 onType={(v) => patch({ routeName: v })}
                                 onPick={(o) => patch({ routeName: o.value })}
@@ -378,22 +454,25 @@ const ProfitRouteExpense = () => {
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Category</label>
-                            <select name="category" value={filters.category} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {categoryOptions.map((c) => (
-                                    <option key={c} value={c}>{c}</option>
-                                ))}
-                            </select>
+                            <span className={labelCls}>Category</span>
+                            <ComboBox
+                                value={filters.category}
+                                placeholder="Search or select category..."
+                                options={categoryOptions}
+                                emptyText="No category found"
+                                onType={(v) => setFilter('category', v)}
+                                onPick={(o) => setFilter('category', o.value)}
+                                onClear={() => setFilter('category', '')}
+                            />
                         </div>
                         <div>
-                            <label className={labelCls}>Account Type</label>
-                            <select name="accountType" value={filters.accountType} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="Cash">Cash</option>
-                                <option value="Bank">Bank</option>
-                                <option value="Mobile Banking">Mobile Banking</option>
-                            </select>
+                            <span className={labelCls}>Account Type</span>
+                            <SelectBox
+                                value={filters.accountType}
+                                options={ACCOUNT_TYPE_OPTIONS}
+                                onChange={(v) => setFilter('accountType', v)}
+                                placeholder="All"
+                            />
                         </div>
                     </div>
                 </div>

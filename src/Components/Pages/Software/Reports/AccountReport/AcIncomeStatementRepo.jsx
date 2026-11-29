@@ -1,7 +1,7 @@
 // AcIncomeStatementRepo.jsx  (full file)
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaFileInvoiceDollar } from 'react-icons/fa';
+import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaFileInvoiceDollar } from 'react-icons/fa';
 import { inputCls, labelCls, DateInput } from '../../../Software/Product/ProductUi';
 
 const API = 'http://localhost:5000';
@@ -309,14 +309,14 @@ const AcIncomeStatementRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -327,14 +327,16 @@ const AcIncomeStatementRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Start Date</span>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <span className={labelCls}>End Date</span>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
                         </div>
                     </div>
                 </div>

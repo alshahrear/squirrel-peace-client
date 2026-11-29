@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaMobileAlt } from 'react-icons/fa';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaMobileAlt } from 'react-icons/fa';
 import { FiSmartphone, FiHash, FiArrowDownLeft, FiArrowUpRight } from 'react-icons/fi';
 import { buildBatchCostMap, getBulkReturnEffect, getDamageReturnEffect } from '../../../Software/Account/AccountBalance';
-import { inputCls, labelCls, Pager, DateInput } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
 const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
@@ -110,6 +110,64 @@ const EMPTY_FILTERS = {
 };
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
+const SOURCE_OPTIONS = [{ value: '', label: 'All' }, ...SOURCES.map((s) => ({ value: s, label: s }))];
+
+const DIRECTION_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'in', label: 'Received (In)' },
+    { value: 'out', label: 'Payment (Out)' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const MobilePill = () => (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap bg-amber-50 text-amber-700">
@@ -489,11 +547,57 @@ const AcMobileBankingRepo = () => {
         setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
         setCurrentPage(1);
     };
+    const setFilter = (name, value) => {
+        setFilters((prev) => ({ ...prev, [name]: value }));
+        setCurrentPage(1);
+    };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
     const activeCount = Object.values(filters).filter(Boolean).length;
+
+    // ---------- Options (database থেকে: সব mobile banking account / description) ----------
+    const accountOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        (data.inv || []).forEach((i) => {
+            if (catOf(i.accountType) !== 'Mobile Banking') return;
+            const label = getLabel(i);
+            if (!label || seen.has(label)) return;
+            seen.add(label);
+            out.push({
+                key: `ac-${i._id}`,
+                title: label,
+                sub: i.accountType || '',
+                raw: i.accountNumber || i.accountName || '',
+            });
+        });
+        return out;
+    }, [data.inv]);
+
+    const descOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        const add = (v, sub) => {
+            const x = String(v || '').trim();
+            if (!x || seen.has(x.toLowerCase())) return;
+            seen.add(x.toLowerCase());
+            out.push({ key: `d-${x}`, title: x, sub: sub || '', raw: x });
+        };
+        (data.pur || []).forEach((p) => {
+            add(p.company, 'Company');
+            add(p.invoiceNo, 'Purchase Invoice');
+        });
+        (data.sales || []).forEach((s) => {
+            add(s.customer, 'Customer');
+            add(s.invoiceNo || s.orderNo, 'Sales Invoice');
+        });
+        (data.inc || []).forEach((i) => add(i.name, 'Income'));
+        (data.exp || []).forEach((i) => add(i.name, 'Expense'));
+        (data.rexp || []).forEach((i) => add(i.name, 'Route Expense'));
+        return out;
+    }, [data]);
 
     const filtered = useMemo(() => {
         const acc = filters.account.toLowerCase();
@@ -564,14 +668,14 @@ const AcMobileBankingRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -582,67 +686,47 @@ const AcMobileBankingRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Start Date</span>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <span className={labelCls}>End Date</span>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Source</label>
-                            <select name="source" value={filters.source} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {SOURCES.map((s) => (
-                                    <option key={s} value={s}>{s}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>In / Out</label>
-                            <select name="direction" value={filters.direction} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="in">Received (In)</option>
-                                <option value="out">Payment (Out)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>Account</label>
-                            <input
-                                type="text"
-                                name="account"
-                                placeholder="bKash / Nagad / number..."
-                                value={filters.account}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Description</label>
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    name="search"
-                                    placeholder="Search name / invoice..."
-                                    value={filters.search}
-                                    onChange={handleFilterChange}
-                                    className={`${inputCls} pr-8`}
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Source</span>
+                                <SelectBox value={filters.source} options={SOURCE_OPTIONS} onChange={(v) => setFilter('source', v)} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>In / Out</span>
+                                <SelectBox value={filters.direction} options={DIRECTION_OPTIONS} onChange={(v) => setFilter('direction', v)} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Account</span>
+                                <ComboBox
+                                    value={filters.account}
+                                    placeholder="Search or select account..."
+                                    options={matchOpts(accountOptions, filters.account)}
+                                    emptyText="No account found"
+                                    onType={(v) => setFilter('account', v)}
+                                    onPick={(o) => setFilter('account', o.raw)}
+                                    onClear={() => setFilter('account', '')}
                                 />
-                                {filters.search && (
-                                    <button
-                                        type="button"
-                                        aria-label="Clear search"
-                                        onClick={() => {
-                                            setFilters((prev) => ({ ...prev, search: '' }));
-                                            setCurrentPage(1);
-                                        }}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
-                                    >
-                                        <FaTimes size={11} />
-                                    </button>
-                                )}
+                            </div>
+                            <div className="sm:col-span-2">
+                                <span className={labelCls}>Description</span>
+                                <ComboBox
+                                    value={filters.search}
+                                    placeholder="Search name / invoice..."
+                                    options={matchOpts(descOptions, filters.search)}
+                                    emptyText="No match found"
+                                    onType={(v) => setFilter('search', v)}
+                                    onPick={(o) => setFilter('search', o.raw)}
+                                    onClear={() => setFilter('search', '')}
+                                />
                             </div>
                         </div>
                     </div>

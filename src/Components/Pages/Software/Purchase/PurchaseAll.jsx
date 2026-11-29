@@ -7,7 +7,7 @@ import TabBar from '../../../../hooks/TabBar';
 
 const TABS = [
     { key: 'add', path: '/add-purchase', label: 'Add Purchase', icon: FaPlusCircle },
-    { key: 'purchase', path: '/purchase', label: 'All Purchase', icon: FaFileInvoice },
+    { key: 'purchase', path: '/purchase', label: 'Purchase', icon: FaFileInvoice },
     { key: 'return', path: '/purchase-return', label: 'Purchase Return', icon: FaUndoAlt },
     { key: 'bulk', path: '/purchase-bulk-return', label: 'Purchase Bulk Return', icon: FaLayerGroup },
     { key: 'due', path: '/purchase-due-payment', label: 'Purchase Due Payment', icon: FaMoneyBillWave },

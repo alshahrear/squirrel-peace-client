@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaChevronLeft, FaChevronRight, FaTimes, FaFilter, FaRedo, FaChevronDown } from 'react-icons/fa';
 import { DateInput, ComboBox, labelCls } from '../../Product/ProductUi';
@@ -139,6 +139,47 @@ const HistLines = ({ e }) => {
     );
 };
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const DamageStockSingleInvoice = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -163,6 +204,8 @@ const DamageStockSingleInvoice = () => {
     }, []);
     const getCompanyPhone = (name) =>
         companies.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
+    const getCustomerPhone = (name) =>
+        customers.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
     const [loading, setLoading] = useState(true);
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -462,9 +505,10 @@ const DamageStockSingleInvoice = () => {
         const low = (v) => (v || '').toString().toLowerCase();
         const q = low(filters.party).trim();
         const list = filters.type === 'company' ? companies : filters.type === 'customer' ? customers : [];
+        const exact = !!q && list.some((c) => low(c.businessName).trim() === q);
         return list
-            .filter((c) => !q || low(c.businessName).includes(q) || low(c.contactNumber).includes(q))
-            .slice(0, 50)
+            .filter((c) => exact || !q || low(c.businessName).includes(q) || low(c.contactNumber).includes(q))
+            .slice(0, 200)
             .map((c) => ({
                 key: c._id,
                 title: c.businessName,
@@ -477,42 +521,41 @@ const DamageStockSingleInvoice = () => {
     const productOptions = useMemo(() => {
         const low = (v) => (v || '').toString().toLowerCase();
         const q = low(filters.product).trim();
-        const map = new Map();
-        invoices.forEach((inv) =>
-            inv.lines.forEach((l) => {
-                const name = (l.productName || '').toString().trim();
-                if (!name) return;
-                const phone = l.companyContact || getCompanyPhone(l.company);
-                const k = `${name.toLowerCase()}|${low(l.company)}|${phone}`;
-                if (!map.has(k)) {
-                    map.set(k, {
-                        key: k,
-                        title: name,
-                        sub: `🏢 ${l.company || 'N/A'}${phone ? ` | 📞 ${phone}` : ''}`,
-                        value: name,
-                        company: low(l.company),
-                    });
-                }
+        const all = productList
+            .map((p) => {
+                const name = (p.productName || '').toString().trim();
+                const phone = p.companyContact || getCompanyPhone(p.company);
+                return {
+                    key: String(p._id),
+                    title: name,
+                    sub: `🏢 ${p.company || 'N/A'}${phone ? ` | 📞 ${phone}` : ''}`,
+                    value: name,
+                    company: low(p.company),
+                };
             })
-        );
-        return [...map.values()]
-            .filter((o) => !q || low(o.title).includes(q) || o.company.includes(q))
-            .slice(0, 50);
+            .filter((o) => o.title);
+        const exact = !!q && all.some((o) => low(o.title).trim() === q);
+        return all
+            .filter((o) => exact || !q || low(o.title).includes(q) || o.company.includes(q))
+            .slice(0, 200);
         // eslint-disable-next-line
-    }, [invoices, companies, filters.product]);
+    }, [productList, companies, filters.product]);
+
     const invoiceOptions = useMemo(() => {
         const low = (v) => (v || '').toString().toLowerCase();
         const q = low(filters.invoice).trim();
         const map = new Map();
-        invoices.forEach((inv) => {
-            const no = (inv.invoiceNo || '').toString().trim();
+        [...sales, ...damages].forEach((x) => {
+            const no = (x.invoiceNo || x.orderNo || '').toString().trim();
             if (!no || map.has(no)) return;
-            map.set(no, { key: no, title: `#${no}`, sub: inv.customer ? `👤 ${inv.customer}` : '', value: no, customer: low(inv.customer) });
+            map.set(no, { key: no, title: `#${no}`, sub: x.customer ? `👤 ${x.customer}` : '', value: no, customer: low(x.customer) });
         });
-        return [...map.values()]
-            .filter((o) => !q || low(o.value).includes(q) || o.customer.includes(q))
-            .slice(0, 50);
-    }, [invoices, filters.invoice]);
+        const all = [...map.values()];
+        const exact = !!q && all.some((o) => low(o.value).trim() === q);
+        return all
+            .filter((o) => exact || !q || low(o.value).includes(q) || o.customer.includes(q))
+            .slice(0, 200);
+    }, [sales, damages, filters.invoice]);
 
     const totalPages = Math.ceil(orders.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
@@ -701,25 +744,24 @@ const DamageStockSingleInvoice = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
-                            <FaFilter className="text-brand-600" size={13} />
-                            Filter & Search
+                            <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         >
-                            <FaRedo size={11} /> Clear
+                            <FaRedo size={11} /> Clear all
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -729,17 +771,25 @@ const DamageStockSingleInvoice = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label className={labelCls}>Type</label>
-                            <select name="type" value={filters.type} onChange={handleTypeChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="company">Company</option>
-                                <option value="customer">Customer</option>
-                                <option value="stock">Stock</option>
-                            </select>
+                            <span className={labelCls}>Type</span>
+                            <SelectBox
+                                value={filters.type}
+                                options={[
+                                    { value: '', label: 'All' },
+                                    { value: 'company', label: 'Company' },
+                                    { value: 'customer', label: 'Customer' },
+                                    { value: 'stock', label: 'Stock' },
+                                ]}
+                                onChange={(v) => {
+                                    setFilters((prev) => ({ ...prev, type: v, party: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="All"
+                            />
                         </div>
                         {(filters.type === 'company' || filters.type === 'customer') && (
-                            <div className="col-span-2 lg:col-span-1">
-                                <label className={labelCls}>{filters.type === 'company' ? 'Company' : 'Customer'}</label>
+                            <div>
+                                <span className={labelCls}>{filters.type === 'company' ? 'Company' : 'Customer'}</span>
                                 <ComboBox
                                     key={filters.type}
                                     value={filters.party}
@@ -752,8 +802,8 @@ const DamageStockSingleInvoice = () => {
                                 />
                             </div>
                         )}
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Product</label>
+                        <div>
+                            <span className={labelCls}>Product</span>
                             <ComboBox
                                 value={filters.product}
                                 placeholder="Search product..."
@@ -764,8 +814,8 @@ const DamageStockSingleInvoice = () => {
                                 emptyText="No product found"
                             />
                         </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Invoice</label>
+                        <div>
+                            <span className={labelCls}>Invoice</span>
                             <ComboBox
                                 value={filters.invoice}
                                 placeholder="Search invoice..."
@@ -950,7 +1000,7 @@ const DamageStockSingleInvoice = () => {
                                 <thead>
                                     <tr className="bg-slate-50 text-slate-600 text-xs font-semibold whitespace-nowrap">
                                         <th className="py-3 px-3">Date</th>
-                                        <th className="py-3 px-3">Customer / Company</th>
+                                        <th className="py-3 px-3">Customer</th>
                                         <th className="py-3 px-3">Invoice</th>
                                         <th className="py-3 px-3">Product</th>
                                         <th className="py-3 px-3">Damage Qty</th>
@@ -967,7 +1017,12 @@ const DamageStockSingleInvoice = () => {
                                         <tbody key={inv.id} className="border-t border-slate-200">
                                             <tr className={`${isOpen ? 'bg-brand-100/60' : 'bg-brand-50/50 hover:bg-brand-50'}`}>
                                                 <td className="py-3 px-3 border-l-4 border-brand-500 whitespace-nowrap text-[11px] text-slate-500 font-medium">Damage: {inv.date || 'N/A'}</td>
-                                                <td className="py-3 px-3 text-sm font-bold text-slate-800 whitespace-nowrap">{inv.customer}</td>
+                                                <td className="py-3 px-3 whitespace-nowrap">
+                                                    <div className="text-sm font-bold text-slate-800">{inv.customer}</div>
+                                                    {inv.kind !== 'stock' && getCustomerPhone(inv.customer) && (
+                                                        <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {getCustomerPhone(inv.customer)}</div>
+                                                    )}
+                                                </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
                                                     <button type="button" onClick={() => openInvoice(inv)} className="font-bold text-brand-700 hover:underline cursor-pointer text-sm">#{inv.invoiceNo}</button>
                                                     <div className="mt-0.5"><SourceBadge inv={inv} /></div>

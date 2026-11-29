@@ -733,12 +733,12 @@ const Purchase = () => {
                                                 <div className="min-w-0 flex-1 flex flex-col justify-between gap-1">
                                                     <div className="flex items-center gap-1.5 min-w-0">
                                                         <p className="text-[10.5px] text-slate-500 leading-snug truncate min-w-0">
-                                                            <span className="uppercase text-slate-400 text-[9px]">Purchase: </span>
+                                                            <span className="uppercase text-slate-400 text-[9px]">Pur: </span>
                                                             <span className="font-normal">{item.purchaseDate || 'N/A'}</span>
                                                         </p>
                                                     </div>
                                                     <p className="text-[10.5px] text-slate-500 leading-snug truncate">
-                                                        <span className="uppercase text-slate-400 text-[9px]">Received: </span>
+                                                        <span className="uppercase text-slate-400 text-[9px]">Rec: </span>
                                                         <span className="font-normal">{item.receiveDate || <span className="text-amber-600 font-normal">Not Received</span>}</span>
                                                     </p>
                                                     <div className="flex items-center gap-1.5 min-w-0">
@@ -799,9 +799,9 @@ const Purchase = () => {
                                                         <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs">
-                                                        <div className="font-medium text-slate-700">Purchase: {item.purchaseDate || 'N/A'}</div>
+                                                        <div className="font-medium text-slate-700">Pur: {item.purchaseDate || 'N/A'}</div>
                                                         <div className="mt-1">
-                                                            {item.receiveDate ? <span className="text-slate-500">Received: {item.receiveDate}</span> : <Pill tone="amber">Not Received</Pill>}
+                                                            {item.receiveDate ? <span className="text-slate-500">Rec: {item.receiveDate}</span> : <Pill tone="amber">Not Rec</Pill>}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 font-bold text-slate-800">

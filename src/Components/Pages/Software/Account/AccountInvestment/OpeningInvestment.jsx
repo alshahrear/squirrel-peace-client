@@ -9,7 +9,6 @@ import HistoryAdjustment from './HistoryAdjustment';
 import {
     FiPlus,
     FiX,
-    FiSearch,
     FiTrash2,
     FiEye,
     FiRotateCcw,
@@ -27,7 +26,7 @@ import {
 } from 'react-icons/fi';
 import { FaFilter } from 'react-icons/fa';
 import { IoWalletOutline } from 'react-icons/io5';
-import { DateInput } from '../../Product/ProductUi';
+import { DateInput, ComboBox } from '../../Product/ProductUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -227,6 +226,47 @@ const ModalShell = ({ title, icon, onClose, maxW = 'sm:max-w-2xl', children }) =
         </div>
     </div>
 );
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FiChevronDown size={12} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const OpeningInvestment = () => {
     const [investments, setInvestments] = useState([]);
@@ -468,6 +508,33 @@ const OpeningInvestment = () => {
 
     const activeCount = [searchType, searchName, searchNumber, searchBranch, searchStartDate, searchEndDate].filter(Boolean).length;
 
+    const nameOf = (i) => (i.accountName || i.bankName || (i.accountType === 'Cash' ? 'Cash' : '')).toString().trim();
+    const uniqueOpts = (getKey, build, query) => {
+        const q = (query || '').trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        investments.forEach((i) => {
+            const k = getKey(i);
+            if (!k || seen.has(k.toLowerCase())) return;
+            if (q && !k.toLowerCase().includes(q)) return;
+            seen.add(k.toLowerCase());
+            list.push({ key: `${i._id}-${k}`, title: k, sub: build(i), value: k });
+        });
+        return list.slice(0, 200);
+    };
+    const nameOptions = uniqueOpts(nameOf, (i) => i.accountType || '', searchName);
+    const numberOptions = uniqueOpts(
+        (i) => (i.accountNumber || '').toString().trim(),
+        (i) => nameOf(i),
+        searchNumber
+    );
+    const branchOptions = uniqueOpts(
+        (i) => (i.accountBranch || '').toString().trim(),
+        (i) => nameOf(i),
+        searchBranch
+    );
+    const typeOptions = [{ value: '', label: 'All Types' }, ...uniqueAccountTypes.map((t) => ({ value: t, label: t }))];
+
     // Pagination Calculations
     const totalPages = Math.ceil(filteredInvestments.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
@@ -689,14 +756,14 @@ const OpeningInvestment = () => {
                             type="button"
                             onClick={() => setFiltersOpen((v) => !v)}
                             aria-expanded={filtersOpen}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FiChevronDown className={`lg:hidden w-4 h-4 text-slate-400 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{filtersOpen ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -707,7 +774,7 @@ const OpeningInvestment = () => {
                         </button>
                     </div>
 
-                    <div className={`${filtersOpen ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput
@@ -734,45 +801,80 @@ const OpeningInvestment = () => {
                         </div>
                         <div>
                             <label className={labelCls}>Account Type</label>
-                            <select
+                            <SelectBox
                                 value={searchType}
-                                onChange={(e) => {
-                                    setSearchType(e.target.value);
+                                options={typeOptions}
+                                onChange={(v) => {
+                                    setSearchType(v);
                                     setCurrentPage(1);
                                 }}
-                                className={`${inputCls} cursor-pointer`}
-                            >
-                                <option value="">All Types</option>
-                                {uniqueAccountTypes.map((type, idx) => (
-                                    <option key={idx} value={type}>
-                                        {type}
-                                    </option>
-                                ))}
-                            </select>
+                                placeholder="All Types"
+                            />
                         </div>
 
-                        {[
-                            { label: 'Account Name', value: searchName, set: setSearchName, ph: 'Brac Bank, Cash...' },
-                            { label: 'Account No', value: searchNumber, set: setSearchNumber, ph: '123456...' },
-                            { label: 'Branch', value: searchBranch, set: setSearchBranch, ph: 'Motijheel...' },
-                        ].map((f) => (
-                            <div key={f.label}>
-                                <label className={labelCls}>{f.label}</label>
-                                <div className="relative">
-                                    <FiSearch className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                    <input
-                                        type="text"
-                                        placeholder={f.ph}
-                                        value={f.value}
-                                        onChange={(e) => {
-                                            f.set(e.target.value);
-                                            setCurrentPage(1);
-                                        }}
-                                        className={`${inputCls} pl-9`}
-                                    />
-                                </div>
-                            </div>
-                        ))}
+                        <div>
+                            <span className={labelCls}>Account Name</span>
+                            <ComboBox
+                                value={searchName}
+                                placeholder="Search or select account..."
+                                options={nameOptions}
+                                emptyText="No account found"
+                                onType={(v) => {
+                                    setSearchName(v);
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setSearchName(o.value);
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setSearchName('');
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Account No</span>
+                            <ComboBox
+                                value={searchNumber}
+                                placeholder="Search or select account no..."
+                                options={numberOptions}
+                                emptyText="No account no found"
+                                onType={(v) => {
+                                    setSearchNumber(v);
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setSearchNumber(o.value);
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setSearchNumber('');
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Branch</span>
+                            <ComboBox
+                                value={searchBranch}
+                                placeholder="Search or select branch..."
+                                options={branchOptions}
+                                emptyText="No branch found"
+                                onType={(v) => {
+                                    setSearchBranch(v);
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setSearchBranch(o.value);
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setSearchBranch('');
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
                     </div>
                 </div>
 

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaClipboardList } from 'react-icons/fa';
+import React, { useState, useEffect, useCallback } from 'react';
+import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaClipboardList } from 'react-icons/fa';
 import { FiUser, FiNavigation } from 'react-icons/fi';
 import { inputCls, labelCls, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
@@ -45,6 +45,20 @@ const TONES = {
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.value.toLowerCase() === s);
+    return list.filter(
+        (o) =>
+            exact ||
+            !s ||
+            o.title.toLowerCase().includes(s) ||
+            o.value.toLowerCase().includes(s) ||
+            String(o.sub || '').toLowerCase().includes(s)
+    );
+};
+
 // Desktop amount box
 const AmtBox = ({ value, tone = 'gray', strong = false }) => (
     <div
@@ -72,75 +86,6 @@ const RolePill = ({ role }) =>
         </span>
     ) : null;
 
-// Searchable dropdown (Collected By / SR / Route)
-const FilterSelect = ({ label, placeholder, value, options, onChange, emptyText }) => {
-    const [open, setOpen] = useState(false);
-    const ref = useRef(null);
-
-    useEffect(() => {
-        const h = (e) => {
-            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-        };
-        document.addEventListener('mousedown', h);
-        return () => document.removeEventListener('mousedown', h);
-    }, []);
-
-    const list = options.filter((o) => o.toLowerCase().includes((value || '').toLowerCase()));
-
-    return (
-        <div className="relative" ref={ref}>
-            <label className={labelCls}>{label}</label>
-            <div className="relative">
-                <input
-                    type="text"
-                    placeholder={placeholder}
-                    value={value}
-                    autoComplete="off"
-                    onFocus={() => setOpen(true)}
-                    onChange={(e) => {
-                        onChange(e.target.value);
-                        setOpen(true);
-                    }}
-                    className={`${inputCls} pr-8`}
-                />
-                {value && (
-                    <button
-                        type="button"
-                        aria-label={`Clear ${label}`}
-                        onClick={() => {
-                            onChange('');
-                            setOpen(false);
-                        }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
-                    >
-                        <FaTimes size={11} />
-                    </button>
-                )}
-            </div>
-            {open && (
-                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-2xl border border-slate-200 max-h-60 overflow-y-auto">
-                    {list.length > 0 ? (
-                        list.map((o) => (
-                            <div
-                                key={o}
-                                onClick={() => {
-                                    onChange(o);
-                                    setOpen(false);
-                                }}
-                                className="px-3 py-2 hover:bg-slate-50 cursor-pointer border-b border-slate-50 last:border-none text-xs font-medium text-slate-700"
-                            >
-                                {o}
-                            </div>
-                        ))
-                    ) : (
-                        <div className="px-3 py-2 text-xs text-slate-400 text-center">{emptyText}</div>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-};
-
 const AcDailyStatementRepo = () => {
     const EMPTY_FILTERS = {
         date: getTodayInput(),
@@ -159,17 +104,19 @@ const AcDailyStatementRepo = () => {
     const [bulkReturns, setBulkReturns] = useState([]);
     const [damages, setDamages] = useState([]);
     const [routeExpenses, setRouteExpenses] = useState([]);
+    const [routes, setRoutes] = useState([]);
 
     const load = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const [uRes, sRes, dRes, bRes, dmRes, reRes] = await Promise.all([
+            const [uRes, sRes, dRes, bRes, dmRes, reRes, rtRes] = await Promise.all([
                 fetch(`${API}/user`),
                 fetch(`${API}/sales`),
                 fetch(`${API}/sales-due-payment`),
                 fetch(`${API}/sales-bulk-return`),
                 fetch(`${API}/sales-damage`),
                 fetch(`${API}/routeExpense`),
+                fetch(`${API}/route`),
             ]);
             const uData = await uRes.json().catch(() => []);
             const sData = await sRes.json().catch(() => []);
@@ -177,6 +124,8 @@ const AcDailyStatementRepo = () => {
             const bData = await bRes.json().catch(() => []);
             const dmData = await dmRes.json().catch(() => []);
             const reData = await reRes.json().catch(() => []);
+            const rtData = await rtRes.json().catch(() => []);
+            setRoutes(Array.isArray(rtData) ? rtData : []);
             setUsers(Array.isArray(uData) ? uData : []);
             setSales(Array.isArray(sData) ? sData : []);
             setDuePayments(Array.isArray(dData) ? dData : []);
@@ -211,20 +160,24 @@ const AcDailyStatementRepo = () => {
         if (u) return id ? String(id) === String(u._id) : String(name || '') === u.name;
         return has(labelOf(id, name), flt);
     };
-    const collectedByOptions = users
-        .filter((u) => u.role === 'Delivery Man' && (has(u.name, filters.collectedBy) || has(u.phone, filters.collectedBy) || has(userLabel(u), filters.collectedBy)))
-        .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: userLabel(u) }));
-    const srOptions = users
-        .filter((u) => u.role === 'SR' && (has(u.name, filters.sr) || has(u.phone, filters.sr) || has(userLabel(u), filters.sr)))
-        .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: userLabel(u) }));
+    // ---------- Options (database থেকে: সব delivery man / SR / route) ----------
+    const roleOptions = (role) =>
+        users
+            .filter((u) => String(u.role || '').trim().toLowerCase() === role && String(u.name || '').trim())
+            .map((u) => ({ key: `u-${u._id}`, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: userLabel(u) }));
+    const collectedByOptions = roleOptions('delivery man');
+    const srOptions = roleOptions('sr');
     const routeOptions = (() => {
-        const map = new Map();
-        sales.forEach((o) => {
-            if (!o.directSales && o.route) map.set(o.route, (map.get(o.route) || 0) + 1);
+        const seen = new Set();
+        const out = [];
+        routes.forEach((r) => {
+            if (r.isActive === false || r.status === 'Inactive') return;
+            const name = String(r.routeName || r.name || '').trim();
+            if (!name || seen.has(name.toLowerCase())) return;
+            seen.add(name.toLowerCase());
+            out.push({ key: `rt-${r._id || name}`, title: name, sub: '', value: name });
         });
-        return [...map.entries()]
-            .filter(([r]) => has(r, filters.route))
-            .map(([r, c]) => ({ key: r, title: r, sub: `🛣️ ${c} invoice${c > 1 ? 's' : ''}`, value: r }));
+        return out;
     })();
 
     const setFilter = (name, value) => setFilters((prev) => ({ ...prev, [name]: value }));
@@ -372,7 +325,7 @@ const AcDailyStatementRepo = () => {
     });
 
     matchedDue.forEach((p) => {
-       const by = p.deliveredBy ? labelOf(p.deliveredById, p.deliveredBy) : p.sr ? labelOf(p.srId, p.sr) : 'N/A';
+        const by = p.deliveredBy ? labelOf(p.deliveredById, p.deliveredBy) : p.sr ? labelOf(p.srId, p.sr) : 'N/A';
         const role = p.deliveredBy ? 'DSR' : 'SR';
         const g = getGroup(`${by}|||due|||${role}|||${p.deliveredById || p.srId || ''}`, by, 'N/A');
         g.role = role;
@@ -543,14 +496,14 @@ const AcDailyStatementRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -561,46 +514,48 @@ const AcDailyStatementRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Date</span>
-                            <DateInput name="date" value={filters.date} onChange={handleFilterChange} placeholder="Select date" />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Collected By</label>
-                            <ComboBox
-                                value={filters.collectedBy}
-                                placeholder="Search collected by..."
-                                options={collectedByOptions}
-                                onType={(v) => setFilter('collectedBy', v)}
-                                onPick={(o) => setFilter('collectedBy', o.value)}
-                                onClear={() => setFilter('collectedBy', '')}
-                                emptyText="No delivery man found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>SR</label>
-                            <ComboBox
-                                value={filters.sr}
-                                placeholder="Search SR..."
-                                options={srOptions}
-                                onType={(v) => setFilter('sr', v)}
-                                onPick={(o) => setFilter('sr', o.value)}
-                                onClear={() => setFilter('sr', '')}
-                                emptyText="No SR found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Route</label>
-                            <ComboBox
-                                value={filters.route}
-                                placeholder="Search route..."
-                                options={routeOptions}
-                                onType={(v) => setFilter('route', v)}
-                                onPick={(o) => setFilter('route', o.value)}
-                                onClear={() => setFilter('route', '')}
-                                emptyText="No route found"
-                            />
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Date</span>
+                                <DateInput name="date" value={filters.date} onChange={handleFilterChange} placeholder="Select date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Collected By</span>
+                                <ComboBox
+                                    value={filters.collectedBy}
+                                    placeholder="Search or select collected by..."
+                                    options={matchOpts(collectedByOptions, filters.collectedBy)}
+                                    emptyText="No delivery man found"
+                                    onType={(v) => setFilter('collectedBy', v)}
+                                    onPick={(o) => setFilter('collectedBy', o.value)}
+                                    onClear={() => setFilter('collectedBy', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>SR</span>
+                                <ComboBox
+                                    value={filters.sr}
+                                    placeholder="Search or select SR..."
+                                    options={matchOpts(srOptions, filters.sr)}
+                                    emptyText="No SR found"
+                                    onType={(v) => setFilter('sr', v)}
+                                    onPick={(o) => setFilter('sr', o.value)}
+                                    onClear={() => setFilter('sr', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Route</span>
+                                <ComboBox
+                                    value={filters.route}
+                                    placeholder="Search or select route..."
+                                    options={matchOpts(routeOptions, filters.route)}
+                                    emptyText="No route found"
+                                    onType={(v) => setFilter('route', v)}
+                                    onPick={(o) => setFilter('route', o.value)}
+                                    onClear={() => setFilter('route', '')}
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>

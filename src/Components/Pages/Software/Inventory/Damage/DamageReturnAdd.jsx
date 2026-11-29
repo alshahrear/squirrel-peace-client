@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { FaChevronDown } from 'react-icons/fa';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import useCan from '../../../../../hooks/useCan';
@@ -77,6 +78,55 @@ const restoreItem = (item, index) => ({
 });
 
 const getRowTotal = (i) => (Number(i.buyPrice) || 0) * (Number(i.totalQty) || 0);
+
+const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled = false }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    useEffect(() => {
+        if (disabled) setOpen(false);
+    }, [disabled]);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400 text-center">No option found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const DamageReturnAdd = () => {
     const { canAdd, canEdit } = useCan('damage_return_invoice');
@@ -808,15 +858,11 @@ const DamageReturnAdd = () => {
                             </div>
                             <button
                                 type="button"
-                                role="switch"
-                                aria-checked={paymentOpen}
-                                onClick={() => setPaymentOpen((prev) => !prev)}
-                                className="h-10 flex items-center gap-2 text-xs font-semibold text-emerald-700 cursor-pointer"
+                                onClick={() => setPaymentOpen((p) => !p)}
+                                aria-expanded={paymentOpen}
+                                className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
                             >
-                                {paymentOpen ? 'Enabled' : 'Disabled'}
-                                <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${paymentOpen ? 'bg-emerald-500' : 'bg-slate-300'}`}>
-                                    <span className={`inline-block h-[18px] w-[18px] rounded-full bg-white shadow transition-transform ${paymentOpen ? 'translate-x-6' : 'translate-x-1'}`} />
-                                </span>
+                                {paymentOpen ? 'Close Payment' : 'Add Payment'}
                             </button>
                         </div>
 
@@ -840,44 +886,35 @@ const DamageReturnAdd = () => {
                                 </div>
                                 <div>
                                     <label className={labelCls}>Payment Method *</label>
-                                    <select
+                                    <SelectBox
                                         value={paymentAccountType}
-                                        onChange={(e) => {
-                                            setPaymentAccountType(e.target.value);
+                                        options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                        placeholder="Select method"
+                                        onChange={(val) => {
+                                            setPaymentAccountType(val);
                                             setSelectedAccountKey(
-                                                e.target.value && e.target.value !== 'Bank' && e.target.value !== 'Mobile Banking'
-                                                    ? 'cash'
-                                                    : ''
+                                                val && val !== 'Bank' && val !== 'Mobile Banking' ? 'cash' : ''
                                             );
                                         }}
-                                        className={`${inputCls} cursor-pointer`}
-                                    >
-                                        <option value="">Select method...</option>
-                                        {accountTypes.map((type) => (
-                                            <option key={type} value={type}>{type}</option>
-                                        ))}
-                                    </select>
+                                    />
                                 </div>
                                 <div>
                                     <label className={labelCls}>Account *</label>
-                                    <select
+                                    <SelectBox
                                         value={selectedAccountKey}
-                                        onChange={(e) => setSelectedAccountKey(e.target.value)}
                                         disabled={!paymentAccountType}
-                                        className={`${inputCls} cursor-pointer`}
-                                    >
-                                        <option value="">{paymentAccountType ? 'Select account...' : 'Select method first'}</option>
-                                        {uniqueAccounts.map((inv) => {
-                                            const k = getAccountKey(inv);
-                                            const label =
+                                        placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
+                                        options={uniqueAccounts.map((inv) => ({
+                                            value: getAccountKey(inv),
+                                            label:
                                                 inv.accountType === 'Bank'
-                                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch})`
+                                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
                                                     : inv.accountType === 'Mobile Banking'
-                                                        ? `${inv.accountName} - ${inv.accountNumber}`
-                                                        : 'Cash';
-                                            return <option key={k} value={k}>{label}</option>;
-                                        })}
-                                    </select>
+                                                        ? `${inv.accountName} (${inv.accountNumber})`
+                                                        : 'Cash',
+                                        }))}
+                                        onChange={(val) => setSelectedAccountKey(val)}
+                                    />
                                 </div>
                                 <div className="md:col-span-3">
                                     <label className={labelCls}>Payment Note (Optional)</label>

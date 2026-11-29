@@ -56,6 +56,7 @@ const StockDamageSummeryRepo = () => {
     const [purchases, setPurchases] = useState([]);
     const [damageReturns, setDamageReturns] = useState([]);
     const [companies, setCompanies] = useState([]);
+    const [productList, setProductList] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -72,17 +73,19 @@ const StockDamageSummeryRepo = () => {
                 const data = await res.json().catch(() => []);
                 return Array.isArray(data) ? data : [];
             };
-            const [sales, dmg, pur, dr, comp] = await Promise.all([
+            const [sales, dmg, pur, dr, comp, prod] = await Promise.all([
                 get('http://localhost:5000/sales'),
                 get('http://localhost:5000/sales-damage'),
                 get('http://localhost:5000/purchase'),
                 get('http://localhost:5000/damage-return'),
                 get('http://localhost:5000/company'),
+                get('http://localhost:5000/product'),
             ]);
             setOrders([...sales, ...dmg.map((d) => ({ ...d, status: 'Delivered', damageItems: d.items || [] }))]);
             setPurchases(pur);
             setDamageReturns(dr);
             setCompanies(comp);
+            setProductList(prod);
         } catch (error) {
             console.error('Error fetching damage summary:', error);
         } finally {
@@ -180,32 +183,47 @@ const StockDamageSummeryRepo = () => {
     }, [orders, returnedMap, companies]);
 
     // ===== Dropdown options =====
+    const companyPhoneMap = useMemo(() => {
+        const m = new Map();
+        companies.forEach((c) => m.set((c.businessName || '').trim().toLowerCase(), c.contactNumber || ''));
+        return m;
+    }, [companies]);
+    const phoneOfCompany = useCallback(
+        (name, own) => own || companyPhoneMap.get((name || '').trim().toLowerCase()) || '',
+        [companyPhoneMap]
+    );
+
     const productOptions = useMemo(() => {
-        const s = filters.product.toLowerCase();
-        return products
-            .map((p) => ({
-                key: p.key,
-                title: p.productName,
-                sub: `🏢 ${p.company || 'N/A'}${p.companyPhone ? ` | 📞 ${p.companyPhone}` : ''}`,
-                search: `${p.productName} ${p.company || ''} ${p.companyPhone || ''}`,
-                value: p,
-            }))
-            .filter((o) => !s || o.search.toLowerCase().includes(s))
-            .slice(0, 50);
-    }, [products, filters.product]);
+        const s = filters.product.trim().toLowerCase();
+        return productList
+            .filter((p) => {
+                if (!p.productName || p.isActive === false) return false;
+                const ph = phoneOfCompany(p.company, p.companyContact);
+                return (
+                    p.productName.toLowerCase().includes(s) ||
+                    (p.company || '').toLowerCase().includes(s) ||
+                    ph.toLowerCase().includes(s)
+                );
+            })
+            .slice(0, 50)
+            .map((p) => {
+                const ph = phoneOfCompany(p.company, p.companyContact);
+                return {
+                    key: p._id,
+                    title: p.productName,
+                    sub: `🏢 ${p.company || 'N/A'}${ph ? ` | 📞 ${ph}` : ''}`,
+                    value: p,
+                };
+            });
+    }, [productList, filters.product, phoneOfCompany]);
 
     const companyOptions = useMemo(() => {
-        const m = new Map();
-        const s = filters.company.toLowerCase();
-        products.forEach((p) => {
-            const k = `${p.company}|${p.companyPhone || ''}`.toLowerCase();
-            if (!p.company || m.has(k)) return;
-            const search = `${p.company} ${p.companyPhone || ''}`;
-            if (s && !search.toLowerCase().includes(s)) return;
-            m.set(k, { key: k, title: p.company, sub: p.companyPhone ? `📞 ${p.companyPhone}` : '', value: p });
-        });
-        return Array.from(m.values()).slice(0, 50);
-    }, [products, filters.company]);
+        const s = filters.company.trim().toLowerCase();
+        return companies
+            .filter((c) => (c.businessName || '').toLowerCase().includes(s) || (c.contactNumber || '').toLowerCase().includes(s))
+            .slice(0, 50)
+            .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
+    }, [companies, filters.company]);
 
     const setF = (patch) => {
         setFilters((prev) => ({ ...prev, ...patch }));
@@ -222,8 +240,8 @@ const StockDamageSummeryRepo = () => {
         const pq = filters.product.trim().toLowerCase();
         const cq = filters.company.trim().toLowerCase();
         return products.filter((p) => {
-            if (!p.productName.toLowerCase().includes(pq)) return false;
-            if (!p.company.toLowerCase().includes(cq)) return false;
+            if (pq && !p.productName.toLowerCase().includes(pq)) return false;
+            if (cq && !p.company.toLowerCase().includes(cq)) return false;
             if (filters.companyContact && p.companyPhone && p.companyPhone !== filters.companyContact) return false;
             return true;
         });
@@ -288,14 +306,14 @@ const StockDamageSummeryRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -306,7 +324,7 @@ const StockDamageSummeryRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 gap-x-2 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Product</span>
                             <ComboBox
@@ -317,9 +335,9 @@ const StockDamageSummeryRepo = () => {
                                 onType={(v) => setF({ product: v, company: '', companyContact: '' })}
                                 onPick={(o) =>
                                     setF({
-                                        product: o.value.productName === 'N/A' ? '' : o.value.productName,
-                                        company: o.value.company === 'N/A' ? '' : o.value.company,
-                                        companyContact: o.value.companyPhone || '',
+                                        product: o.value.productName?.trim() || '',
+                                        company: o.value.company?.trim() || '',
+                                        companyContact: phoneOfCompany(o.value.company, o.value.companyContact),
                                     })
                                 }
                                 onClear={() => setF({ product: '', company: '', companyContact: '' })}
@@ -335,8 +353,8 @@ const StockDamageSummeryRepo = () => {
                                 onType={(v) => setF({ company: v, companyContact: '' })}
                                 onPick={(o) =>
                                     setF({
-                                        company: o.value.company === 'N/A' ? '' : o.value.company,
-                                        companyContact: o.value.companyPhone || '',
+                                        company: o.value.businessName || '',
+                                        companyContact: o.value.contactNumber || '',
                                     })
                                 }
                                 onClear={() => setF({ company: '', companyContact: '' })}

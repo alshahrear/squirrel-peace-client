@@ -17,9 +17,7 @@ import {
     FiNavigation,
 } from 'react-icons/fi';
 import { FaFilter } from 'react-icons/fa';
-import { inputCls, labelCls, DateInput, Pager, RowMenu, PopStyle } from '../../Product/ProductUi';
-// NOTE: PurchaseUi er path tomar folder structure onujayi thik kore nio
-import { ComboField } from '../../Purchase/PurchaseUi';
+import { inputCls, labelCls, DateInput, Pager, RowMenu, PopStyle, ComboBox } from '../../Product/ProductUi';
 
 const EMPTY_FILTERS = {
     startDate: '',
@@ -99,6 +97,64 @@ const DscPill = ({ value }) => {
 
 const accountTitle = (i) =>
     i.accountType === 'Mobile Banking' ? i.accountName : i.accountType === 'Bank' ? i.bankName : '';
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FiChevronDown size={12} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const EXPENSE_TYPE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Inside', label: 'Inside' },
+    { value: 'Outside', label: 'Outside' },
+];
+const DSC_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Yes', label: 'Yes' },
+    { value: 'No', label: 'No' },
+];
+const ACCOUNT_TYPE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Cash', label: 'Cash' },
+    { value: 'Mobile Banking', label: 'Mobile Banking' },
+    { value: 'Bank', label: 'Bank' },
+];
 
 const RouteExpense = () => {
     const [routeExpenses, setRouteExpenses] = useState([]);
@@ -271,6 +327,24 @@ const RouteExpense = () => {
         setFilters((f) => ({ ...f, ...patch }));
         setCurrentPage(1);
     };
+
+    const setFilter = (name, value) => setF({ [name]: value });
+
+    const uniqueOpts = (getKey, getSub, query) => {
+        const q = (query || '').trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        routeExpenses.forEach((i) => {
+            const k = (getKey(i) || '').toString().trim();
+            if (!k || seen.has(k.toLowerCase())) return;
+            if (q && !k.toLowerCase().includes(q)) return;
+            seen.add(k.toLowerCase());
+            list.push({ key: `${i._id}-${k}`, title: k, sub: getSub(i), value: k });
+        });
+        return list.slice(0, 200);
+    };
+    const invoiceOptions = uniqueOpts((i) => i.invoiceNumber, (i) => i.routeExpenseCategory || '', filters.invoice);
+    const categoryOptions = uniqueOpts((i) => i.routeExpenseCategory, (i) => i.routeExpenseType || 'Inside', filters.category);
 
     const deliveryOptions = deliveryMen
         .filter((u) => (u.name || '').toLowerCase().includes(filters.deliveredBy.toLowerCase()))
@@ -448,7 +522,7 @@ const RouteExpense = () => {
                 </div>
             )}
 
-            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
+            <div className="max-w-none mx-auto space-y-4 sm:space-y-6">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-center gap-3 min-w-0">
@@ -504,14 +578,14 @@ const RouteExpense = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeFilterCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeFilterCount}</span>
                             )}
-                            <FiChevronDown className={`lg:hidden w-4 h-4 text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -522,7 +596,7 @@ const RouteExpense = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -532,89 +606,79 @@ const RouteExpense = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label htmlFor="re-invoice" className={labelCls}>Invoice</label>
-                            <input
-                                id="re-invoice"
-                                type="text"
-                                name="invoice"
-                                placeholder="Search invoice..."
+                            <span className={labelCls}>Invoice</span>
+                            <ComboBox
                                 value={filters.invoice}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setFilter('invoice', v)}
+                                onPick={(o) => setFilter('invoice', o.value)}
+                                onClear={() => setFilter('invoice', '')}
                             />
                         </div>
                         <div>
-                            <label htmlFor="re-type" className={labelCls}>Expense Type</label>
-                            <select
-                                id="re-type"
-                                name="routeExpenseType"
+                            <span className={labelCls}>Expense Type</span>
+                            <SelectBox
                                 value={filters.routeExpenseType}
-                                onChange={handleFilterChange}
-                                className={`${inputCls} cursor-pointer`}
-                            >
-                                <option value="">All</option>
-                                <option value="Inside">Inside</option>
-                                <option value="Outside">Outside</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label htmlFor="re-dsc" className={labelCls}>Daily Statement</label>
-                            <select
-                                id="re-dsc"
-                                name="dailyStatementCollection"
-                                value={filters.dailyStatementCollection}
-                                onChange={handleFilterChange}
-                                className={`${inputCls} cursor-pointer`}
-                            >
-                                <option value="">All</option>
-                                <option value="Yes">Yes</option>
-                                <option value="No">No</option>
-                            </select>
-                        </div>
-                        <ComboField
-                            label="Delivered By"
-                            value={filters.deliveredBy}
-                            placeholder="Search delivery man..."
-                            options={deliveryOptions}
-                            onType={(v) => setF({ deliveredBy: v, deliveredById: '' })}
-                            onClear={() => setF({ deliveredBy: '', deliveredById: '' })}
-                            onPick={(o) => setF({ deliveredBy: o.raw.name, deliveredById: o.raw._id })}
-                        />
-                        <ComboField
-                            label="Route Name"
-                            value={filters.routeName}
-                            placeholder="Search route..."
-                            options={routeOptions}
-                            onType={(v) => setF({ routeName: v })}
-                            onClear={() => setF({ routeName: '' })}
-                            onPick={(o) => setF({ routeName: o.raw.name })}
-                        />
-                        <div>
-                            <label htmlFor="re-category" className={labelCls}>Category</label>
-                            <input
-                                id="re-category"
-                                type="text"
-                                name="category"
-                                placeholder="Search category..."
-                                value={filters.category}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                options={EXPENSE_TYPE_OPTIONS}
+                                onChange={(v) => setFilter('routeExpenseType', v)}
+                                placeholder="All"
                             />
                         </div>
                         <div>
-                            <label htmlFor="re-acc" className={labelCls}>Account Type</label>
-                            <select
-                                id="re-acc"
-                                name="accountType"
+                            <span className={labelCls}>Daily Statement</span>
+                            <SelectBox
+                                value={filters.dailyStatementCollection}
+                                options={DSC_OPTIONS}
+                                onChange={(v) => setFilter('dailyStatementCollection', v)}
+                                placeholder="All"
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Delivered By</span>
+                            <ComboBox
+                                value={filters.deliveredBy}
+                                placeholder="Search or select delivery man..."
+                                options={deliveryOptions}
+                                emptyText="No delivery man found"
+                                onType={(v) => setF({ deliveredBy: v, deliveredById: '' })}
+                                onPick={(o) => setF({ deliveredBy: o.raw.name, deliveredById: o.raw._id })}
+                                onClear={() => setF({ deliveredBy: '', deliveredById: '' })}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Route Name</span>
+                            <ComboBox
+                                value={filters.routeName}
+                                placeholder="Search or select route..."
+                                options={routeOptions}
+                                emptyText="No route found"
+                                onType={(v) => setF({ routeName: v })}
+                                onPick={(o) => setF({ routeName: o.raw.name })}
+                                onClear={() => setF({ routeName: '' })}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Category</span>
+                            <ComboBox
+                                value={filters.category}
+                                placeholder="Search or select category..."
+                                options={categoryOptions}
+                                emptyText="No category found"
+                                onType={(v) => setFilter('category', v)}
+                                onPick={(o) => setFilter('category', o.value)}
+                                onClear={() => setFilter('category', '')}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Account Type</span>
+                            <SelectBox
                                 value={filters.accountType}
-                                onChange={handleFilterChange}
-                                className={`${inputCls} cursor-pointer`}
-                            >
-                                <option value="">All</option>
-                                <option value="Cash">Cash</option>
-                                <option value="Mobile Banking">Mobile Banking</option>
-                                <option value="Bank">Bank</option>
-                            </select>
+                                options={ACCOUNT_TYPE_OPTIONS}
+                                onChange={(v) => setFilter('accountType', v)}
+                                placeholder="All"
+                            />
                         </div>
                     </div>
                 </div>
@@ -743,9 +807,24 @@ const RouteExpense = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1300px] text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                            <div className="hidden md:block rounded-xl border border-slate-200 [&_th]:!px-2 [&_th]:!py-2.5 [&_th]:!text-[11px] [&_td]:!px-2 [&_td]:!py-2.5 [&_td]:!text-[12px] [&_td_.text-xs]:!text-[12px] [&_td_.text-\[11px\]]:!text-[11px] [&_td_.text-\[10px\]]:!text-[11px] [&_td_span]:!whitespace-normal">
+                                <table className="w-full table-fixed text-left">
+                                    <colgroup>
+                                        <col style={{ width: '3%' }} />
+                                        <col style={{ width: '8%' }} />
+                                        <col style={{ width: '10%' }} />
+                                        <col style={{ width: '6%' }} />
+                                        <col style={{ width: '6%' }} />
+                                        <col style={{ width: '11%' }} />
+                                        <col style={{ width: '9%' }} />
+                                        <col style={{ width: '9%' }} />
+                                        <col style={{ width: '7%' }} />
+                                        <col style={{ width: '7%' }} />
+                                        <col style={{ width: '7%' }} />
+                                        <col style={{ width: '8%' }} />
+                                        <col style={{ width: '9%' }} />
+                                    </colgroup>
+                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="px-3 py-3">#</th>
                                             <th className="px-3 py-3">Date</th>
@@ -768,8 +847,8 @@ const RouteExpense = () => {
                                             return (
                                                 <tr key={r._id || index} className="hover:bg-slate-50">
                                                     <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
-                                                    <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
+                                                    <td className="px-3 py-3 break-words text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 break-all">
                                                         {r.invoiceNumber || 'N/A'}
                                                     </td>
                                                     <td className="px-3 py-3">
@@ -778,20 +857,19 @@ const RouteExpense = () => {
                                                     <td className="px-3 py-3">
                                                         <DscPill value={r.dailyStatementCollection} />
                                                     </td>
-                                                    <td className="px-3 py-3">
-                                                        <span className="inline-flex px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold whitespace-nowrap">{r.deliveredByPhone ? `📞${r.deliveredByPhone} · ` : ''}
-                                                            {r.deliveredBy || 'N/A'}
-                                                        </span>
+                                                    <td className="px-3 py-3 break-words">
+                                                        <div className="text-xs font-semibold text-sky-700">{r.deliveredBy || 'N/A'}</div>
+                                                        {r.deliveredByPhone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {r.deliveredByPhone}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600 whitespace-nowrap">{r.routeName || 'N/A'}</td>
-                                                    <td className="px-3 py-3 font-bold text-slate-800">{r.routeExpenseCategory || 'N/A'}</td>
+                                                    <td className="px-3 py-3 text-xs text-slate-600 break-words">{r.routeName || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800 break-words">{r.routeExpenseCategory || 'N/A'}</td>
                                                     <td className="px-3 py-3">
-                                                        <div className="flex flex-col items-start gap-1">
+                                                        <div className="flex flex-col items-start gap-1 break-words">
                                                             {title && <span className="font-semibold text-slate-700 text-xs">{title}</span>}
                                                             <TypePill type={r.accountType} />
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-500">
+                                                    <td className="px-3 py-3 text-xs text-slate-500 break-all">
                                                         {hasAccountDetails(r) ? (
                                                             <div className="space-y-0.5">
                                                                 {r.accountNumber && (

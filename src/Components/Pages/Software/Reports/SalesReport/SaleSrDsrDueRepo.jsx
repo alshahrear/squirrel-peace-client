@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaHandHoldingUsd } from 'react-icons/fa';
 import { FiPhone, FiMapPin, FiUser, FiCreditCard } from 'react-icons/fi';
@@ -70,6 +70,70 @@ const EMPTY_FILTERS = {
     status: '',
 };
 
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
+const COLLECTED_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Admin', label: 'Admin' },
+    { value: 'SR', label: 'SR' },
+    { value: 'DSR', label: 'DSR' },
+    { value: 'SRDSR', label: 'SR & DSR' },
+];
+
+const STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Get', label: 'Get' },
+    { value: 'Pay', label: 'Pay' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const RolePill = ({ role, name }) => (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${ROLE_BADGE[role]}`}>
         {role === 'Admin' ? 'Admin' : `${name} (${role})`}
@@ -93,6 +157,7 @@ const SaleSrDsrDueRepo = () => {
     const [payments, setPayments] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
+    const [investments, setInvestments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -105,17 +170,20 @@ const SaleSrDsrDueRepo = () => {
     const load = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const [pRes, cRes, uRes] = await Promise.all([
+            const [pRes, cRes, uRes, iRes] = await Promise.all([
                 fetch(`${API}/sales-due-payment`),
                 fetch(`${API}/customer`),
                 fetch(`${API}/user`),
+                fetch(`${API}/investment`),
             ]);
             const pData = await pRes.json().catch(() => []);
             const cData = await cRes.json().catch(() => []);
             const uData = await uRes.json().catch(() => []);
+            const iData = await iRes.json().catch(() => []);
             setPayments(Array.isArray(pData) ? pData : []);
             setCustomers(Array.isArray(cData) ? cData : []);
             setUsers(Array.isArray(uData) ? uData : []);
+            setInvestments(Array.isArray(iData) ? iData : []);
         } catch (error) {
             console.error('Error fetching SR & DSR due data:', error);
         } finally {
@@ -179,32 +247,26 @@ const SaleSrDsrDueRepo = () => {
     }, [payments, customers]);
 
     // ---------- Options ----------
-    const roleOf = (u) => String(u.role || u.userRole || u.designation || '').toLowerCase();
-    const userName = (u) => u.name || u.userName || u.fullName || '';
+    // ---------- Options (database থেকে: সব customer / SR / DSR / payment method / account) ----------
+    const roleOf = (u) => String(u.role || u.userRole || u.designation || '').trim().toLowerCase();
+    const userName = (u) => (u.name || u.userName || u.fullName || '').trim();
 
-    const buildPeople = (userList, roleKey) => {
+    const buildPeople = (userList) => {
         const m = new Map();
         userList.forEach((u) => {
             const name = userName(u);
-            if (name) m.set(`${name}|${u.phone || ''}`, { name, phone: u.phone || '', _id: u._id });
-        });
-        rows.filter((r) => r.role === roleKey).forEach((r) => {
-            if (r.collectorName && ![...m.values()].some((p) => p.name === r.collectorName)) {
-                m.set(r.collectorName, { name: r.collectorName, phone: '' });
-            }
+            if (name) m.set(`${name}|${u.phone || ''}|${u._id}`, { name, phone: u.phone || '', _id: String(u._id) });
         });
         return [...m.values()];
     };
 
     const srNames = useMemo(
-        () => buildPeople(users.filter((u) => roleOf(u) === 'sr'), 'SR'),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [users, rows]
+        () => buildPeople(users.filter((u) => roleOf(u) === 'sr')),
+        [users]
     );
     const dsrNames = useMemo(
-        () => buildPeople(users.filter((u) => roleOf(u).includes('deliver')), 'DSR'),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [users, rows]
+        () => buildPeople(users.filter((u) => roleOf(u).includes('deliver'))),
+        [users]
     );
 
     const nameList =
@@ -216,34 +278,52 @@ const SaleSrDsrDueRepo = () => {
                     ? [...srNames, ...dsrNames]
                     : [];
 
-    const nameOptions = nameList
-        .filter((p) => has(p.name, filters.collectorName) || has(p.phone, filters.collectorName))
-        .map((p) => ({ key: `${p.name}|${p.phone}`, title: p.name, sub: p.phone ? `📞 ${p.phone}` : '', value: p.name, id: p._id || '' }));
+    const nameOptions = useMemo(
+        () =>
+            nameList.map((p) => ({
+                key: `${p.name}|${p.phone}|${p._id}`,
+                title: p.name,
+                sub: p.phone ? `📞 ${p.phone}` : '',
+                raw: { name: p.name, id: p._id || '' },
+            })),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [filters.collectedBy, srNames, dsrNames]
+    );
 
     const nameLabel =
         filters.collectedBy === 'SR' ? 'SR Name' : filters.collectedBy === 'DSR' ? 'DSR Name' : 'SR / DSR Name';
     const showNameFilter = ['SR', 'DSR', 'SRDSR'].includes(filters.collectedBy);
 
-    const customerOptions = useMemo(() => {
-        const q = filters.customer;
-        return customers
-            .filter((c) => has(c.businessName, q) || has(c.contactNumber, q))
-            .slice(0, 50)
-            .map((c) => ({
-                key: c._id,
-                title: c.businessName,
-                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
-                value: c.businessName,
-                phone: c.contactNumber || '',
-            }));
-    }, [customers, filters.customer]);
-    const methodOptions = useMemo(() => uniq(rows.map((r) => r.method)), [rows]);
-    const accountOptions = useMemo(() => uniq(rows.map((r) => r.account)), [rows]);
+    const customerOptions = useMemo(
+        () =>
+            customers
+                .map((c) => ({
+                    key: `c-${c._id}`,
+                    title: (c.businessName || '').trim(),
+                    sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                    raw: { name: (c.businessName || '').trim(), phone: c.contactNumber || '' },
+                }))
+                .filter((o) => o.title),
+        [customers]
+    );
 
-    const toOpts = (list, q) =>
-        list
-            .filter((o) => o.toLowerCase().includes(String(q || '').toLowerCase()))
-            .map((o) => ({ key: o, title: o, value: o }));
+    const methodOptions = useMemo(
+        () => [{ value: '', label: 'All' }, ...uniq(investments.map((i) => i.accountType)).map((m) => ({ value: m, label: m }))],
+        [investments]
+    );
+
+    const accountOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        investments.forEach((inv) => {
+            if (filters.method && inv.accountType !== filters.method) return;
+            const label = accountLabel(inv.accountType, inv);
+            if (!label || seen.has(label)) return;
+            seen.add(label);
+            out.push({ key: `ac-${inv._id}`, title: label, sub: inv.accountType || '', raw: label });
+        });
+        return out;
+    }, [investments, filters.method]);
 
     // ---------- Filtering ----------
     const filteredRows = useMemo(
@@ -319,14 +399,14 @@ const SaleSrDsrDueRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -337,98 +417,95 @@ const SaleSrDsrDueRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Start Date</span>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <span className={labelCls}>End Date</span>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Customer</label>
-                            <ComboBox
-                                value={filters.customer}
-                                placeholder="Search customer..."
-                                options={customerOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, customer: o.value, customerContact: o.phone || '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No customer found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Collected By</label>
-                            <select name="collectedBy" value={filters.collectedBy} onChange={handleCollectedByChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="Admin">Admin</option>
-                                <option value="SR">SR</option>
-                                <option value="DSR">DSR</option>
-                                <option value="SRDSR">SR & DSR</option>
-                            </select>
-                        </div>
-                        {showNameFilter && (
-                            <div className="col-span-2 lg:col-span-1">
-                                <label className={labelCls}>{nameLabel}</label>
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer</span>
                                 <ComboBox
-                                    key={filters.collectedBy}
-                                    value={filters.collectorName}
-                                    placeholder={`Search ${nameLabel.toLowerCase()}...`}
-                                    options={nameOptions}
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={matchOpts(customerOptions, filters.customer)}
+                                    emptyText="No customer found"
                                     onType={(v) => {
-                                        setFilters((prev) => ({ ...prev, collectorName: v, collectorId: '' }));
+                                        setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
                                         setCurrentPage(1);
                                     }}
                                     onPick={(o) => {
-                                        setFilters((prev) => ({ ...prev, collectorName: o.value, collectorId: o.id || '' }));
+                                        setFilters((prev) => ({ ...prev, customer: o.raw.name, customerContact: o.raw.phone || '' }));
                                         setCurrentPage(1);
                                     }}
                                     onClear={() => {
-                                        setFilters((prev) => ({ ...prev, collectorName: '', collectorId: '' }));
+                                        setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
                                         setCurrentPage(1);
                                     }}
-                                    emptyText="No name found"
                                 />
                             </div>
-                        )}
-                        <div>
-                            <label className={labelCls}>Payment Method</label>
-                            <select name="method" value={filters.method} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {methodOptions.map((m) => (
-                                    <option key={m} value={m}>{m}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Payment Account</label>
-                            <ComboBox
-                                value={filters.account}
-                                placeholder="Search account..."
-                                options={toOpts(accountOptions, filters.account)}
-                                onType={(v) => setFilter('account', v)}
-                                onPick={(o) => setFilter('account', o.value)}
-                                onClear={() => setFilter('account', '')}
-                                emptyText="No account found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Status</label>
-                            <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="Get">Get</option>
-                                <option value="Pay">Pay</option>
-                            </select>
+                            <div>
+                                <span className={labelCls}>Collected By</span>
+                                <SelectBox
+                                    value={filters.collectedBy}
+                                    options={COLLECTED_OPTIONS}
+                                    onChange={(v) => handleCollectedByChange({ target: { value: v } })}
+                                    placeholder="All"
+                                />
+                            </div>
+                            {showNameFilter && (
+                                <div>
+                                    <span className={labelCls}>{nameLabel}</span>
+                                    <ComboBox
+                                        key={filters.collectedBy}
+                                        value={filters.collectorName}
+                                        placeholder={`Search or select ${nameLabel.toLowerCase()}...`}
+                                        options={matchOpts(nameOptions, filters.collectorName)}
+                                        emptyText="No name found"
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, collectorName: v, collectorId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({ ...prev, collectorName: o.raw.name, collectorId: o.raw.id || '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, collectorName: '', collectorId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                            )}
+                            <div>
+                                <span className={labelCls}>Payment Method</span>
+                                <SelectBox
+                                    value={filters.method}
+                                    options={methodOptions}
+                                    onChange={(v) => setFilters((prev) => ({ ...prev, method: v, account: '' }))}
+                                    placeholder="All"
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Payment Account</span>
+                                <ComboBox
+                                    value={filters.account}
+                                    placeholder="Search or select account..."
+                                    options={matchOpts(accountOptions, filters.account)}
+                                    emptyText="No account found"
+                                    onType={(v) => setFilter('account', v)}
+                                    onPick={(o) => setFilter('account', o.raw)}
+                                    onClear={() => setFilter('account', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Status</span>
+                                <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} placeholder="All" />
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -34,12 +34,13 @@ const EMPTY_FILTERS = {
     customer: '',
     customerContact: '',
     invoiceNo: '',
-    sr: '',
+    createdByRole: '',
+    createdByUser: '',
+    createdByUserId: '',
     deliveredBy: '',
     address: '',
     route: '',
     status: '',
-    srId: '',
     deliveredById: '',
     due: '',
 };
@@ -275,6 +276,7 @@ const Wholesale = () => {
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
     const [routes, setRoutes] = useState([]);
+    const [roles, setRoles] = useState([]);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
     const location = useLocation();
@@ -349,6 +351,10 @@ const Wholesale = () => {
             .then((res) => res.json())
             .then((data) => setRoutes(Array.isArray(data) ? data : []))
             .catch((error) => console.error('Error fetching routes:', error));
+        fetch('http://localhost:5000/userRole')
+            .then((res) => res.json())
+            .then((data) => setRoles(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching roles:', error));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.pathname]);
 
@@ -380,9 +386,29 @@ const Wholesale = () => {
             .map((c) => ({ key: c._id, title: getCustomerName(c), sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
     })();
 
-    const srOptions = (() => {
-        const s = (filters.sr || '').toLowerCase();
-        const list = users.filter((u) => String(u.role || '').trim().toLowerCase() === 'sr');
+    const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
+
+    const createdByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
+
+    const createdUserOptions = (() => {
+        if (!showCreatedUser) return [];
+        const s = (filters.createdByUser || '').toLowerCase();
+        const list = users.filter((u) => roleKey(u.role) === roleKey(filters.createdByRole));
         const exact = !!s && list.some((u) => (u.name || '').toLowerCase() === s);
         return list
             .filter((u) => exact || !s || (u.name || '').toLowerCase().includes(s) || String(u.phone || '').toLowerCase().includes(s))
@@ -475,7 +501,7 @@ const Wholesale = () => {
     };
 
     const activeCount =
-        ['startDate', 'endDate', 'customer', 'invoiceNo', 'sr', 'deliveredBy', 'address', 'route', 'status', 'due'].filter((k) => filters[k]).length +
+        ['startDate', 'endDate', 'customer', 'invoiceNo', 'createdByRole', 'createdByUser', 'deliveredBy', 'address', 'route', 'status', 'due'].filter((k) => filters[k]).length +
         (directOnly ? 1 : 0) +
         (extraFilter.length > 0 ? 1 : 0);
 
@@ -562,9 +588,16 @@ const Wholesale = () => {
             const inv = (item.invoiceNo || item.orderNo || '').toLowerCase();
             if (!inv.includes(filters.invoiceNo.toLowerCase())) return false;
         }
-        if (filters.srId) {
-            if (String(item.srId) !== String(filters.srId)) return false;
-        } else if (filters.sr && !item.sr?.toLowerCase().includes(filters.sr.toLowerCase())) return false;
+        if (filters.createdByRole) {
+            if (roleKey(item.createdByRole) !== roleKey(filters.createdByRole)) return false;
+            if (roleKey(filters.createdByRole) !== 'superadmin') {
+                if (filters.createdByUserId) {
+                    if (String(item.createdById) !== String(filters.createdByUserId)) return false;
+                } else if (filters.createdByUser && !String(item.createdBy || '').toLowerCase().includes(filters.createdByUser.toLowerCase())) {
+                    return false;
+                }
+            }
+        }
         if (filters.deliveredById) {
             if (String(item.deliveredById) !== String(filters.deliveredById)) return false;
         } else if (filters.deliveredBy && !item.deliveredBy?.toLowerCase().includes(filters.deliveredBy.toLowerCase())) return false;
@@ -681,7 +714,7 @@ const Wholesale = () => {
                     </div>
                 </div>
             )}
-            <div className="max-w-[1600px] mx-auto space-y-4">
+            <div className="max-w-none mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
@@ -774,17 +807,28 @@ const Wholesale = () => {
                                 />
                             </div>
                             <div>
-                                <span className={labelCls}>SR</span>
-                                <ComboBox
-                                    value={filters.sr}
-                                    placeholder="Search or select SR..."
-                                    options={srOptions}
-                                    emptyText="No SR found"
-                                    onType={(v) => setF({ sr: v, srId: '' })}
-                                    onPick={(o) => setF({ sr: o.raw.name, srId: o.raw._id })}
-                                    onClear={() => setF({ sr: '', srId: '' })}
+                                <span className={labelCls}>Created By</span>
+                                <SelectBox
+                                    value={filters.createdByRole}
+                                    options={createdByRoleOptions}
+                                    onChange={(v) => setF({ createdByRole: v, createdByUser: '', createdByUserId: '' })}
+                                    placeholder="All"
                                 />
                             </div>
+                            {showCreatedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.createdByRole} Name</span>
+                                    <ComboBox
+                                        value={filters.createdByUser}
+                                        placeholder={`Search or select ${filters.createdByRole}...`}
+                                        options={createdUserOptions}
+                                        emptyText={`No ${filters.createdByRole} found`}
+                                        onType={(v) => setF({ createdByUser: v, createdByUserId: '' })}
+                                        onPick={(o) => setF({ createdByUser: o.raw.name, createdByUserId: o.raw._id })}
+                                        onClear={() => setF({ createdByUser: '', createdByUserId: '' })}
+                                    />
+                                </div>
+                            )}
                             <div>
                                 <span className={labelCls}>Delivery Man</span>
                                 <ComboBox
@@ -921,7 +965,7 @@ const Wholesale = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-2 space-y-2 sm:space-y-3">
                     {loading ? (
                         <ListSkeleton />
                     ) : filteredOrders.length === 0 ? (
@@ -971,12 +1015,12 @@ const Wholesale = () => {
                                                 <div className="min-w-0 flex-1 flex flex-col justify-between gap-1">
                                                     <div className="space-y-0.5 min-w-0">
                                                         <p className="text-[10.5px] text-slate-500 leading-snug truncate">
-                                                            <span className="uppercase text-slate-400 text-[9px]">Order: </span>
+                                                            <span className="uppercase text-slate-400 text-[9px]">Ord: </span>
                                                             <span className="font-normal">{item.orderDate || 'N/A'}</span>
                                                         </p>
                                                         <p className="text-[10.5px] text-slate-500 leading-snug truncate">
-                                                            <span className="uppercase text-slate-400 text-[9px]">Delivered: </span>
-                                                            <span className="font-normal">{item.deliveryDate || <span className="text-amber-600 font-normal">Not Delivered</span>}</span>
+                                                            <span className="uppercase text-slate-400 text-[9px]">Del: </span>
+                                                            <span className="font-normal">{item.deliveryDate || <span className="text-amber-600 font-normal">Not Del</span>}</span>
                                                         </p>
                                                     </div>
                                                     <div className="flex flex-wrap items-center gap-1 min-w-0">
@@ -1008,10 +1052,20 @@ const Wholesale = () => {
                                                         <p className="text-[9.5px] text-slate-500 leading-tight line-clamp-2 break-words">
                                                             📍 <AddressCell name={item.customer} address={getAddr(item)} limit={22} onView={setAddressModal} />
                                                         </p>
-                                                        <p className="text-[9.5px] text-slate-500 leading-tight truncate">
-                                                            <span className="uppercase text-slate-400 text-[8px]">BY: </span>{createdLabel(item)}{getCreatorPhone(item) ? ` (${getCreatorPhone(item)})` : ''}
-                                                            <span className="uppercase text-slate-400 text-[8px]"> • DSR: </span>{item.deliveredBy || 'N/A'}{getUserPhone(item.deliveredById) ? ` (${getUserPhone(item.deliveredById)})` : ''}
-                                                        </p>
+                                                        <div className="text-[9.5px] text-slate-500 leading-tight space-y-px">
+                                                            <p className="truncate">
+                                                                <span className="uppercase text-slate-400 text-[8px]">BY: </span>{createdLabel(item)}
+                                                            </p>
+                                                            {getCreatorPhone(item) && (
+                                                                <p className="truncate text-slate-400">📞 {getCreatorPhone(item)}</p>
+                                                            )}
+                                                            <p className="truncate">
+                                                                <span className="uppercase text-slate-400 text-[8px]">DSR: </span>{item.deliveredBy || 'N/A'}
+                                                            </p>
+                                                            {getUserPhone(item.deliveredById) && (
+                                                                <p className="truncate text-slate-400">📞 {getUserPhone(item.deliveredById)}</p>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1021,9 +1075,23 @@ const Wholesale = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1180px] text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide">
+                            <div className="hidden md:block rounded-xl border border-slate-200 [&_th]:!px-1.5 [&_th]:!py-2 [&_th]:!text-[10px] [&_td]:!px-1.5 [&_td]:!py-2 [&_td]:!text-[11px] [&_td_.text-xs]:!text-[10.5px] [&_td_.text-sm]:!text-[11px] [&_td_.text-\[11px\]]:!text-[10px]">
+                                <table className="w-full table-fixed text-left">
+                                    <colgroup>
+                                        <col style={{ width: '3%' }} />
+                                        <col style={{ width: '9%' }} />
+                                        <col style={{ width: '10%' }} />
+                                        <col style={{ width: '9%' }} />
+                                        <col style={{ width: '12%' }} />
+                                        <col style={{ width: '11%' }} />
+                                        <col style={{ width: '10%' }} />
+                                        <col style={{ width: '6%' }} />
+                                        <col style={{ width: '8%' }} />
+                                        <col style={{ width: '7%' }} />
+                                        <col style={{ width: '7%' }} />
+                                        <col style={{ width: '8%' }} />
+                                    </colgroup>
+                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="w-10 px-3 py-3 text-center">
                                                 <input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} aria-label="Select all" className="w-4 h-4 accent-brand-600 cursor-pointer" />
@@ -1052,17 +1120,17 @@ const Wholesale = () => {
                                                     <td className="px-3 py-3 text-center">
                                                         <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs">
-                                                        <div className="font-medium text-slate-700">Order: {item.orderDate || 'N/A'}</div>
+                                                    <td className="px-3 py-3 text-xs">
+                                                        <div className="font-medium text-slate-700">Ord: {item.orderDate || 'N/A'}</div>
                                                         <div className="mt-1">
-                                                            {item.deliveryDate ? <span className="text-slate-500">Delivered: {item.deliveryDate}</span> : <Pill tone="amber">Not Delivered</Pill>}
+                                                            {item.deliveryDate ? <span className="text-slate-500">Del: {item.deliveryDate}</span> : <Pill tone="amber">Not Del</Pill>}
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                    <td className="px-3 py-3 break-words">
                                                         <div className="font-bold text-slate-800">{item.customer}</div>
                                                         {phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                    <td className="px-3 py-3 break-all">
                                                         <button type="button" onClick={() => handleViewDetails(item._id)} className="font-medium text-brand-700 hover:underline cursor-pointer">
                                                             {item.invoiceNo || item.orderNo}
                                                         </button>
@@ -1072,22 +1140,23 @@ const Wholesale = () => {
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600 max-w-[190px]">
+                                                    <td className="px-3 py-3 text-xs text-slate-600">
                                                         <div className="truncate" title={getAddr(item)}>
                                                             <AddressCell name={item.customer} address={getAddr(item)} limit={24} onView={setAddressModal} />
                                                         </div>
-                                                        {item.route && <div className="text-[11px] text-slate-400 mt-0.5">({item.route})</div>}
+                                                        {item.route && <div className="text-[11px] font-semibold text-sky-600 mt-0.5">({item.route})</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                        <div>{createdLabel(item)}</div>
+                                                    <td className="px-3 py-3 text-xs text-slate-600 break-words">
+                                                        <div>{item.createdBy || item.sr || 'N/A'}</div>
+                                                        {item.createdBy && item.createdByRole && <div className="text-[11px] font-semibold text-violet-600 mt-0.5">({item.createdByRole})</div>}
                                                         {getCreatorPhone(item) && <div className="text-[11px] text-slate-400 mt-0.5">📞 {getCreatorPhone(item)}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
+                                                    <td className="px-3 py-3 text-xs text-slate-600 break-words">
                                                         <div>{item.deliveredBy || 'N/A'}</div>
                                                         {getUserPhone(item.deliveredById) && <div className="text-[11px] text-slate-400 mt-0.5">📞 {getUserPhone(item.deliveredById)}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">{renderAmount(item)}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">{renderReceived(item)}</td>
+                                                    <td className="px-3 py-3">{renderAmount(item)}</td>
+                                                    <td className="px-3 py-3">{renderReceived(item)}</td>
                                                     <td className="px-3 py-3">
                                                         <ExtraDropdown tags={tags} />
                                                     </td>

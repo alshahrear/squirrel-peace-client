@@ -18,7 +18,7 @@ import {
     FiRepeat,
 } from 'react-icons/fi';
 import { FaFilter } from 'react-icons/fa';
-import { inputCls, labelCls, DateInput, Pager, RowMenu, PopStyle } from '../../Product/ProductUi';
+import { inputCls, labelCls, DateInput, Pager, RowMenu, PopStyle, ComboBox } from '../../Product/ProductUi';
 
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 
@@ -181,6 +181,47 @@ const BreakdownSection = ({ title, dot, amountCls, data }) => (
         )}
     </div>
 );
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FiChevronDown size={12} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const Transfer = () => {
     const [transfers, setTransfers] = useState([]);
@@ -359,6 +400,8 @@ const Transfer = () => {
 
     const uniqueTransferFrom = [...new Set(transfers.map((item) => item.transferFrom).filter(Boolean))];
     const uniqueTransferTo = [...new Set(transfers.map((item) => item.transferTo).filter(Boolean))];
+    const fromTypeOptions = [{ value: '', label: 'All From Types' }, ...uniqueTransferFrom.map((t) => ({ value: t, label: t }))];
+    const toTypeOptions = [{ value: '', label: 'All To Types' }, ...uniqueTransferTo.map((t) => ({ value: t, label: t }))];
 
     // Breakdown modal
     const openBreakdown = () => {
@@ -581,14 +624,14 @@ const Transfer = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeFilterCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeFilterCount}</span>
                             )}
-                            <FiChevronDown className={`lg:hidden w-4 h-4 text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -599,7 +642,7 @@ const Transfer = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput
@@ -619,32 +662,22 @@ const Transfer = () => {
                             />
                         </div>
                         <div>
-                            <label htmlFor="tr-from" className={labelCls}>Transfer From</label>
-                            <select
-                                id="tr-from"
+                            <span className={labelCls}>Transfer From</span>
+                            <SelectBox
                                 value={transferFromFilter}
-                                onChange={(e) => { setTransferFromFilter(e.target.value); setCurrentPage(1); }}
-                                className={`${inputCls} cursor-pointer`}
-                            >
-                                <option value="">All From Types</option>
-                                {uniqueTransferFrom.map((type, idx) => (
-                                    <option key={idx} value={type}>{type}</option>
-                                ))}
-                            </select>
+                                options={fromTypeOptions}
+                                onChange={(v) => { setTransferFromFilter(v); setCurrentPage(1); }}
+                                placeholder="All From Types"
+                            />
                         </div>
                         <div>
-                            <label htmlFor="tr-to" className={labelCls}>Transfer To</label>
-                            <select
-                                id="tr-to"
+                            <span className={labelCls}>Transfer To</span>
+                            <SelectBox
                                 value={transferToFilter}
-                                onChange={(e) => { setTransferToFilter(e.target.value); setCurrentPage(1); }}
-                                className={`${inputCls} cursor-pointer`}
-                            >
-                                <option value="">All To Types</option>
-                                {uniqueTransferTo.map((type, idx) => (
-                                    <option key={idx} value={type}>{type}</option>
-                                ))}
-                            </select>
+                                options={toTypeOptions}
+                                onChange={(v) => { setTransferToFilter(v); setCurrentPage(1); }}
+                                placeholder="All To Types"
+                            />
                         </div>
                     </div>
                 </div>

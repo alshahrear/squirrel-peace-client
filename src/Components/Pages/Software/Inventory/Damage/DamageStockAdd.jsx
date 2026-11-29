@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { FaChevronDown } from 'react-icons/fa';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { getBatchCostPerPcs } from '../../../Software/Inventory/Stock/StockPurchase';
@@ -261,6 +262,55 @@ const PriceField = ({ label, total, tone, value, disabled, onChange }) => (
     </label>
 );
 
+const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled = false }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    useEffect(() => {
+        if (disabled) setOpen(false);
+    }, [disabled]);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+            >
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-slate-400 text-center">No option found</div>
+                    ) : (
+                        options.map((o) => (
+                            <div
+                                key={o.value}
+                                onClick={() => {
+                                    onChange(o.value);
+                                    setOpen(false);
+                                }}
+                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                            >
+                                {o.label}
+                            </div>
+                        ))
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const DamageStockAdd = () => {
     const { canAdd, canEdit } = useCan('damage_stock_invoice');
     const navigate = useNavigate();
@@ -313,6 +363,52 @@ const DamageStockAdd = () => {
     });
     const updateSearch = (key, value) => setSearch((p) => ({ ...p, [key]: value }));
     const updateForm = (fields) => setFormData((p) => ({ ...p, ...fields }));
+
+    // ---------- Save Collected By (database এ save থাকবে) ----------
+    const [saveCollected, setSaveCollected] = useState(false);
+
+    useEffect(() => {
+        if (isEditMode) return;
+        fetch('http://localhost:5000/feature/damageSaveCollectedBy')
+            .then((res) => res.json())
+            .then((data) => {
+                if (data.enabled && data.value && data.value.id) {
+                    updateForm({
+                        collectedById: data.value.id,
+                        collectedBy: data.value.name,
+                        collectedByRole: data.value.role || '',
+                    });
+                    updateSearch('collectedBy', data.value.label || data.value.name);
+                    setSaveCollected(true);
+                }
+            })
+            .catch((error) => console.error('Error fetching saved collected by:', error));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleToggleSaveCollected = (checked) => {
+        if (checked && !formData.collectedById) return;
+        setSaveCollected(checked);
+        fetch('http://localhost:5000/feature/damageSaveCollectedBy', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                enabled: checked,
+                value: checked
+                    ? {
+                        id: formData.collectedById,
+                        name: formData.collectedBy,
+                        role: formData.collectedByRole,
+                        label: search.collectedBy,
+                    }
+                    : null,
+            }),
+        })
+            .then((res) => {
+                if (!res.ok) throw new Error('Save failed');
+            })
+            .catch(() => setSaveCollected(!checked));
+    };
 
     const [items, setItems] = useState([]);
     const [note, setNote] = useState(editingDamage?.note || '');
@@ -455,10 +551,22 @@ const DamageStockAdd = () => {
     const resetPageData = () => {
         setItems([]);
         setNote('');
-        setFormData((p) => ({ ...p, company: '', companyContact: '', category: '', collectedById: '', collectedBy: '', collectedByRole: '' }));
+        setFormData((p) => ({
+            ...p,
+            company: '',
+            companyContact: '',
+            category: '',
+            ...(saveCollected ? {} : { collectedById: '', collectedBy: '', collectedByRole: '' }),
+        }));
         setPaymentOpen(false);
         setPaymentAmountTouched(false);
-        setSearch((p) => ({ ...p, company: '', category: '', collectedBy: '', product: '' }));
+        setSearch((p) => ({
+            ...p,
+            company: '',
+            category: '',
+            ...(saveCollected ? {} : { collectedBy: '' }),
+            product: '',
+        }));
     };
 
     // ---------- Collected By (Delivery Man, optional, customer select korle enable) ----------
@@ -470,7 +578,7 @@ const DamageStockAdd = () => {
         ...deliveryMen
             .filter((u) => u.role === 'Delivery Man' && u.isActive === true)
             .filter((u) => matchesSearch(search.collectedBy, [u.name, u.phone]))
-            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})${u.phone ? ` - ${u.phone}` : ''}`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
+            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
     ];
 
     const handleSelectCollectedBy = (o) => {
@@ -966,20 +1074,43 @@ const DamageStockAdd = () => {
                                 <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                             </div>
 
-                            <Combo
-                                label="Collected By"
-                                hint={!formData.customerId ? '(Select customer first)' : '*'}
-                                disabled={!formData.customerId}
-                                placeholder={formData.customerId ? 'Search or select delivery man...' : 'Select a customer first...'}
-                                value={search.collectedBy}
-                                options={collectedOptions}
-                                onType={(text) => {
-                                    updateSearch('collectedBy', text);
-                                    updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
-                                }}
-                                onClear={handleClearCollectedBy}
-                                onPick={(o) => handleSelectCollectedBy(o)}
-                            />
+                            <div className="relative min-w-0">
+                                {!isEditMode && formData.customerId && (
+                                    <label
+                                        className={`absolute right-0 top-0 z-10 inline-flex items-center gap-1.5 text-[11px] font-semibold select-none ${!saveCollected && !formData.collectedById ? 'text-slate-400 cursor-not-allowed' : 'text-brand-700 cursor-pointer'}`}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={saveCollected}
+                                            disabled={!saveCollected && !formData.collectedById}
+                                            onChange={(e) => handleToggleSaveCollected(e.target.checked)}
+                                            className="w-3.5 h-3.5 accent-brand-600 cursor-pointer disabled:cursor-not-allowed"
+                                        />
+                                        Save
+                                    </label>
+                                )}
+                                {saveCollected && formData.customerId ? (
+                                    <div>
+                                        <span className={labelCls}>Collected By *</span>
+                                        <input readOnly disabled value={search.collectedBy} className={inputCls} />
+                                    </div>
+                                ) : (
+                                    <Combo
+                                        label="Collected By"
+                                        hint={!formData.customerId ? '(Select customer first)' : '*'}
+                                        disabled={!formData.customerId}
+                                        placeholder={formData.customerId ? 'Search or select delivery man...' : 'Select a customer first...'}
+                                        value={search.collectedBy}
+                                        options={collectedOptions}
+                                        onType={(text) => {
+                                            updateSearch('collectedBy', text);
+                                            updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
+                                        }}
+                                        onClear={handleClearCollectedBy}
+                                        onPick={(o) => handleSelectCollectedBy(o)}
+                                    />
+                                )}
+                            </div>
                         </div>
 
                         <div className="mt-4">
@@ -1133,15 +1264,11 @@ const DamageStockAdd = () => {
                                 </div>
                                 <button
                                     type="button"
-                                    role="switch"
-                                    aria-checked={paymentOpen}
-                                    onClick={() => setPaymentOpen((prev) => !prev)}
-                                    className="h-10 flex items-center gap-2 text-xs font-semibold text-emerald-700 cursor-pointer"
+                                    onClick={() => setPaymentOpen((p) => !p)}
+                                    aria-expanded={paymentOpen}
+                                    className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
                                 >
-                                    {paymentOpen ? 'Enabled' : 'Disabled'}
-                                    <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${paymentOpen ? 'bg-emerald-500' : 'bg-slate-300'}`}>
-                                        <span className={`inline-block h-[18px] w-[18px] rounded-full bg-white shadow transition-transform ${paymentOpen ? 'translate-x-6' : 'translate-x-1'}`} />
-                                    </span>
+                                    {paymentOpen ? 'Close Payment' : 'Add Payment'}
                                 </button>
                             </div>
 
@@ -1176,44 +1303,35 @@ const DamageStockAdd = () => {
                                     </div>
                                     <div>
                                         <label className={labelCls}>Payment Method *</label>
-                                        <select
+                                        <SelectBox
                                             value={paymentAccountType}
-                                            onChange={(e) => {
-                                                setPaymentAccountType(e.target.value);
+                                            options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                            placeholder="Select method"
+                                            onChange={(val) => {
+                                                setPaymentAccountType(val);
                                                 setSelectedAccountKey(
-                                                    e.target.value && e.target.value !== 'Bank' && e.target.value !== 'Mobile Banking'
-                                                        ? 'cash'
-                                                        : ''
+                                                    val && val !== 'Bank' && val !== 'Mobile Banking' ? 'cash' : ''
                                                 );
                                             }}
-                                            className={`${inputCls} cursor-pointer`}
-                                        >
-                                            <option value="">Select method...</option>
-                                            {accountTypes.map((type) => (
-                                                <option key={type} value={type}>{type}</option>
-                                            ))}
-                                        </select>
+                                        />
                                     </div>
                                     <div>
                                         <label className={labelCls}>Account *</label>
-                                        <select
+                                        <SelectBox
                                             value={selectedAccountKey}
-                                            onChange={(e) => setSelectedAccountKey(e.target.value)}
                                             disabled={!paymentAccountType}
-                                            className={`${inputCls} cursor-pointer`}
-                                        >
-                                            <option value="">{paymentAccountType ? 'Select account...' : 'Select method first'}</option>
-                                            {uniqueAccounts.map((inv) => {
-                                                const k = getAccountKey(inv);
-                                                const label =
+                                            placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
+                                            options={uniqueAccounts.map((inv) => ({
+                                                value: getAccountKey(inv),
+                                                label:
                                                     inv.accountType === 'Bank'
-                                                        ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch})`
+                                                        ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
                                                         : inv.accountType === 'Mobile Banking'
-                                                            ? `${inv.accountName} - ${inv.accountNumber}`
-                                                            : 'Cash';
-                                                return <option key={k} value={k}>{label}</option>;
-                                            })}
-                                        </select>
+                                                            ? `${inv.accountName} (${inv.accountNumber})`
+                                                            : 'Cash',
+                                            }))}
+                                            onChange={(val) => setSelectedAccountKey(val)}
+                                        />
                                     </div>
                                     <div className="md:col-span-3">
                                         <label className={labelCls}>Payment Note (Optional)</label>

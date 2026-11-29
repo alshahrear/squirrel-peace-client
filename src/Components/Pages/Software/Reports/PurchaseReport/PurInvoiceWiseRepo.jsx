@@ -1,5 +1,5 @@
 // PurInvoiceWiseRepo.jsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaFileInvoice } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
@@ -110,6 +110,53 @@ const AdjLines = ({ lines, compact = false }) => (
     </div>
 );
 
+const STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'New Order', label: 'New Order' },
+    { value: 'Received', label: 'Received' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const PurInvoiceWiseRepo = () => {
     const navigate = useNavigate();
 
@@ -174,6 +221,20 @@ const PurInvoiceWiseRepo = () => {
         filters.company,
         filters.status,
     ].filter(Boolean).length;
+
+    const invoiceOptions = useMemo(() => {
+        const q = filters.invoiceNo.trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        purchases.forEach((p) => {
+            const k = String(p.invoiceNo || '').trim();
+            if (!k || seen.has(k.toLowerCase())) return;
+            if (q && !k.toLowerCase().includes(q)) return;
+            seen.add(k.toLowerCase());
+            list.push({ key: `${p._id}-${k}`, title: k, sub: p.company || '', value: k });
+        });
+        return list.slice(0, 200);
+    }, [purchases, filters.invoiceNo]);
 
     const companyOptions = useMemo(() => {
         const s = filters.company.toLowerCase();
@@ -283,14 +344,14 @@ const PurInvoiceWiseRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -301,7 +362,7 @@ const PurInvoiceWiseRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -311,25 +372,27 @@ const PurInvoiceWiseRepo = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label className={labelCls}>Invoice</label>
-                            <input
-                                type="text"
-                                name="invoiceNo"
-                                placeholder="Search invoice..."
+                            <span className={labelCls}>Invoice</span>
+                            <ComboBox
                                 value={filters.invoiceNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setF({ invoiceNo: v })}
+                                onPick={(o) => setF({ invoiceNo: o.value })}
+                                onClear={() => setF({ invoiceNo: '' })}
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Status</label>
-                            <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="New Order">New Order</option>
-                                <option value="Received">Received</option>
-                            </select>
+                            <span className={labelCls}>Status</span>
+                            <SelectBox
+                                value={filters.status}
+                                options={STATUS_OPTIONS}
+                                onChange={(v) => setF({ status: v })}
+                                placeholder="All"
+                            />
                         </div>
-                        <div className="col-span-2 lg:col-span-1">
+                        <div>
                             <span className={labelCls}>Company</span>
                             <ComboBox
                                 value={filters.company}

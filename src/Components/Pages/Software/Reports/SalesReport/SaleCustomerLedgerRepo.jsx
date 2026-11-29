@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBookOpen } from 'react-icons/fa';
 import { FiPhone } from 'react-icons/fi';
@@ -9,7 +9,6 @@ const API = 'http://localhost:5000';
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const fmt = (v) => n(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const uniq = (arr) => [...new Set(arr.filter(Boolean))];
 const has = (val, q) => String(val || '').toLowerCase().includes(String(q || '').toLowerCase());
 
 const itemAmt = (it) =>
@@ -129,10 +128,75 @@ const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold 
 
 const Dash = () => <span className="text-slate-300">—</span>;
 
-const toOpts = (list, q) =>
-    list
-        .filter((o) => o.toLowerCase().includes(String(q || '').toLowerCase()))
-        .map((o) => ({ key: o, title: o, value: o }));
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
+const STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'New Order', label: 'New Order' },
+    { value: 'Delivered', label: 'Delivered' },
+];
+const DUE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Due', label: 'Has Pay / Get' },
+    { value: 'NoDue', label: 'Settled' },
+];
+const METHOD_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Cash', label: 'Cash' },
+    { value: 'Bank', label: 'Bank' },
+    { value: 'Mobile Banking', label: 'Mobile Banking' },
+    { value: 'Sales Adjustment', label: 'Sales Adjustment' },
+];
+const SOURCE_OPTIONS = [{ value: '', label: 'All' }, ...SOURCES.map((s) => ({ value: s, label: s }))];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 
 const AMT_FIELDS = [
     { key: 'receivable', label: 'Receivable', cls: 'text-indigo-600' },
@@ -153,6 +217,8 @@ const SaleCustomerLedgerRepo = () => {
     const [duePayments, setDuePayments] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
+    const [routes, setRoutes] = useState([]);
+    const [investments, setInvestments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -168,14 +234,20 @@ const SaleCustomerLedgerRepo = () => {
     const load = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const [sRes, cRes, uRes, bRes, dRes, dpRes] = await Promise.all([
+            const [sRes, cRes, uRes, bRes, dRes, dpRes, rRes, iRes] = await Promise.all([
                 fetch(`${API}/sales`),
                 fetch(`${API}/customer`),
                 fetch(`${API}/user`),
                 fetch(`${API}/sales-bulk-return`),
                 fetch(`${API}/sales-damage`),
                 fetch(`${API}/sales-due-payment`),
+                fetch(`${API}/route`),
+                fetch(`${API}/investment`),
             ]);
+            const rData = await rRes.json().catch(() => []);
+            const iData = await iRes.json().catch(() => []);
+            setRoutes(Array.isArray(rData) ? rData : []);
+            setInvestments(Array.isArray(iData) ? iData : []);
             const sData = await sRes.json().catch(() => []);
             const cData = await cRes.json().catch(() => []);
             const uData = await uRes.json().catch(() => []);
@@ -451,49 +523,75 @@ const SaleCustomerLedgerRepo = () => {
             .sort((a, b) => b.payTime - a.payTime);
     }, [orders, bulkReturns, damageReturns, duePayments, getPhoneByName]);
 
-    // ---------- Options ----------
-    const methodOptions = useMemo(() => uniq(rows.map((r) => r.method)), [rows]);
-    const accountOptions = useMemo(() => uniq(rows.map((r) => r.account)), [rows]);
-    const srOptions = useMemo(
-        () =>
-            users
-                .filter((u) => u.role === 'SR' && has(u.name, filters.sr))
-                .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u })),
-        [users, filters.sr]
-    );
-    const deliveryOptions = useMemo(
-        () =>
-            users
-                .filter((u) => u.role === 'Delivery Man' && has(u.name, filters.deliveredBy))
-                .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u })),
-        [users, filters.deliveredBy]
-    );
-    const routeOptions = useMemo(() => {
-        const map = new Map();
-        orders.forEach((o) => {
-            if (o.route) map.set(o.route, (map.get(o.route) || 0) + 1);
+    // ---------- Options (database থেকে: সব customer / SR / delivery man / route / account) ----------
+    const accountOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        investments.forEach((inv) => {
+            const label = accountLabel(inv.accountType, {
+                bankName: inv.bankName,
+                accountNumber: inv.accountNumber,
+                accountBranch: inv.accountBranch,
+                accountName: inv.accountName,
+            });
+            if (!label || seen.has(label.toLowerCase())) return;
+            seen.add(label.toLowerCase());
+            out.push({ key: `ac-${inv._id}`, title: label, sub: inv.accountType || '', value: label });
         });
-        return [...map.entries()]
-            .filter(([r]) => has(r, filters.route))
-            .map(([r, c]) => ({ key: r, title: r, sub: `🛣️ ${c} invoice${c > 1 ? 's' : ''}`, value: r }));
-    }, [orders, filters.route]);
+        return out;
+    }, [investments]);
 
-    const customerOptions = useMemo(() => {
-        const q = filters.customer.toLowerCase();
-        return customers
-            .filter(
-                (c) =>
-                    getCustomerName(c).toLowerCase().includes(q) ||
-                    (c.contactNumber || '').toLowerCase().includes(q)
-            )
-            .slice(0, 50)
-            .map((c) => ({
-                key: c._id,
-                title: getCustomerName(c),
-                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
-                value: c,
-            }));
-    }, [customers, filters.customer]);
+    const roleUsers = (role) =>
+        users
+            .filter((u) => String(u.role || '').trim().toLowerCase() === role)
+            .map((u) => ({
+                key: `u-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                value: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title);
+
+    const srOptions = useMemo(() => roleUsers('sr'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
+    const deliveryOptions = useMemo(() => roleUsers('delivery man'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const routeOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        routes.forEach((r) => {
+            if (r.isActive === false || r.status === 'Inactive') return;
+            const name = String(r.routeName || r.name || '').trim();
+            if (!name || seen.has(name.toLowerCase())) return;
+            seen.add(name.toLowerCase());
+            out.push({ key: `rt-${r._id || name}`, title: name, sub: '', value: name });
+        });
+        return out;
+    }, [routes]);
+
+    const customerOptions = useMemo(
+        () =>
+            customers
+                .map((c) => ({
+                    key: `c-${c._id}`,
+                    title: getCustomerName(c).trim(),
+                    sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                    value: { name: getCustomerName(c).trim(), phone: c.contactNumber || '' },
+                }))
+                .filter((o) => o.title),
+        [customers]
+    );
+
+    const invoiceOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        rows.forEach((r) => {
+            const v = String(r.invoiceNo || '').trim();
+            if (!v || seen.has(v)) return;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: v, sub: r.customer || '', value: v });
+        });
+        return out;
+    }, [rows]);
 
     // ---------- Filtering ----------
     const filteredRows = useMemo(
@@ -615,14 +713,14 @@ const SaleCustomerLedgerRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -633,164 +731,145 @@ const SaleCustomerLedgerRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Start Date</span>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <span className={labelCls}>End Date</span>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <div className="flex items-center justify-between">
-                                <label className={labelCls}>Invoice</label>
-                                <label className="flex items-center gap-1 text-[10px] font-semibold text-teal-700 cursor-pointer select-none mb-1.5">
-                                    <input
-                                        type="checkbox"
-                                        checked={directOnly}
-                                        onChange={(e) => {
-                                            setDirectOnly(e.target.checked);
-                                            setCurrentPage(1);
-                                        }}
-                                        className="w-3 h-3 accent-teal-600 cursor-pointer"
-                                    />
-                                    Direct Sales
-                                </label>
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
                             </div>
-                            <input
-                                type="text"
-                                name="invoiceNo"
-                                placeholder="Search invoice..."
-                                value={filters.invoiceNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Customer</label>
-                            <ComboBox
-                                value={filters.customer}
-                                placeholder="Search or select customer..."
-                                options={customerOptions}
-                                emptyText="No customer found"
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({
-                                        ...prev,
-                                        customer: getCustomerName(o.value),
-                                        customerContact: o.value.contactNumber || '',
-                                    }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Source</label>
-                            <select name="source" value={filters.source} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {SOURCES.map((s) => (
-                                    <option key={s} value={s}>{s}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>Payment Method</label>
-                            <select name="method" value={filters.method} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {methodOptions.map((m) => (
-                                    <option key={m} value={m}>{m}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Account</label>
-                            <ComboBox
-                                value={filters.account}
-                                placeholder="Search account..."
-                                options={toOpts(accountOptions, filters.account)}
-                                onType={(v) => setFilter('account', v)}
-                                onPick={(o) => setFilter('account', o.value)}
-                                onClear={() => setFilter('account', '')}
-                                emptyText="No account found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>SR</label>
-                            <ComboBox
-                                value={filters.sr}
-                                placeholder="Search SR..."
-                                options={srOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, sr: o.value.name, srId: o.value._id }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No SR found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Delivered By</label>
-                            <ComboBox
-                                value={filters.deliveredBy}
-                                placeholder="Search delivery man..."
-                                options={deliveryOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: o.value.name, deliveredById: o.value._id }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No delivery man found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Route</label>
-                            <ComboBox
-                                value={filters.route}
-                                placeholder="Search route..."
-                                options={routeOptions}
-                                onType={(v) => setFilter('route', v)}
-                                onPick={(o) => setFilter('route', o.value)}
-                                onClear={() => setFilter('route', '')}
-                                emptyText="No route found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Sale Status</label>
-                            <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="New Order">New Order</option>
-                                <option value="Delivered">Delivered</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>Due Status</label>
-                            <select name="dueStatus" value={filters.dueStatus} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="Due">Has Pay / Get</option>
-                                <option value="NoDue">Settled</option>
-                            </select>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer</span>
+                                <ComboBox
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={matchOpts(customerOptions, filters.customer)}
+                                    emptyText="No customer found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, customer: o.value.name, customerContact: o.value.phone || '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <div className="flex items-center justify-between">
+                                    <span className={labelCls}>Invoice / Order No</span>
+                                    <label className="flex items-center gap-1 text-[11px] font-semibold text-teal-700 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={directOnly}
+                                            onChange={(e) => {
+                                                setDirectOnly(e.target.checked);
+                                                setCurrentPage(1);
+                                            }}
+                                            className="w-3.5 h-3.5 accent-teal-600 cursor-pointer"
+                                        />
+                                        Direct
+                                    </label>
+                                </div>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={matchOpts(invoiceOptions, filters.invoiceNo)}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setFilter('invoiceNo', v)}
+                                    onPick={(o) => setFilter('invoiceNo', o.value)}
+                                    onClear={() => setFilter('invoiceNo', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Source</span>
+                                <SelectBox value={filters.source} options={SOURCE_OPTIONS} onChange={(v) => setFilter('source', v)} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Payment Method</span>
+                                <SelectBox value={filters.method} options={METHOD_OPTIONS} onChange={(v) => setFilter('method', v)} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Account</span>
+                                <ComboBox
+                                    value={filters.account}
+                                    placeholder="Search or select account..."
+                                    options={matchOpts(accountOptions, filters.account)}
+                                    emptyText="No account found"
+                                    onType={(v) => setFilter('account', v)}
+                                    onPick={(o) => setFilter('account', o.value)}
+                                    onClear={() => setFilter('account', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>SR</span>
+                                <ComboBox
+                                    value={filters.sr}
+                                    placeholder="Search or select SR..."
+                                    options={matchOpts(srOptions, filters.sr)}
+                                    emptyText="No SR found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, sr: o.value.name, srId: o.value.id }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Delivered By</span>
+                                <ComboBox
+                                    value={filters.deliveredBy}
+                                    placeholder="Search or select delivery man..."
+                                    options={matchOpts(deliveryOptions, filters.deliveredBy)}
+                                    emptyText="No delivery man found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: o.value.name, deliveredById: o.value.id }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Route</span>
+                                <ComboBox
+                                    value={filters.route}
+                                    placeholder="Search or select route..."
+                                    options={matchOpts(routeOptions, filters.route)}
+                                    emptyText="No route found"
+                                    onType={(v) => setFilter('route', v)}
+                                    onPick={(o) => setFilter('route', o.value)}
+                                    onClear={() => setFilter('route', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Sale Status</span>
+                                <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} placeholder="All" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Due Status</span>
+                                <SelectBox value={filters.dueStatus} options={DUE_OPTIONS} onChange={(v) => setFilter('dueStatus', v)} placeholder="All" />
+                            </div>
                         </div>
                     </div>
                 </div>

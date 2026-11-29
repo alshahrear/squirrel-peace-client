@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaShoppingCart } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaShoppingCart, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, ComboBox } from '../../../Software/Product/ProductUi';
 
 const API = 'http://localhost:5000';
@@ -36,16 +36,90 @@ const EMPTY_FILTERS = {
     invoiceNo: '',
     customer: '',
     customerContact: '',
-    sr: '',
-    srId: '',
+    createdByRole: '',
+    createdByUser: '',
+    createdByUserId: '',
     deliveredBy: '',
     deliveredById: '',
     address: '',
 };
 
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
+
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
 const getTotal = (o) => n(o.payableAmount ?? o.grandTotal);
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const AddressCell = ({ name, address, limit = 22, onView }) => {
+    if (!address) return <span>N/A</span>;
+    const long = address.length > limit;
+    return (
+        <span className="inline-flex items-center gap-1.5 max-w-full">
+            <span className="truncate">{long ? `${address.slice(0, limit)}...` : address}</span>
+            {long && (
+                <button
+                    type="button"
+                    aria-label="View full address"
+                    title="View full address"
+                    onClick={() => onView({ name, address })}
+                    className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 cursor-pointer"
+                >
+                    <FaMapMarkerAlt size={10} />
+                </button>
+            )}
+        </span>
+    );
+};
 
 const SaleTodaysOrder = () => {
     const navigate = useNavigate();
@@ -54,6 +128,8 @@ const SaleTodaysOrder = () => {
     const [orders, setOrders] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
+    const [roles, setRoles] = useState([]);
+    const [addressModal, setAddressModal] = useState(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -77,6 +153,10 @@ const SaleTodaysOrder = () => {
             setOrders(Array.isArray(oData) ? [...oData].reverse() : []);
             setCustomers(Array.isArray(cData) ? cData : []);
             setUsers(Array.isArray(uData) ? uData : []);
+            fetch(`${API}/userRole`)
+                .then((r) => r.json())
+                .then((d) => setRoles(Array.isArray(d) ? d : []))
+                .catch(() => { });
         } catch (error) {
             console.error('Error fetching todays order data:', error);
         } finally {
@@ -100,7 +180,7 @@ const SaleTodaysOrder = () => {
         setCurrentPage(1);
     };
     const activeCount = Object.entries(filters).filter(
-        ([k, v]) => v && !['customerContact', 'srId', 'deliveredById'].includes(k)
+        ([k, v]) => v && !['customerContact', 'createdByUserId', 'deliveredById'].includes(k)
     ).length;
 
     const getPhoneByName = useCallback(
@@ -111,20 +191,47 @@ const SaleTodaysOrder = () => {
         [customers]
     );
 
-    const srOptions = useMemo(
-        () =>
-            users
-                .filter((u) => u.role === 'SR' && has(u.name, filters.sr))
-                .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u })),
-        [users, filters.sr]
-    );
-    const deliveryOptions = useMemo(
-        () =>
-            users
-                .filter((u) => u.role === 'Delivery Man' && has(u.name, filters.deliveredBy))
-                .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u })),
-        [users, filters.deliveredBy]
-    );
+    // ---------- Options (database থেকে: সব SR / delivery man / customer / address) ----------
+    const roleUsers = (role) =>
+        users
+            .filter((u) => String(u.role || '').trim().toLowerCase() === role)
+            .map((u) => ({
+                key: `u-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                raw: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title);
+
+    const createdByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
+
+    const createdUserList = showCreatedUser
+        ? users
+            .filter((u) => roleKey(u.role) === roleKey(filters.createdByRole))
+            .map((u) => ({
+                key: `cu-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                raw: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title)
+        : [];
+    const deliveryOptions = useMemo(() => roleUsers('delivery man'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const getUserPhone = (id, name, role, direct) =>
         direct ||
@@ -132,31 +239,69 @@ const SaleTodaysOrder = () => {
         users.find((u) => u.role === role && (u.name || '').trim().toLowerCase() === (name || '').trim().toLowerCase())
             ?.phone ||
         '';
-    const getSrPhone = (o) => getUserPhone(o.srId, o.sr, 'SR', o.srPhone);
+    const getCreatorPhone = (o) =>
+        users.find((u) => o.createdById && String(u._id) === String(o.createdById))?.phone ||
+        users.find((u) => o.srId && String(u._id) === String(o.srId))?.phone ||
+        '';
     const getDeliveryPhone = (o) => getUserPhone(o.deliveredById, o.deliveredBy, 'Delivery Man', o.deliveredByPhone);
 
-    const customerOptions = useMemo(() => {
-        const q = filters.customer.toLowerCase();
-        return customers
-            .filter(
-                (c) =>
-                    (c.businessName || c.name || '').toLowerCase().includes(q) ||
-                    (c.contactNumber || '').toLowerCase().includes(q)
-            )
-            .slice(0, 50)
-            .map((c) => ({
-                key: c._id,
-                title: c.businessName || c.name,
-                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
-                value: c,
-            }));
-    }, [customers, filters.customer]);
+    const customerOptions = useMemo(
+        () =>
+            customers
+                .map((c) => ({
+                    key: `c-${c._id}`,
+                    title: (c.businessName || c.name || '').trim(),
+                    sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                    raw: { name: (c.businessName || c.name || '').trim(), phone: c.contactNumber || '' },
+                }))
+                .filter((o) => o.title),
+        [customers]
+    );
+
+    const getCustomerAddr = (name) => {
+        const c = customers.find(
+            (x) => (x.businessName || x.name || '').trim().toLowerCase() === (name || '').trim().toLowerCase()
+        );
+        return c?.address || c?.shippingAddress || '';
+    };
+    const getAddr = (o) => o.shippingAddress || o.address || o.customerAddress || getCustomerAddr(o.customer) || '';
+
+    const addressOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        customers.forEach((c) => {
+            [c.address, c.shippingAddress].forEach((a) => {
+                const v = String(a || '').trim();
+                if (!v || seen.has(v)) return;
+                seen.add(v);
+                out.push({
+                    key: `addr-${v}`,
+                    title: v.length > 60 ? `${v.slice(0, 60)}...` : v,
+                    sub: (c.businessName || c.name || '').trim(),
+                    raw: v,
+                });
+            });
+        });
+        return out;
+    }, [customers]);
 
     // Shudhu ajker date er New Order (direct sales na, delivered na)
     const todaysOrders = useMemo(
         () => orders.filter((o) => !o.directSales && o.status !== 'Delivered' && isToday(o.orderDate)),
         [orders]
     );
+
+    const invoiceOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        todaysOrders.forEach((o) => {
+            const v = String(o.invoiceNo || o.orderNo || '').trim();
+            if (!v || seen.has(v)) return;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: v, sub: o.customer || '', raw: v });
+        });
+        return out;
+    }, [todaysOrders]);
 
     const filteredOrders = useMemo(
         () =>
@@ -167,16 +312,24 @@ const SaleTodaysOrder = () => {
                     const phone = (o.phone || (o.phone || getPhoneByName(o.customer)));
                     if (phone && phone !== filters.customerContact) return false;
                 }
-                if (filters.srId) {
-                    if (String(o.srId) !== String(filters.srId)) return false;
-                } else if (filters.sr && !has(o.sr, filters.sr)) return false;
+                if (filters.createdByRole) {
+                    if (roleKey(o.createdByRole) !== roleKey(filters.createdByRole)) return false;
+                    if (roleKey(filters.createdByRole) !== 'superadmin') {
+                        if (filters.createdByUserId) {
+                            if (String(o.createdById) !== String(filters.createdByUserId)) return false;
+                        } else if (filters.createdByUser && !has(o.createdBy, filters.createdByUser)) {
+                            return false;
+                        }
+                    }
+                }
                 if (filters.deliveredById) {
                     if (String(o.deliveredById) !== String(filters.deliveredById)) return false;
                 } else if (filters.deliveredBy && !has(o.deliveredBy, filters.deliveredBy)) return false;
-                if (filters.address && !has(o.shippingAddress || o.address, filters.address)) return false;
+                if (filters.address && !has(getAddr(o), filters.address)) return false;
                 return true;
             }),
-        [todaysOrders, filters, getPhoneByName]
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [todaysOrders, filters, getPhoneByName, customers]
     );
 
     // ---------- Pagination ----------
@@ -202,6 +355,47 @@ const SaleTodaysOrder = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            {addressModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
+                    onClick={() => setAddressModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 sm:p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaMapMarkerAlt size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800">Address</h3>
+                                    <p className="text-xs text-slate-500 truncate">{addressModal.name}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setAddressModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700 leading-relaxed break-words max-h-[50vh] overflow-y-auto">
+                            {addressModal.address}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setAddressModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
             <div className="max-w-[1700px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -234,14 +428,14 @@ const SaleTodaysOrder = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -252,92 +446,109 @@ const SaleTodaysOrder = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <label className={labelCls}>Invoice</label>
-                            <input
-                                type="text"
-                                name="invoiceNo"
-                                placeholder="Search invoice..."
-                                value={filters.invoiceNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Customer</label>
-                            <ComboBox
-                                value={filters.customer}
-                                placeholder="Search or select customer..."
-                                options={customerOptions}
-                                emptyText="No customer found"
-                                onType={(v) => setFilters((prev) => ({ ...prev, customer: v, customerContact: '' })) || setCurrentPage(1)}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({
-                                        ...prev,
-                                        customer: o.value.businessName || o.value.name,
-                                        customerContact: o.value.contactNumber || '',
-                                    }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>SR</label>
-                            <ComboBox
-                                value={filters.sr}
-                                placeholder="Search SR..."
-                                options={srOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, sr: o.value.name, srId: o.value._id }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No SR found"
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Delivery Man</label>
-                            <ComboBox
-                                value={filters.deliveredBy}
-                                placeholder="Search delivery man..."
-                                options={deliveryOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: o.value.name, deliveredById: o.value._id }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                emptyText="No delivery man found"
-                            />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <label className={labelCls}>Delivery Address</label>
-                            <input
-                                type="text"
-                                name="address"
-                                placeholder="Search address..."
-                                value={filters.address}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Invoice / Order No</span>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={matchOpts(invoiceOptions, filters.invoiceNo)}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setFilter('invoiceNo', v)}
+                                    onPick={(o) => setFilter('invoiceNo', o.raw)}
+                                    onClear={() => setFilter('invoiceNo', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer</span>
+                                <ComboBox
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={matchOpts(customerOptions, filters.customer)}
+                                    emptyText="No customer found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, customer: o.raw.name, customerContact: o.raw.phone || '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Created By</span>
+                                <SelectBox
+                                    value={filters.createdByRole}
+                                    options={createdByRoleOptions}
+                                    onChange={(v) => {
+                                        setFilters((prev) => ({ ...prev, createdByRole: v, createdByUser: '', createdByUserId: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    placeholder="All"
+                                />
+                            </div>
+                            {showCreatedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.createdByRole} Name</span>
+                                    <ComboBox
+                                        value={filters.createdByUser}
+                                        placeholder={`Search or select ${filters.createdByRole}...`}
+                                        options={matchOpts(createdUserList, filters.createdByUser)}
+                                        emptyText={`No ${filters.createdByRole} found`}
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: v, createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: o.raw.name, createdByUserId: o.raw.id }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: '', createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                            )}
+                            <div>
+                                <span className={labelCls}>Delivery Man</span>
+                                <ComboBox
+                                    value={filters.deliveredBy}
+                                    placeholder="Search or select delivery man..."
+                                    options={matchOpts(deliveryOptions, filters.deliveredBy)}
+                                    emptyText="No delivery man found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: o.raw.name, deliveredById: o.raw.id }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Delivery Address</span>
+                                <ComboBox
+                                    value={filters.address}
+                                    placeholder="Search or select address..."
+                                    options={matchOpts(addressOptions, filters.address)}
+                                    emptyText="No address found"
+                                    onType={(v) => setFilter('address', v)}
+                                    onPick={(o) => setFilter('address', o.raw)}
+                                    onClear={() => setFilter('address', '')}
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -378,7 +589,7 @@ const SaleTodaysOrder = () => {
                                 {current.map((o, i) => {
                                     const total = getTotal(o);
                                     const phone = (o.phone || (o.phone || getPhoneByName(o.customer)));
-                                    const addr = o.shippingAddress || o.address;
+                                    const addr = getAddr(o);
                                     return (
                                         <div
                                             key={o._id || i}
@@ -411,18 +622,21 @@ const SaleTodaysOrder = () => {
                                                             </>
                                                         )}
                                                     </p>
-                                                    <p className="text-[10.5px] text-slate-500 leading-tight mt-0.5 truncate">
-                                                        {addr || 'N/A'}
-                                                        {o.route && <span className="text-slate-400"> ({o.route})</span>}
+                                                    <p className="text-[10.5px] text-slate-500 leading-tight mt-0.5 line-clamp-2 break-words">
+                                                        📍 <AddressCell name={o.customer} address={addr} limit={30} onView={setAddressModal} />
+                                                        {o.route && <span className="font-semibold text-sky-600"> ({o.route})</span>}
                                                     </p>
                                                     <div className="text-[10px] text-slate-500 leading-tight mt-0.5 flex items-start gap-1.5 min-w-0">
                                                         <div className="min-w-0 max-w-[48%] shrink-0">
                                                             <p className="truncate">
-                                                                <span className="uppercase text-slate-400 font-bold">SR: </span>
-                                                                {o.sr || NA}
+                                                                <span className="uppercase text-slate-400 font-bold">By: </span>
+                                                                {o.createdBy || o.sr || NA}
+                                                                {o.createdBy && o.createdByRole && (
+                                                                    <span className="ml-1 font-semibold text-violet-600">({o.createdByRole})</span>
+                                                                )}
                                                             </p>
-                                                            {o.sr && getSrPhone(o) && (
-                                                                <p className="text-slate-400 truncate">📞 {getSrPhone(o)}</p>
+                                                            {getCreatorPhone(o) && (
+                                                                <p className="text-slate-400 truncate">📞 {getCreatorPhone(o)}</p>
                                                             )}
                                                         </div>
                                                         <span className="text-slate-300 shrink-0">|</span>
@@ -462,7 +676,7 @@ const SaleTodaysOrder = () => {
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Delivery Address</th>
-                                            <th className="px-3 py-3">SR</th>
+                                            <th className="px-3 py-3">Created By</th>
                                             <th className="px-3 py-3">Delivery Man</th>
                                             <th className="px-3 py-3 text-right">Total Amount</th>
                                             <th className="px-3 py-3">Status</th>
@@ -491,13 +705,18 @@ const SaleTodaysOrder = () => {
                                                         </button>
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-600 max-w-[220px]">
-                                                        <div className="truncate text-xs">{o.shippingAddress || o.address || 'N/A'}</div>
-                                                        {o.route && <div className="text-[11px] text-slate-400 mt-0.5">({o.route})</div>}
+                                                        <div className="truncate text-xs" title={getAddr(o)}>
+                                                            <AddressCell name={o.customer} address={getAddr(o)} limit={24} onView={setAddressModal} />
+                                                        </div>
+                                                        {o.route && <div className="text-[11px] font-semibold text-sky-600 mt-0.5">({o.route})</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                        {o.sr || NA}
-                                                        {o.sr && getSrPhone(o) && (
-                                                            <div className="text-[11px] text-slate-400 mt-0.5">📞 {getSrPhone(o)}</div>
+                                                        <div>{o.createdBy || o.sr || NA}</div>
+                                                        {o.createdBy && o.createdByRole && (
+                                                            <div className="text-[11px] font-semibold text-violet-600 mt-0.5">({o.createdByRole})</div>
+                                                        )}
+                                                        {getCreatorPhone(o) && (
+                                                            <div className="text-[11px] text-slate-400 mt-0.5">📞 {getCreatorPhone(o)}</div>
                                                         )}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">

@@ -1,5 +1,5 @@
 // PurCompanyReturnRepo.jsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUndoAlt } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
@@ -133,6 +133,54 @@ const TypePill = ({ kind, label }) => (
     </span>
 );
 
+const TYPE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Purchase Return', label: 'Purchase Return' },
+    { value: 'Bulk Return', label: 'Bulk Return' },
+    { value: 'Damage Return', label: 'Damage Return' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const PurCompanyReturnRepo = () => {
     const location = useLocation();
     const navigate = useNavigate();
@@ -218,6 +266,23 @@ const PurCompanyReturnRepo = () => {
         companies.forEach((c) => m.set((c.businessName || '').trim().toLowerCase(), c.contactNumber || ''));
         return m;
     }, [companies]);
+
+    const invoiceOptions = useMemo(() => {
+        const q = filters.invoiceNo.trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        const add = (inv, company, id) => {
+            const k = String(inv || '').trim();
+            if (!k || seen.has(k.toLowerCase())) return;
+            if (q && !k.toLowerCase().includes(q)) return;
+            seen.add(k.toLowerCase());
+            list.push({ key: `${id}-${k}`, title: k, sub: company || '', value: k });
+        };
+        purchases.forEach((p) => add(p.invoiceNo, p.company, p._id));
+        bulkReturns.forEach((b) => add(b.invoiceNo, b.company, b._id));
+        damageReturns.forEach((d) => add(d.invoiceNo, d.company, d._id));
+        return list.slice(0, 200);
+    }, [purchases, bulkReturns, damageReturns, filters.invoiceNo]);
 
     // ---------- Row build ----------
     const rows = useMemo(() => {
@@ -478,14 +543,14 @@ const PurCompanyReturnRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -496,7 +561,7 @@ const PurCompanyReturnRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -506,26 +571,27 @@ const PurCompanyReturnRepo = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label className={labelCls}>Invoice</label>
-                            <input
-                                type="text"
-                                name="invoiceNo"
-                                placeholder="Search invoice..."
+                            <span className={labelCls}>Invoice</span>
+                            <ComboBox
                                 value={filters.invoiceNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setF({ invoiceNo: v })}
+                                onPick={(o) => setF({ invoiceNo: o.value })}
+                                onClear={() => setF({ invoiceNo: '' })}
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Return Type</label>
-                            <select name="type" value={filters.type} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="Purchase Return">Purchase Return</option>
-                                <option value="Bulk Return">Bulk Return</option>
-                                <option value="Damage Return">Damage Return</option>
-                            </select>
+                            <span className={labelCls}>Return Type</span>
+                            <SelectBox
+                                value={filters.type}
+                                options={TYPE_OPTIONS}
+                                onChange={(v) => setF({ type: v })}
+                                placeholder="All"
+                            />
                         </div>
-                        <div className="col-span-2 lg:col-span-1">
+                        <div>
                             <span className={labelCls}>Company</span>
                             <ComboBox
                                 value={filters.company}

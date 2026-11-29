@@ -80,6 +80,53 @@ const DirectPill = () => (
     </span>
 );
 
+const RESULT_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'profit', label: 'Profit' },
+    { value: 'loss', label: 'Loss' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const ProfitSalesWise = () => {
     const navigate = useNavigate();
     const [sales, setSales] = useState([]);
@@ -95,7 +142,7 @@ const ProfitSalesWise = () => {
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
     const [directOnly, setDirectOnly] = useState(false);
-    const [rateFilter, setRateFilter] = useState([...RATE_OPTIONS]);
+    const [rateFilter, setRateFilter] = useState([]);
     const [isRateOpen, setIsRateOpen] = useState(false);
     const rateRef = useRef(null);
 
@@ -265,8 +312,7 @@ const ProfitSalesWise = () => {
             if (directOnly && !r.directSales) return false;
             if (filters.srId ? String(r.srId) !== String(filters.srId) : sr && !String(r.sr || '').toLowerCase().includes(sr)) return false;
             if (filters.deliveredById ? String(r.deliveredById) !== String(filters.deliveredById) : dl && !String(r.deliveredBy || '').toLowerCase().includes(dl)) return false;
-            if (rateFilter.length !== RATE_OPTIONS.length) {
-                if (rateFilter.length === 0) return false;
+            if (rateFilter.length > 0) {
                 const isOver = r.over > 0;
                 const isUnder = r.under > 0;
                 const isLevel = !isOver && !isUnder;
@@ -317,7 +363,7 @@ const ProfitSalesWise = () => {
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
         setDirectOnly(false);
-        setRateFilter([...RATE_OPTIONS]);
+        setRateFilter([]);
         setIsRateOpen(false);
         setCurrentPage(1);
     };
@@ -328,7 +374,7 @@ const ProfitSalesWise = () => {
     const toggleRow = (key) => setOpenRows((prev) => ({ ...prev, [key]: !prev[key] }));
 
     const activeCount =
-        Object.entries(filters).filter(([k, v]) => v && !['customerContact', 'srId', 'deliveredById'].includes(k)).length + (directOnly ? 1 : 0) + (rateFilter.length !== RATE_OPTIONS.length ? 1 : 0);
+        Object.entries(filters).filter(([k, v]) => v && !['customerContact', 'srId', 'deliveredById'].includes(k)).length + (directOnly ? 1 : 0) + (rateFilter.length > 0 ? 1 : 0);
 
     const customerOptions = customers
         .filter((c) => {
@@ -339,8 +385,22 @@ const ProfitSalesWise = () => {
         .slice(0, 50)
         .map((c) => ({ key: c._id, title: c.businessName || c.name || '', sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
 
+    const invoiceOptions = (() => {
+        const q = filters.invoiceNo.trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        rows.forEach((r) => {
+            const k = String(r.orderNo || '').trim();
+            if (!k || seen.has(k.toLowerCase())) return;
+            if (q && !k.toLowerCase().includes(q)) return;
+            seen.add(k.toLowerCase());
+            list.push({ key: `${r.key}-${k}`, title: k, sub: r.customer || '', value: k });
+        });
+        return list.slice(0, 200);
+    })();
+
     const phoneOfUser = (id) => users.find((u) => String(u._id) === String(id))?.phone || '';
-     const userOptions = (role, term) => {
+    const userOptions = (role, term) => {
         const q = (term || '').toLowerCase();
         return users
             .filter((u) => u.role === role && ((u.name || '').toLowerCase().includes(q) || (u.phone || '').toLowerCase().includes(q)))
@@ -390,14 +450,14 @@ const ProfitSalesWise = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -408,7 +468,7 @@ const ProfitSalesWise = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -419,7 +479,7 @@ const ProfitSalesWise = () => {
                         </div>
                         <div>
                             <div className="flex items-center justify-between">
-                                <label className={labelCls}>Invoice</label>
+                                <span className={labelCls}>Invoice</span>
                                 <label className="flex items-center gap-1 text-[11px] font-semibold text-teal-700 cursor-pointer select-none mb-1">
                                     <input
                                         type="checkbox"
@@ -433,13 +493,14 @@ const ProfitSalesWise = () => {
                                     Direct Sales
                                 </label>
                             </div>
-                            <input
-                                type="text"
-                                name="invoiceNo"
-                                placeholder="Search invoice..."
+                            <ComboBox
                                 value={filters.invoiceNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setFilter('invoiceNo', v)}
+                                onPick={(o) => setFilter('invoiceNo', o.value)}
+                                onClear={() => setFilter('invoiceNo', '')}
                             />
                         </div>
                         <div>
@@ -486,12 +547,12 @@ const ProfitSalesWise = () => {
                                 className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
                             >
                                 <span className="truncate">
-                                    {rateFilter.length === RATE_OPTIONS.length ? 'All' : rateFilter.length === 0 ? 'None' : rateFilter.join(', ')}
+                                    {rateFilter.length === 0 ? 'All' : rateFilter.join(', ')}
                                 </span>
                                 <FaChevronDown size={10} className={`shrink-0 transition-transform ${isRateOpen ? 'rotate-180' : ''}`} />
                             </button>
                             {isRateOpen && (
-                                <div className="absolute z-40 left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-lg py-1">
+                                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
                                     {RATE_OPTIONS.map((opt) => (
                                         <label
                                             key={opt}
@@ -510,12 +571,13 @@ const ProfitSalesWise = () => {
                             )}
                         </div>
                         <div>
-                            <label className={labelCls}>Result</label>
-                            <select name="result" value={filters.result} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="profit">Profit</option>
-                                <option value="loss">Loss</option>
-                            </select>
+                            <span className={labelCls}>Result</span>
+                            <SelectBox
+                                value={filters.result}
+                                options={RESULT_OPTIONS}
+                                onChange={(v) => setFilter('result', v)}
+                                placeholder="All"
+                            />
                         </div>
                     </div>
                 </div>

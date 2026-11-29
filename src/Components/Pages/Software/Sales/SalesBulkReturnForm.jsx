@@ -335,6 +335,52 @@ const SalesBulkReturnForm = () => {
     const updateSearch = (key, value) => setSearch((p) => ({ ...p, [key]: value }));
     const updateForm = (fields) => setFormData((p) => ({ ...p, ...fields }));
 
+    // ---------- Save Collected By (database এ save থাকবে) ----------
+    const [saveCollected, setSaveCollected] = useState(false);
+
+    useEffect(() => {
+        if (isEditMode) return;
+        fetch('http://localhost:5000/feature/bulkReturnSaveCollectedBy')
+            .then((res) => res.json())
+            .then((data) => {
+                if (data.enabled && data.value && data.value.id) {
+                    updateForm({
+                        collectedById: data.value.id,
+                        collectedBy: data.value.name,
+                        collectedByRole: data.value.role || '',
+                    });
+                    updateSearch('collectedBy', data.value.label || data.value.name);
+                    setSaveCollected(true);
+                }
+            })
+            .catch((error) => console.error('Error fetching saved collected by:', error));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleToggleSaveCollected = (checked) => {
+        if (checked && !formData.collectedById) return;
+        setSaveCollected(checked);
+        fetch('http://localhost:5000/feature/bulkReturnSaveCollectedBy', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                enabled: checked,
+                value: checked
+                    ? {
+                        id: formData.collectedById,
+                        name: formData.collectedBy,
+                        role: formData.collectedByRole,
+                        label: search.collectedBy,
+                    }
+                    : null,
+            }),
+        })
+            .then((res) => {
+                if (!res.ok) throw new Error('Save failed');
+            })
+            .catch(() => setSaveCollected(!checked));
+    };
+
     const [items, setItems] = useState([]);
     const [note, setNote] = useState(editingReturn?.note || '');
     const [isSaving, setIsSaving] = useState(false);
@@ -414,7 +460,7 @@ const SalesBulkReturnForm = () => {
         ...deliveryMen
             .filter((u) => u.role === 'Delivery Man' && u.isActive === true)
             .filter((u) => matchesSearch(search.collectedBy, [u.name, u.phone]))
-            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})${u.phone ? ` - ${u.phone}` : ''}`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
+            .map((u) => ({ key: u._id, title: `${u.name} (${u.role})`, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
     ];
 
     const handleSelectCollectedBy = (o) => {
@@ -932,18 +978,41 @@ const SalesBulkReturnForm = () => {
                                 <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                             </div>
 
-                            <ComboField
-                                label="Collected By *"
-                                value={search.collectedBy}
-                                placeholder="Search or select..."
-                                options={collectedOptions}
-                                onType={(v) => {
-                                    updateSearch('collectedBy', v);
-                                    updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
-                                }}
-                                onClear={handleClearCollectedBy}
-                                onPick={(o) => handleSelectCollectedBy(o)}
-                            />
+                            <div className="relative min-w-0">
+                                {!isEditMode && (
+                                    <label
+                                        className={`absolute right-0 top-0 z-10 inline-flex items-center gap-1.5 text-[11px] font-semibold select-none ${!saveCollected && !formData.collectedById ? 'text-slate-400 cursor-not-allowed' : 'text-brand-700 cursor-pointer'}`}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={saveCollected}
+                                            disabled={!saveCollected && !formData.collectedById}
+                                            onChange={(e) => handleToggleSaveCollected(e.target.checked)}
+                                            className="w-3.5 h-3.5 accent-brand-600 cursor-pointer disabled:cursor-not-allowed"
+                                        />
+                                        Save
+                                    </label>
+                                )}
+                                {saveCollected ? (
+                                    <div>
+                                        <span className={labelCls}>Collected By *</span>
+                                        <input readOnly disabled value={search.collectedBy} className={inputCls} />
+                                    </div>
+                                ) : (
+                                    <ComboField
+                                        label="Collected By *"
+                                        value={search.collectedBy}
+                                        placeholder="Search or select..."
+                                        options={collectedOptions}
+                                        onType={(v) => {
+                                            updateSearch('collectedBy', v);
+                                            updateForm({ collectedById: '', collectedBy: '', collectedByRole: '' });
+                                        }}
+                                        onClear={handleClearCollectedBy}
+                                        onPick={(o) => handleSelectCollectedBy(o)}
+                                    />
+                                )}
+                            </div>
 
                             <ComboField
                                 label="Filter by Category"

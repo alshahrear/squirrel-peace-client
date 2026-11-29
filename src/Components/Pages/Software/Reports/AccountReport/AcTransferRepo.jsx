@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaExchangeAlt } from 'react-icons/fa';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaExchangeAlt } from 'react-icons/fa';
 import { FiDollarSign, FiSmartphone, FiCreditCard, FiArrowRight, FiEye } from 'react-icons/fi';
 import Swal from 'sweetalert2';
-import { inputCls, labelCls, Pager, DateInput } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
 const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
@@ -44,6 +44,70 @@ const EMPTY_FILTERS = {
     fromAccount: '',
     toAccount: '',
     search: '',
+};
+
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
+const ACCOUNT_TYPE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Cash', label: 'Cash' },
+    { value: 'Mobile Banking', label: 'Mobile Banking' },
+    { value: 'Bank', label: 'Bank' },
+];
+
+const accLabelOf = (a) => {
+    if (a.accountType === 'Cash') return 'Cash';
+    if (a.accountType === 'Mobile Banking') return `${a.accountName} (${a.accountNumber})`;
+    if (a.accountType === 'Bank') return `${a.bankName} - ${a.accountNumber} (${a.accountBranch || 'Main'})`;
+    return a.accountNumber || a.accountType;
+};
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
 };
 
 const TYPE_TONE = {
@@ -95,6 +159,7 @@ const noteBtn = (r, full = false) => (
 
 const AcTransferRepo = () => {
     const [transfers, setTransfers] = useState([]);
+    const [investments, setInvestments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
@@ -106,8 +171,9 @@ const AcTransferRepo = () => {
     const fetchData = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const data = await safe(`${API}/transfer`);
+            const [data, inv] = await Promise.all([safe(`${API}/transfer`), safe(`${API}/investment`)]);
             setTransfers(data);
+            setInvestments(inv);
         } catch (e) {
             console.error('Error fetching transfer data:', e);
         } finally {
@@ -135,12 +201,46 @@ const AcTransferRepo = () => {
         [transfers]
     );
 
-    const fromTypes = useMemo(() => [...new Set(rows.map((r) => r.transferFrom).filter(Boolean))].sort(), [rows]);
-    const toTypes = useMemo(() => [...new Set(rows.map((r) => r.transferTo).filter(Boolean))].sort(), [rows]);
+    // ---------- Options (database থেকে: সব account / search) ----------
+    const buildAccOptions = (type) => {
+        const seen = new Set();
+        const out = [];
+        investments.forEach((i) => {
+            if (type && i.accountType !== type) return;
+            const label = accLabelOf(i);
+            if (!label || seen.has(label)) return;
+            seen.add(label);
+            out.push({
+                key: `ac-${i._id}`,
+                title: label,
+                sub: i.accountType || '',
+                raw: i.accountNumber || i.accountName || i.bankName || 'Cash',
+            });
+        });
+        return out;
+    };
+    const fromAccOptions = useMemo(() => buildAccOptions(filters.transferFrom), [investments, filters.transferFrom]); // eslint-disable-line react-hooks/exhaustive-deps
+    const toAccOptions = useMemo(() => buildAccOptions(filters.transferTo), [investments, filters.transferTo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const searchOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        investments.forEach((i) => {
+            const label = accLabelOf(i);
+            if (!label || seen.has(label.toLowerCase())) return;
+            seen.add(label.toLowerCase());
+            out.push({ key: `s-${i._id}`, title: label, sub: i.accountType || '', raw: label });
+        });
+        return out;
+    }, [investments]);
 
     // ---------- Filters ----------
     const handleFilterChange = (e) => {
         setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+        setCurrentPage(1);
+    };
+    const setFilter = (name, value) => {
+        setFilters((prev) => ({ ...prev, [name]: value }));
         setCurrentPage(1);
     };
     const handleClearFilters = () => {
@@ -220,14 +320,14 @@ const AcTransferRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -238,79 +338,69 @@ const AcTransferRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Start Date</span>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <span className={labelCls}>End Date</span>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Transfer From</label>
-                            <select name="transferFrom" value={filters.transferFrom} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {fromTypes.map((c) => (
-                                    <option key={c} value={c}>{c}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>Transfer To</label>
-                            <select name="transferTo" value={filters.transferTo} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                {toTypes.map((c) => (
-                                    <option key={c} value={c}>{c}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>From Account</label>
-                            <input
-                                type="text"
-                                name="fromAccount"
-                                placeholder="Name / number..."
-                                value={filters.fromAccount}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>To Account</label>
-                            <input
-                                type="text"
-                                name="toAccount"
-                                placeholder="Name / number..."
-                                value={filters.toAccount}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div className="col-span-2">
-                            <label className={labelCls}>Search</label>
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    name="search"
-                                    placeholder="Account / note / amount..."
-                                    value={filters.search}
-                                    onChange={handleFilterChange}
-                                    className={`${inputCls} pr-8`}
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Transfer From</span>
+                                <SelectBox
+                                    value={filters.transferFrom}
+                                    options={ACCOUNT_TYPE_OPTIONS}
+                                    onChange={(v) => setFilters((prev) => ({ ...prev, transferFrom: v, fromAccount: '' }))}
+                                    placeholder="All"
                                 />
-                                {filters.search && (
-                                    <button
-                                        type="button"
-                                        aria-label="Clear search"
-                                        onClick={() => {
-                                            setFilters((prev) => ({ ...prev, search: '' }));
-                                            setCurrentPage(1);
-                                        }}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer"
-                                    >
-                                        <FaTimes size={11} />
-                                    </button>
-                                )}
+                            </div>
+                            <div>
+                                <span className={labelCls}>Transfer To</span>
+                                <SelectBox
+                                    value={filters.transferTo}
+                                    options={ACCOUNT_TYPE_OPTIONS}
+                                    onChange={(v) => setFilters((prev) => ({ ...prev, transferTo: v, toAccount: '' }))}
+                                    placeholder="All"
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>From Account</span>
+                                <ComboBox
+                                    value={filters.fromAccount}
+                                    placeholder="Search or select account..."
+                                    options={matchOpts(fromAccOptions, filters.fromAccount)}
+                                    emptyText="No account found"
+                                    onType={(v) => setFilter('fromAccount', v)}
+                                    onPick={(o) => setFilter('fromAccount', o.raw)}
+                                    onClear={() => setFilter('fromAccount', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>To Account</span>
+                                <ComboBox
+                                    value={filters.toAccount}
+                                    placeholder="Search or select account..."
+                                    options={matchOpts(toAccOptions, filters.toAccount)}
+                                    emptyText="No account found"
+                                    onType={(v) => setFilter('toAccount', v)}
+                                    onPick={(o) => setFilter('toAccount', o.raw)}
+                                    onClear={() => setFilter('toAccount', '')}
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <span className={labelCls}>Search</span>
+                                <ComboBox
+                                    value={filters.search}
+                                    placeholder="Account / note / amount..."
+                                    options={matchOpts(searchOptions, filters.search)}
+                                    emptyText="No match found"
+                                    onType={(v) => setFilter('search', v)}
+                                    onPick={(o) => setFilter('search', o.raw)}
+                                    onClear={() => setFilter('search', '')}
+                                />
                             </div>
                         </div>
                     </div>

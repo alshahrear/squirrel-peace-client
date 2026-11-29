@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { FaFilter, FaRedo, FaChevronDown } from 'react-icons/fa';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import useCan from '../../../../../hooks/useCan';
-import { DateInput } from '../../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, ComboField, FilterPanel, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -61,6 +62,53 @@ const getAmount = (item) =>
     Number(item.damageAmount) ||
     (item.items || []).reduce((s, it) => s + (Number(it.itemTotal ?? it.subtotal) || 0), 0);
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Approved', label: 'Approved' },
+    { value: 'Pending', label: 'Pending' },
+];
+
 const DamageReturnInvoice = () => {
     const { canEdit, canDelete } = useCan('damage_return_invoice');
     const [returns, setReturns] = useState([]);
@@ -77,6 +125,7 @@ const DamageReturnInvoice = () => {
     const [highlightId, setHighlightId] = useState(null);
     const [costRow, setCostRow] = useState(null);
     const [costModalShow, setCostModalShow] = useState(false);
+    const [showFilters, setShowFilters] = useState(false);
 
     const showToast = (message, type = 'success') => (type === 'error' ? toast.error(message) : toast.success(message));
 
@@ -142,7 +191,7 @@ const DamageReturnInvoice = () => {
     const has = (val, q) => (val || '').toString().toLowerCase().includes(q.toLowerCase());
 
     const phoneOf = (item) =>
-                item.companyContact ||
+        item.companyContact ||
         item.phone ||
         companies.find((c) => (c.businessName || '').trim().toLowerCase() === (item.company || '').trim().toLowerCase())?.contactNumber ||
         '';
@@ -166,7 +215,7 @@ const DamageReturnInvoice = () => {
             }
         }
         if (filters.company && !has(item.company, filters.company)) return false;
-       if (filters.companyContact && phoneOf(item) && phoneOf(item) !== filters.companyContact) return false;
+        if (filters.companyContact && phoneOf(item) && phoneOf(item) !== filters.companyContact) return false;
         if (filters.invoiceNo && !has(item.invoiceNo, filters.invoiceNo)) return false;
         if (filters.status) {
             const ok = isApprovedItem(item);
@@ -409,6 +458,26 @@ const DamageReturnInvoice = () => {
         })
         .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', raw: c }));
 
+    const invoiceOptions = (() => {
+        const s = (filters.invoiceNo || '').trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        returns.forEach((r) => {
+            const no = (r.invoiceNo || '').toString().trim();
+            if (!no || seen.has(no)) return;
+            if (s && !no.toLowerCase().includes(s) && !(r.company || '').toLowerCase().includes(s)) return;
+            seen.add(no);
+            list.push({
+                key: `${r._id}-${no}`,
+                title: `#${no}`,
+                sub: `${r.company || 'N/A'}${phoneOf(r) ? ` | 📞 ${phoneOf(r)}` : ''}`,
+                raw: r,
+                invoiceNo: no,
+            });
+        });
+        return list.slice(0, 200);
+    })();
+
     const modalCost = costRow ? calcCost(costRow) : null;
     const modalSt = modalCost ? costStatus(modalCost.diff) : null;
     const th = 'py-2.5 px-3';
@@ -423,46 +492,83 @@ const DamageReturnInvoice = () => {
                 </div>
 
                 {/* Filter */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-5">
-                    <div>
-                        <span className={labelCls}>Start Date</span>
-                        <DateInput name="startDate" value={filters.startDate} onChange={(e) => setFilter(e.target.name, e.target.value)} placeholder="Start date" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <PopStyle />
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" size={13} /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear all
+                        </button>
                     </div>
-                    <div>
-                        <span className={labelCls}>End Date</span>
-                        <DateInput name="endDate" value={filters.endDate} onChange={(e) => setFilter(e.target.name, e.target.value)} placeholder="End date" />
+
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                        <div>
+                            <span className={labelCls}>Start Date</span>
+                            <DateInput name="startDate" value={filters.startDate} onChange={(e) => setFilter(e.target.name, e.target.value)} placeholder="Start date" />
+                        </div>
+                        <div>
+                            <span className={labelCls}>End Date</span>
+                            <DateInput name="endDate" value={filters.endDate} onChange={(e) => setFilter(e.target.name, e.target.value)} placeholder="End date" />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Company</span>
+                            <ComboBox
+                                value={filters.company}
+                                placeholder="Search or select company..."
+                                options={companyOptions}
+                                emptyText="No company found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters((prev) => ({ ...prev, company: o.raw.businessName, companyContact: o.raw.contactNumber || '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Invoice No</span>
+                            <ComboBox
+                                value={filters.invoiceNo}
+                                placeholder="Search or select invoice..."
+                                options={invoiceOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setFilter('invoiceNo', v)}
+                                onPick={(o) => setFilter('invoiceNo', o.invoiceNo)}
+                                onClear={() => setFilter('invoiceNo', '')}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Status</span>
+                            <SelectBox
+                                value={filters.status}
+                                options={STATUS_OPTIONS}
+                                onChange={(v) => setFilter('status', v)}
+                                placeholder="All"
+                            />
+                        </div>
                     </div>
-                    <ComboField
-                        label="Company"
-                        value={filters.company}
-                        placeholder="Search or select company..."
-                        options={companyOptions}
-                        onType={(v) => {
-                            setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters((prev) => ({ ...prev, company: o.raw.businessName, companyContact: o.raw.contactNumber || '' }));
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <div>
-                        <label className={labelCls}>Invoice No</label>
-                        <input type="text" placeholder="Search invoice..." value={filters.invoiceNo} onChange={(e) => setFilter('invoiceNo', e.target.value)} className={inputCls} />
-                    </div>
-                    <div>
-                        <label className={labelCls}>Status</label>
-                        <select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} className={`${inputCls} cursor-pointer`}>
-                            <option value="">All</option>
-                            <option value="Approved">Approved</option>
-                            <option value="Pending">Pending</option>
-                        </select>
-                    </div>
-                </FilterPanel>
+                </div>
 
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">

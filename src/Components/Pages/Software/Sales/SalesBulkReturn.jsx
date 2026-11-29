@@ -665,7 +665,8 @@ const SalesBulkReturn = () => {
                                                     {phone && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {phone}</p>}
                                                     <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                                         <span className="uppercase text-slate-400 font-bold">Collected By: </span>
-                                                        {item.collectedBy ? `${item.collectedBy}${item.collectedByRole ? ` (${item.collectedByRole})` : ''}` : 'N/A'}
+                                                        {item.collectedBy || 'N/A'}
+                                                        {item.collectedByRole && <span className="ml-1 font-semibold text-violet-600">({item.collectedByRole})</span>}
                                                     </p>
                                                     {getCollectorPhone(item) && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {getCollectorPhone(item)}</p>}
                                                     {qtyRow('Return', buildLines(item, 'unitQty', 'subQty', 'pcsQty', 'totalQty'), 'text-orange-600', 'text-brand-700')}
@@ -723,7 +724,10 @@ const SalesBulkReturn = () => {
                                                         {phone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <div className="font-semibold text-slate-700">{item.collectedBy ? `${item.collectedBy}${item.collectedByRole ? ` (${item.collectedByRole})` : ''}` : 'N/A'}</div>
+                                                        <div className="font-semibold text-slate-700">
+                                                            {item.collectedBy || 'N/A'}
+                                                            {item.collectedByRole && <span className="ml-1 font-semibold text-violet-600">({item.collectedByRole})</span>}
+                                                        </div>
                                                         {getCollectorPhone(item) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {getCollectorPhone(item)}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-medium">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Swal from 'sweetalert2';
 import {
     FiArrowUpRight,
@@ -62,9 +62,58 @@ const SECTION_META = {
     Bank: { icon: <FiCreditCard />, accent: 'bg-indigo-500', box: 'bg-indigo-50/60 border-indigo-100' },
 };
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const METHOD_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Cash', label: 'Cash' },
+    { value: 'Bank', label: 'Bank' },
+    { value: 'Mobile Banking', label: 'Mobile Banking' },
+];
+
 const SalesBulkReturnAcMon = () => {
     const [bulks, setBulks] = useState([]);
     const [customers, setCustomers] = useState([]);
+    const [investments, setInvestments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
@@ -81,6 +130,13 @@ const SalesBulkReturnAcMon = () => {
             .then((res) => res.json())
             .then((data) => setCustomers(Array.isArray(data) ? data : []))
             .catch((error) => console.error('Error fetching customers:', error));
+    }, []);
+
+    useEffect(() => {
+        fetch('http://localhost:5000/investment')
+            .then((res) => res.json())
+            .then((data) => setInvestments(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching investments:', error));
     }, []);
 
     const fetchData = useCallback(async (manual = false) => {
@@ -173,12 +229,51 @@ const SalesBulkReturnAcMon = () => {
         return list.sort((x, y) => (Date.parse(y.time) || 0) - (Date.parse(x.time) || 0));
     }, [bulks]);
 
+    const setFilter = (name, value) => {
+        setFilters((prev) => ({ ...prev, [name]: value }));
+        setCurrentPage(1);
+    };
+
+    const orderOptions = useMemo(() => {
+        const q = filters.orderNo.trim().toLowerCase();
+        const seen = new Set();
+        const list = [];
+        payments.forEach((p) => {
+            const no = String(p.orderNo || '').trim();
+            if (!no || seen.has(no)) return;
+            if (q && !no.toLowerCase().includes(q) && !String(p.customer || '').toLowerCase().includes(q)) return;
+            seen.add(no);
+            list.push({
+                key: `${p.key}-${no}`,
+                title: `#${no}`,
+                sub: `${p.customer || 'N/A'}${p.customerPhone ? ` | 📞 ${p.customerPhone}` : ''}`,
+                value: no,
+            });
+        });
+        return list.slice(0, 200);
+    }, [payments, filters.orderNo]);
+
+    const accountOptions = useMemo(() => {
+        if (filters.method !== 'Bank' && filters.method !== 'Mobile Banking') return [];
+        const list = investments
+            .filter((i) => i.accountType === filters.method)
+            .map((i) => {
+                const name = filters.method === 'Bank' ? i.bankName : i.accountName;
+                const key = `${name || ''}||${i.accountNumber || ''}||${i.accountBranch || ''}`;
+                return {
+                    value: key,
+                    label: `${name || 'N/A'}${i.accountNumber ? ` | ${i.accountNumber}` : ''}${i.accountBranch ? ` | ${i.accountBranch}` : ''}`,
+                };
+            });
+        return [{ value: '', label: 'All Accounts' }, ...list];
+    }, [investments, filters.method]);
+
     const filtered = useMemo(() => {
         const st = ymdToDay(filters.startDate);
         const en = ymdToDay(filters.endDate);
         const ord = filters.orderNo.trim().toLowerCase();
         const cust = filters.customer.trim().toLowerCase();
-        const acc = filters.account.trim().toLowerCase();
+        const acc = filters.account;
         return payments.filter((p) => {
             if (st || en) {
                 const day = toLocalDay(p.paymentDate || p.time);
@@ -190,7 +285,7 @@ const SalesBulkReturnAcMon = () => {
             if (ord && !String(p.orderNo || '').toLowerCase().includes(ord)) return false;
             if (cust && !String(p.customer || '').toLowerCase().includes(cust)) return false;
             if (filters.customerContact && p.customerPhone !== filters.customerContact) return false;
-            if (acc && ![p.accName, p.accNumber, p.accBranch].some((v) => String(v || '').toLowerCase().includes(acc)))
+            if (acc && `${p.accName}||${p.accNumber}||${p.accBranch}` !== acc)
                 return false;
             return true;
         });
@@ -367,14 +462,14 @@ const SalesBulkReturnAcMon = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -385,7 +480,7 @@ const SalesBulkReturnAcMon = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -395,21 +490,22 @@ const SalesBulkReturnAcMon = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label className={labelCls}>Invoice No</label>
-                            <input
-                                type="text"
-                                name="orderNo"
-                                placeholder="Search invoice..."
+                            <span className={labelCls}>Invoice No</span>
+                            <ComboBox
                                 value={filters.orderNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select invoice..."
+                                options={orderOptions}
+                                emptyText="No invoice found"
+                                onType={(v) => setFilter('orderNo', v)}
+                                onPick={(o) => setFilter('orderNo', o.value)}
+                                onClear={() => setFilter('orderNo', '')}
                             />
                         </div>
                         <div>
                             <span className={labelCls}>Customer</span>
                             <ComboBox
                                 value={filters.customer}
-                                placeholder="Search customer..."
+                                placeholder="Search or select customer..."
                                 options={customerOptions}
                                 emptyText="No customer found"
                                 onType={(v) => {
@@ -427,25 +523,28 @@ const SalesBulkReturnAcMon = () => {
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Method</label>
-                            <select name="method" value={filters.method} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="Cash">Cash</option>
-                                <option value="Bank">Bank</option>
-                                <option value="Mobile Banking">Mobile Banking</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label className={labelCls}>Account</label>
-                            <input
-                                type="text"
-                                name="account"
-                                placeholder="Name / number / branch..."
-                                value={filters.account}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                            <span className={labelCls}>Method</span>
+                            <SelectBox
+                                value={filters.method}
+                                options={METHOD_OPTIONS}
+                                onChange={(v) => {
+                                    setFilters((prev) => ({ ...prev, method: v, account: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="All"
                             />
                         </div>
+                        {(filters.method === 'Bank' || filters.method === 'Mobile Banking') && (
+                            <div>
+                                <span className={labelCls}>Account</span>
+                                <SelectBox
+                                    value={filters.account}
+                                    options={accountOptions}
+                                    onChange={(v) => setFilter('account', v)}
+                                    placeholder="All Accounts"
+                                />
+                            </div>
+                        )}
                     </div>
                 </div>
 

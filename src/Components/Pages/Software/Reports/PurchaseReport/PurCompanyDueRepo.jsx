@@ -91,6 +91,38 @@ const PurCompanyDueRepo = () => {
             }));
     }, [companies, filters.company]);
 
+    const phoneOptions = useMemo(() => {
+        const s = filters.phone.toLowerCase();
+        return companies
+            .filter(
+                (c) =>
+                    c.contactNumber &&
+                    ((c.contactNumber || '').toLowerCase().includes(s) ||
+                        (c.businessName || '').toLowerCase().includes(s))
+            )
+            .slice(0, 50)
+            .map((c) => ({
+                key: c._id,
+                title: c.contactNumber,
+                sub: c.businessName ? `🏢 ${c.businessName}` : '',
+                value: c,
+            }));
+    }, [companies, filters.phone]);
+
+    const addressOptions = useMemo(() => {
+        const s = filters.address.toLowerCase();
+        const seen = new Set();
+        const list = [];
+        companies.forEach((c) => {
+            const a = String(c.address || '').trim();
+            if (!a || seen.has(a.toLowerCase())) return;
+            if (s && !a.toLowerCase().includes(s)) return;
+            seen.add(a.toLowerCase());
+            list.push({ key: `${c._id}-addr`, title: a, sub: c.businessName ? `🏢 ${c.businessName}` : '', value: a });
+        });
+        return list.slice(0, 50);
+    }, [companies, filters.address]);
+
     // ---------- Company Account er moto Pay / Get hisab ----------
     const allRows = useMemo(() => {
         const getCompanyBalance = (c) => {
@@ -244,14 +276,14 @@ const PurCompanyDueRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -262,8 +294,8 @@ const PurCompanyDueRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-3 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div className="col-span-2 lg:col-span-1">
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                        <div>
                             <span className={labelCls}>Company</span>
                             <ComboBox
                                 value={filters.company}
@@ -276,25 +308,27 @@ const PurCompanyDueRepo = () => {
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Phone</label>
-                            <input
-                                type="text"
-                                name="phone"
-                                placeholder="Search phone..."
+                            <span className={labelCls}>Phone</span>
+                            <ComboBox
                                 value={filters.phone}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select phone..."
+                                options={phoneOptions}
+                                emptyText="No phone found"
+                                onType={(v) => setF({ phone: v })}
+                                onPick={(o) => setF({ phone: o.value.contactNumber || '' })}
+                                onClear={() => setF({ phone: '' })}
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Address</label>
-                            <input
-                                type="text"
-                                name="address"
-                                placeholder="Search address..."
+                            <span className={labelCls}>Address</span>
+                            <ComboBox
                                 value={filters.address}
-                                onChange={handleFilterChange}
-                                className={inputCls}
+                                placeholder="Search or select address..."
+                                options={addressOptions}
+                                emptyText="No address found"
+                                onType={(v) => setF({ address: v })}
+                                onPick={(o) => setF({ address: o.value })}
+                                onClear={() => setF({ address: '' })}
                             />
                         </div>
                     </div>

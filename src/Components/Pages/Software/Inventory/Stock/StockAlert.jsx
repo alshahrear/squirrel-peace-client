@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { fmt, labelCls, Pill, Pager, ComboField, FilterPanel, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
+import { FaFilter, FaRedo } from 'react-icons/fa';
+import { ComboBox, PopStyle } from '../../Product/ProductUi';
+import { fmt, labelCls, Pill, Pager, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
 const API = 'http://localhost:5000';
 
@@ -143,6 +145,7 @@ const StockAlert = () => {
     const [tab, setTab] = useState('all'); // all | out | low | level
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [showFilters, setShowFilters] = useState(false);
 
     const loadAll = useCallback(async () => {
         try {
@@ -364,26 +367,44 @@ const StockAlert = () => {
         return c;
     }, [alertRows]);
 
-    const companyOptions = useMemo(() => {
-        const q = filters.company.trim().toLowerCase();
-        const seen = new Map();
-        alertRows.forEach((r) => {
-            if (!seen.has(`${r.company}|${r.phone}`)) seen.set(`${r.company}|${r.phone}`, { name: r.company, phone: r.phone });
-        });
-        return Array.from(seen.values()).filter(
-            (c) => c.name.toLowerCase().includes(q) || (c.phone || '').toLowerCase().includes(q)
-        );
-    }, [alertRows, filters.company]);
+    // Product / Company select options (/product, /company api theke)
+    // নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+    const getCompanyPhone = (p) =>
+        p.companyContact ||
+        companies.find((c) => (c.businessName || '').trim().toLowerCase() === (p.company || '').trim().toLowerCase())?.contactNumber ||
+        '';
 
-    const productOptions = useMemo(() => {
-        const pq = filters.product.trim().toLowerCase();
-        return alertRows.filter(
-            (r) =>
-                r.productName.toLowerCase().includes(pq) ||
-                r.company.toLowerCase().includes(pq) ||
-                (r.phone || '').toLowerCase().includes(pq)
-        );
-    }, [alertRows, filters.product]);
+    const companyOptions = (() => {
+        const s = filters.company.trim().toLowerCase();
+        const exact = !!s && companies.some((c) => (c.businessName || '').trim().toLowerCase() === s);
+        return companies
+            .filter(
+                (c) =>
+                    exact ||
+                    !s ||
+                    (c.businessName || '').toLowerCase().includes(s) ||
+                    (c.contactNumber || '').toLowerCase().includes(s)
+            )
+            .slice(0, 200);
+    })();
+
+    const productOptions = (() => {
+        const s = filters.product.trim().toLowerCase();
+        const exact = !!s && productMaster.some((p) => (p.productName || '').trim().toLowerCase() === s);
+        return productMaster
+            .filter((p) => {
+                if (!p.productName || p.isActive === false) return false;
+                return (
+                    exact ||
+                    !s ||
+                    p.productName.toLowerCase().includes(s) ||
+                    (p.company || '').toLowerCase().includes(s) ||
+                    (p.companyContact || '').toLowerCase().includes(s)
+                );
+            })
+            .slice(0, 200);
+    })();
+
 
     const filtered = useMemo(() => {
         const pq = filters.product.trim().toLowerCase();
@@ -422,22 +443,25 @@ const StockAlert = () => {
         { key: 'out', ...STATUS.out, count: counts.out, icon: '⛔' },
     ];
 
-    const productComboOptions = productOptions.map((r) => ({
-        key: r.key,
-        title: r.productName,
-        sub: `🏢 ${r.company}${r.phone ? ` | 📞 ${r.phone}` : ''}`,
-        raw: r,
+    const productComboOptions = productOptions.map((p) => ({
+        key: p._id,
+        title: p.productName,
+        sub: `${p.company || 'N/A'}${getCompanyPhone(p) ? ` | ${getCompanyPhone(p)}` : ''}`,
+        raw: p,
+        value: p,
     }));
     const companyComboOptions = companyOptions.map((c) => ({
-        key: c.name,
-        title: c.name,
-        sub: c.phone ? `📞 ${c.phone}` : '',
+        key: c._id,
+        title: c.businessName,
+        sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
         raw: c,
+        value: c,
     }));
     const activeCount = (filters.product ? 1 : 0) + (filters.company ? 1 : 0) + (tab !== 'all' ? 1 : 0);
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
@@ -446,44 +470,74 @@ const StockAlert = () => {
                 </div>
 
                 {/* Filter */}
-                <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-2">
-                    <ComboField
-                        label="Product"
-                        value={filters.product}
-                        placeholder="Search product..."
-                        options={productComboOptions}
-                        onType={(v) => {
-                            setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters((prev) => ({ ...prev, product: '', company: '', companyContact: '' }));
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ product: o.raw.productName?.trim() || '', company: o.raw.company?.trim() || '', companyContact: o.raw.phone || '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <ComboField
-                        label="Company"
-                        value={filters.company}
-                        placeholder="Search company..."
-                        options={companyComboOptions}
-                        onType={(v) => {
-                            setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
-                            setCurrentPage(1);
-                        }}
-                        onClear={() => {
-                            setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
-                            setCurrentPage(1);
-                        }}
-                        onPick={(o) => {
-                            setFilters({ company: o.raw.name, companyContact: o.raw.phone || '', product: '' });
-                            setCurrentPage(1);
-                        }}
-                    />
-                </FilterPanel>
+                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters((v) => !v)}
+                            aria-expanded={showFilters}
+                            className="h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                        >
+                            <FaFilter className="text-brand-600" size={13} /> Filter & Search
+                            {activeCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                            )}
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                            <FaRedo size={11} /> Clear all
+                        </button>
+                    </div>
+
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                        <div>
+                            <span className={labelCls}>Product</span>
+                            <ComboBox
+                                value={filters.product}
+                                placeholder="Search or select product..."
+                                options={productComboOptions}
+                                emptyText="No product found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters({ product: o.raw.productName?.trim() || '', company: o.raw.company?.trim() || '', companyContact: getCompanyPhone(o.raw) });
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, product: '', company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Company</span>
+                            <ComboBox
+                                value={filters.company}
+                                placeholder="Search or select company..."
+                                options={companyComboOptions}
+                                emptyText="No company found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => {
+                                    setFilters({ company: o.raw.businessName, companyContact: o.raw.contactNumber || '', product: '' });
+                                    setCurrentPage(1);
+                                }}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                    </div>
+                </div>
 
                 {/* List */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">

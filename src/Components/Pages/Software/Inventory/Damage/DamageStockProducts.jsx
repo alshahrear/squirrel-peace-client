@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes } from 'react-icons/fa';
-import { ComboField } from '../../Purchase/PurchaseUi';
+import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaChevronDown } from 'react-icons/fa';
+import { ComboBox, PopStyle } from '../../Product/ProductUi';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -83,6 +83,53 @@ const Pager = ({ page, total, onChange }) => (
     </div>
 );
 
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const QTY_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'main', label: 'Main' },
+    { value: 'free', label: 'Free' },
+];
+
 const HISTORY_STYLE = {
     in: { label: 'Stock In', cls: 'bg-emerald-100 text-emerald-700' },
     out: { label: 'Stock Out', cls: 'bg-rose-100 text-rose-700' },
@@ -135,6 +182,8 @@ const DamageStockProducts = () => {
     const [historyOpen, setHistoryOpen] = useState(false);
     const [historyShow, setHistoryShow] = useState(false);
     const [productList, setProductList] = useState([]);
+    const [hideEmpty, setHideEmpty] = useState(false);
+    const [qtyType, setQtyType] = useState('all');
 
     useEffect(() => {
         fetch('http://localhost:5000/purchase')
@@ -311,7 +360,6 @@ const DamageStockProducts = () => {
                     estimateValue: Math.round((unitPrice * r.estQty + r.stockValue) * 100) / 100,
                 };
             })
-            .filter((g) => g.total > 0)
             .sort((a, b) => b.lastIdx - a.lastIdx);
     }, [orders, returnedMap, productList]);
 
@@ -452,12 +500,16 @@ const DamageStockProducts = () => {
         }));
 
     const clearFilters = () => {
+        setHideEmpty(false);
+        setQtyType('all');
         setFilters({ product: '', company: '', companyContact: '' });
         setCurrentPage(1);
     };
 
     const products = allProducts.filter(
         (p) =>
+            (!hideEmpty || p.total > 0) &&
+            (qtyType === 'all' || (qtyType === 'main' ? p.main > 0 : p.free > 0)) &&
             p.productName.toLowerCase().includes(filters.product.trim().toLowerCase()) &&
             p.company.toLowerCase().includes(filters.company.trim().toLowerCase()) &&
             !(filters.companyContact && p.companyContact && p.companyContact !== filters.companyContact)
@@ -475,7 +527,7 @@ const DamageStockProducts = () => {
     const grandFree = products.reduce((s, p) => s + p.free, 0);
     const grandEstimate = products.reduce((s, p) => s + p.estimateValue, 0);
     const grandTotal = grandMain + grandFree;
-    const activeCount = [filters.product, filters.company].filter(Boolean).length;
+    const activeCount = [filters.product, filters.company, qtyType !== 'all', hideEmpty].filter(Boolean).length;
 
     const EstText = ({ p }) =>
         p.estimateValue > 0 ? (
@@ -489,6 +541,7 @@ const DamageStockProducts = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
+            <PopStyle />
             {/* Overall History Modal */}
             {historyOpen && (
                 <div className={`fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 transition-opacity duration-300 ${historyShow ? 'opacity-100' : 'opacity-0'}`}>
@@ -577,47 +630,78 @@ const DamageStockProducts = () => {
                 <div className="bg-white rounded-2xl border border-slate-200 p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button type="button" onClick={() => setShowFilters((v) => !v)}
-                            className="sm:pointer-events-none h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
+                            aria-expanded={showFilters}
+                            className="h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
                             <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeCount > 0 && <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px]">{activeCount}</span>}
-                            <span className="sm:hidden text-slate-400 text-xs">{showFilters ? '▲' : '▼'}</span>
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button type="button" onClick={clearFilters}
                             className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer">
                             <FaRedo size={11} /> Clear all
                         </button>
                     </div>
-                    <div className={`${showFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <ComboField
-                            label="Product"
-                            placeholder="Search product..."
-                            value={filters.product}
-                            options={productOptions}
-                            onType={(v) => {
-                                setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
-                                setCurrentPage(1);
-                            }}
-                            onClear={() => {
-                                setFilters({ product: '', company: '', companyContact: '' });
-                                setCurrentPage(1);
-                            }}
-                            onPick={(o) => o.onPick()}
-                        />
-                        <ComboField
-                            label="Company"
-                            placeholder="Search company..."
-                            value={filters.company}
-                            options={companyOptions}
-                            onType={(v) => {
-                                setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
-                                setCurrentPage(1);
-                            }}
-                            onClear={() => {
-                                setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
-                                setCurrentPage(1);
-                            }}
-                            onPick={(o) => o.onPick()}
-                        />
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                        <div>
+                            <span className={labelCls}>Product</span>
+                            <ComboBox
+                                value={filters.product}
+                                placeholder="Search or select product..."
+                                options={productOptions}
+                                emptyText="No product found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => o.onPick()}
+                                onClear={() => {
+                                    setFilters({ product: '', company: '', companyContact: '' });
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Company</span>
+                            <ComboBox
+                                value={filters.company}
+                                placeholder="Search or select company..."
+                                options={companyOptions}
+                                emptyText="No company found"
+                                onType={(v) => {
+                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                                onPick={(o) => o.onPick()}
+                                onClear={() => {
+                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                    setCurrentPage(1);
+                                }}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Qty Type</span>
+                            <SelectBox
+                                value={qtyType}
+                                options={QTY_OPTIONS}
+                                onChange={(v) => {
+                                    setQtyType(v);
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="All"
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Stock</span>
+                            <button
+                                type="button"
+                                onClick={() => { setHideEmpty((v) => !v); setCurrentPage(1); }}
+                                className={`w-full h-10 px-3 text-sm font-semibold rounded-xl border transition cursor-pointer ${hideEmpty
+                                    ? 'bg-brand-50 border-brand-300 text-brand-700'
+                                    : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}
+                            >
+                                {hideEmpty ? 'Showing in stock only' : 'Hide out of stock'}
+                            </button>
+                        </div>
                     </div>
                 </div>
 

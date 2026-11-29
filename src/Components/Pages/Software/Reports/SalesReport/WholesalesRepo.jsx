@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaStore } from 'react-icons/fa';
 import { FiPhone } from 'react-icons/fi';
-import { DateInput } from '../../../Software/Product/ProductUi';
-import { inputCls, labelCls, Pager, ComboField } from '../../../Software/Purchase/PurchaseUi';
+import { DateInput, ComboBox } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, Pill } from '../../../Software/Purchase/PurchaseUi';
 
 const API = 'http://localhost:5000';
 
@@ -96,6 +96,7 @@ const parseToLocalDate = (dateStr) => {
 };
 
 const getCustomerName = (c) => c.businessName || c.name || '';
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
@@ -105,20 +106,167 @@ const EMPTY_FILTERS = {
     invoiceNo: '',
     customer: '',
     customerContact: '',
-    sr: '',
-    srId: '',
+    createdByRole: '',
+    createdByUser: '',
+    createdByUserId: '',
     deliveredBy: '',
     deliveredById: '',
     route: '',
     status: '',
 };
 
-const toOpts = (list, q) =>
-    list
-        .filter((o) => o.toLowerCase().includes(String(q || '').toLowerCase()))
-        .map((o) => ({ key: o, title: o, sub: '', raw: o }));
+// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
+const EXTRA_OPTIONS = ['Free', 'Others Free', 'Damage', 'Sales Return', 'Bulk Return', 'Previous Get', 'Previous Pay'];
+
+const STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'New Order', label: 'New Order' },
+    { value: 'Delivered', label: 'Delivered' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const Dash = () => <span className="text-slate-300">—</span>;
+
+const EXTRA_TONE = {
+    Free: 'green',
+    'Others Free': 'amber',
+    Damage: 'rose',
+    'Sales Return': 'orange',
+    'Bulk Return': 'orange',
+    'Previous Get': 'brand',
+    'Previous Pay': 'rose',
+};
+
+const hasReturned = (item) =>
+    (item.returnHistory || []).some(
+        (r) =>
+            (Number(r.totalReturnPcs) || 0) > 0 ||
+            (Number(r.totalReturnFreeQty) || 0) > 0 ||
+            (Number(r.totalReturnFreeItemsQty) || 0) > 0
+    );
+
+const hasFreeQty = (item) => (item.items || []).some((p) => (Number(p.freeQty) || 0) > 0);
+
+const extraTags = (item) => {
+    const list = [];
+    if (hasFreeQty(item)) list.push('Free');
+    if ((item.freeItems || []).length > 0) list.push('Others Free');
+    if ((item.damageItems || []).length > 0) list.push('Damage');
+    if (hasReturned(item)) list.push('Sales Return');
+    if ((item.returnItems || []).length > 0) list.push('Bulk Return');
+    if (Number(item.previousBalanceAmount) > 0 && item.previousBalanceType === 'Due') list.push('Previous Get');
+    if (Number(item.previousBalanceAmount) > 0 && item.previousBalanceType === 'Get') list.push('Previous Pay');
+    return list.map((label) => ({ label, tone: EXTRA_TONE[label] }));
+};
+
+const ExtraDropdown = ({ tags }) => {
+    const [open, setOpen] = useState(false);
+    const [pos, setPos] = useState({ left: 0, top: 0, bottom: undefined });
+    const ref = useRef(null);
+    useEffect(() => {
+        if (!open) return;
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        const close = () => setOpen(false);
+        document.addEventListener('mousedown', h);
+        document.addEventListener('touchstart', h);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            document.removeEventListener('mousedown', h);
+            document.removeEventListener('touchstart', h);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [open]);
+
+    if (tags.length === 0) return <span className="text-xs text-slate-300">N/A</span>;
+
+    return (
+        <div className="relative inline-block" ref={ref}>
+            <button
+                type="button"
+                onClick={(e) => {
+                    if (!open) {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        const h = tags.length * 34 + 16;
+                        const up = r.bottom + h > window.innerHeight;
+                        setPos({
+                            left: Math.max(8, Math.min(r.left, window.innerWidth - 230)),
+                            top: up ? undefined : r.bottom + 4,
+                            bottom: up ? window.innerHeight - r.top + 4 : undefined,
+                        });
+                    }
+                    setOpen((p) => !p);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer px-2.5 py-1 text-xs"
+            >
+                Extra
+                <span className="rounded-full bg-brand-50 text-brand-700 font-bold px-1.5 text-[10px]">{tags.length}</span>
+                <FaChevronDown size={9} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div
+                    style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom }}
+                    className="z-[100] min-w-[150px] max-w-[220px] bg-white rounded-xl border border-slate-200 shadow-lg p-2 flex flex-col gap-1.5"
+                >
+                    {tags.map((t) => (
+                        <Pill key={t.label} tone={t.tone}>{t.label}</Pill>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
 const NA = () => <span className="text-slate-400 italic text-xs">N/A</span>;
 
 const StatusPill = ({ status }) => (
@@ -143,6 +291,8 @@ const WholesalesRepo = () => {
     const [orders, setOrders] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
+    const [routes, setRoutes] = useState([]);
+    const [roles, setRoles] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -155,21 +305,43 @@ const WholesalesRepo = () => {
 
     const [selectedIds, setSelectedIds] = useState([]);
 
+    const [extraFilter, setExtraFilter] = useState([]);
+    const [isExtraOpen, setIsExtraOpen] = useState(false);
+    const extraRef = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (extraRef.current && !extraRef.current.contains(e.target)) setIsExtraOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const handleToggleExtra = (opt) => {
+        setExtraFilter((prev) => (prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt]));
+        setCurrentPage(1);
+    };
+
     const load = async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const [oRes, cRes, uRes] = await Promise.all([
+            const [oRes, cRes, uRes, rRes] = await Promise.all([
                 fetch(`${API}/sales`),
                 fetch(`${API}/customer`),
                 fetch(`${API}/user`),
+                fetch(`${API}/route`),
             ]);
             const oData = await oRes.json().catch(() => []);
             const cData = await cRes.json().catch(() => []);
             const uData = await uRes.json().catch(() => []);
+            const rData = await rRes.json().catch(() => []);
             // নতুন order সবার উপরে
             setOrders(Array.isArray(oData) ? [...oData].reverse() : []);
             setCustomers(Array.isArray(cData) ? cData : []);
             setUsers(Array.isArray(uData) ? uData : []);
+            setRoutes(Array.isArray(rData) ? rData : []);
+            fetch(`${API}/userRole`)
+                .then((r) => r.json())
+                .then((d) => setRoles(Array.isArray(d) ? d : []))
+                .catch(() => { });
         } catch (error) {
             console.error('Error fetching wholesale report data:', error);
         } finally {
@@ -191,12 +363,15 @@ const WholesalesRepo = () => {
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setExtraFilter([]);
+        setIsExtraOpen(false);
         setDirectOnly(false);
         setCurrentPage(1);
     };
     const activeCount =
-        Object.entries(filters).filter(([k, v]) => v && !['customerContact', 'srId', 'deliveredById'].includes(k)).length +
-        (directOnly ? 1 : 0);
+        Object.entries(filters).filter(([k, v]) => v && !['customerContact', 'createdByUserId', 'deliveredById'].includes(k)).length +
+        (directOnly ? 1 : 0) +
+        (extraFilter.length > 0 ? 1 : 0);
 
     const getPhoneByName = (name) =>
         customers.find((c) => getCustomerName(c).trim().toLowerCase() === (name || '').trim().toLowerCase())
@@ -210,6 +385,11 @@ const WholesalesRepo = () => {
         )?.phone ||
         '';
 
+    const getCreatorPhone = (o) =>
+        users.find((u) => o.createdById && String(u._id) === String(o.createdById))?.phone ||
+        users.find((u) => o.srId && String(u._id) === String(o.srId))?.phone ||
+        '';
+
     const getDeliveryPhone = (o) =>
         o.deliveredByPhone ||
         users.find((u) => o.deliveredById && String(u._id) === String(o.deliveredById))?.phone ||
@@ -218,39 +398,85 @@ const WholesalesRepo = () => {
         )?.phone ||
         '';
 
-    // ---------- Options ----------
-    const srOptions = useMemo(
+    // ---------- Options (database থেকে: সব customer / SR / delivery man / route) ----------
+    const customerOptions = useMemo(
         () =>
-            users
-                .filter((u) => u.role === 'SR' && (u.name || '').toLowerCase().includes(filters.sr.toLowerCase()))
-                .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
-        [users, filters.sr]
+            customers
+                .map((c) => ({
+                    key: `c-${c._id}`,
+                    title: getCustomerName(c).trim(),
+                    sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+                    raw: { name: getCustomerName(c).trim(), phone: c.contactNumber || '' },
+                }))
+                .filter((o) => o.title),
+        [customers]
     );
-    const deliveryOptions = useMemo(
-        () =>
-            users
-                .filter((u) => u.role === 'Delivery Man' && (u.name || '').toLowerCase().includes(filters.deliveredBy.toLowerCase()))
-                .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', raw: u })),
-        [users, filters.deliveredBy]
-    );
-    const routeOptions = useMemo(() => uniq(orders.map((o) => o.route)), [orders]);
 
-    const customerOptions = useMemo(() => {
-        const q = filters.customer.toLowerCase();
-        return customers
-            .filter(
-                (c) =>
-                    getCustomerName(c).toLowerCase().includes(q) ||
-                    (c.contactNumber || '').toLowerCase().includes(q)
-            )
-            .slice(0, 50)
-            .map((c) => ({
-                key: c._id,
-                title: getCustomerName(c),
-                sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
-                raw: c,
-            }));
-    }, [customers, filters.customer]);
+    const invoiceOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        orders.forEach((o) => {
+            const v = String(o.invoiceNo || o.orderNo || '').trim();
+            if (!v || seen.has(v)) return;
+            seen.add(v);
+            out.push({ key: `inv-${v}`, title: v, sub: o.customer || '', raw: v });
+        });
+        return out;
+    }, [orders]);
+
+    const roleUsers = (role) =>
+        users
+            .filter((u) => String(u.role || '').trim().toLowerCase() === role)
+            .map((u) => ({
+                key: `u-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                raw: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title);
+
+    const createdByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
+
+    const createdUserList = showCreatedUser
+        ? users
+            .filter((u) => roleKey(u.role) === roleKey(filters.createdByRole))
+            .map((u) => ({
+                key: `cu-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                raw: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title)
+        : [];
+    const deliveryOptions = useMemo(() => roleUsers('delivery man'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const routeOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        routes.forEach((r) => {
+            if (r.isActive === false || r.status === 'Inactive') return;
+            const name = String(r.routeName || r.name || '').trim();
+            if (!name || seen.has(name.toLowerCase())) return;
+            seen.add(name.toLowerCase());
+            out.push({ key: `rt-${r._id || name}`, title: name, sub: '', raw: name });
+        });
+        return out;
+    }, [routes]);
 
     // ---------- Filtering ----------
     const filteredOrders = useMemo(
@@ -277,18 +503,29 @@ const WholesalesRepo = () => {
                     const phone = (o.phone || getPhoneByName(o.customer));
                     if (phone && phone !== filters.customerContact) return false;
                 }
-                if (filters.srId) {
-                    if (String(o.srId) !== String(filters.srId)) return false;
-                } else if (filters.sr && !has(o.sr, filters.sr)) return false;
+                if (filters.createdByRole) {
+                    if (roleKey(o.createdByRole) !== roleKey(filters.createdByRole)) return false;
+                    if (roleKey(filters.createdByRole) !== 'superadmin') {
+                        if (filters.createdByUserId) {
+                            if (String(o.createdById) !== String(filters.createdByUserId)) return false;
+                        } else if (filters.createdByUser && !has(o.createdBy, filters.createdByUser)) {
+                            return false;
+                        }
+                    }
+                }
                 if (filters.deliveredById) {
                     if (String(o.deliveredById) !== String(filters.deliveredById)) return false;
                 } else if (filters.deliveredBy && !has(o.deliveredBy, filters.deliveredBy)) return false;
                 if (filters.route && !has(o.route, filters.route)) return false;
                 if (filters.status && getStatus(o) !== filters.status) return false;
+                if (extraFilter.length > 0) {
+                    const labels = extraTags(o).map((t) => t.label);
+                    if (!extraFilter.some((opt) => labels.includes(opt))) return false;
+                }
                 return true;
             }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [orders, filters, directOnly, customers]
+        [orders, filters, directOnly, customers, extraFilter]
     );
 
     // ---------- Pagination ----------
@@ -336,7 +573,7 @@ const WholesalesRepo = () => {
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1700px] mx-auto space-y-4">
+            <div className="max-w-none mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -368,14 +605,14 @@ const WholesalesRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -386,122 +623,158 @@ const WholesalesRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
-                        <div>
-                            <span className={labelCls}>Start Date</span>
-                            <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                        </div>
-                        <div>
-                            <span className={labelCls}>End Date</span>
-                            <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <div className="flex items-center justify-between">
-                                <label className={labelCls}>Invoice</label>
-                                <label className="flex items-center gap-1 text-[10px] font-semibold text-teal-700 cursor-pointer select-none mb-1.5">
-                                    <input
-                                        type="checkbox"
-                                        checked={directOnly}
-                                        onChange={(e) => {
-                                            setDirectOnly(e.target.checked);
+                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer</span>
+                                <ComboBox
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={matchOpts(customerOptions, filters.customer)}
+                                    emptyText="No customer found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, customer: o.raw.name, customerContact: o.raw.phone || '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
+                            </div>
+                            <div>
+                                <div className="flex items-center justify-between">
+                                    <span className={labelCls}>Invoice / Order No</span>
+                                    <label className="flex items-center gap-1 text-[11px] font-semibold text-teal-700 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={directOnly}
+                                            onChange={(e) => {
+                                                setDirectOnly(e.target.checked);
+                                                setCurrentPage(1);
+                                            }}
+                                            className="w-3.5 h-3.5 accent-teal-600 cursor-pointer"
+                                        />
+                                        Direct
+                                    </label>
+                                </div>
+                                <ComboBox
+                                    value={filters.invoiceNo}
+                                    placeholder="Search or select invoice..."
+                                    options={matchOpts(invoiceOptions, filters.invoiceNo)}
+                                    emptyText="No invoice found"
+                                    onType={(v) => setFilter('invoiceNo', v)}
+                                    onPick={(o) => setFilter('invoiceNo', o.raw)}
+                                    onClear={() => setFilter('invoiceNo', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Created By</span>
+                                <SelectBox
+                                    value={filters.createdByRole}
+                                    options={createdByRoleOptions}
+                                    onChange={(v) => {
+                                        setFilters((prev) => ({ ...prev, createdByRole: v, createdByUser: '', createdByUserId: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    placeholder="All"
+                                />
+                            </div>
+                            {showCreatedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.createdByRole} Name</span>
+                                    <ComboBox
+                                        value={filters.createdByUser}
+                                        placeholder={`Search or select ${filters.createdByRole}...`}
+                                        options={matchOpts(createdUserList, filters.createdByUser)}
+                                        emptyText={`No ${filters.createdByRole} found`}
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: v, createdByUserId: '' }));
                                             setCurrentPage(1);
                                         }}
-                                        className="w-3 h-3 accent-teal-600 cursor-pointer"
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: o.raw.name, createdByUserId: o.raw.id }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: '', createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
                                     />
-                                    Direct Sales
-                                </label>
+                                </div>
+                            )}
+                            <div>
+                                <span className={labelCls}>Delivered By</span>
+                                <ComboBox
+                                    value={filters.deliveredBy}
+                                    placeholder="Search or select delivery man..."
+                                    options={matchOpts(deliveryOptions, filters.deliveredBy)}
+                                    emptyText="No delivery man found"
+                                    onType={(v) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onPick={(o) => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: o.raw.name, deliveredById: o.raw.id }));
+                                        setCurrentPage(1);
+                                    }}
+                                    onClear={() => {
+                                        setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
+                                        setCurrentPage(1);
+                                    }}
+                                />
                             </div>
-                            <input
-                                type="text"
-                                name="invoiceNo"
-                                placeholder="Search invoice..."
-                                value={filters.invoiceNo}
-                                onChange={handleFilterChange}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div className="col-span-2 lg:col-span-1">
-                            <ComboField
-                                label="Customer"
-                                value={filters.customer}
-                                placeholder="Search or select customer..."
-                                options={customerOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({
-                                        ...prev,
-                                        customer: getCustomerName(o.raw),
-                                        customerContact: o.raw.contactNumber || '',
-                                    }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </div>
-                        <div>
-                            <ComboField
-                                label="SR"
-                                value={filters.sr}
-                                placeholder="Search SR..."
-                                options={srOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, sr: o.raw.name, srId: o.raw._id }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </div>
-                        <div>
-                            <ComboField
-                                label="Delivered By"
-                                value={filters.deliveredBy}
-                                placeholder="Search delivery man..."
-                                options={deliveryOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: o.raw.name, deliveredById: o.raw._id }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </div>
-                        <div>
-                            <ComboField
-                                label="Route"
-                                value={filters.route}
-                                placeholder="Search route..."
-                                options={toOpts(routeOptions, filters.route)}
-                                onType={(v) => setFilter('route', v)}
-                                onPick={(o) => setFilter('route', o.raw)}
-                                onClear={() => setFilter('route', '')}
-                            />
-                        </div>
-                        <div>
-                            <label className={labelCls}>Status</label>
-                            <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="New Order">New Order</option>
-                                <option value="Delivered">Delivered</option>
-                            </select>
+                            <div>
+                                <span className={labelCls}>Route</span>
+                                <ComboBox
+                                    value={filters.route}
+                                    placeholder="Search or select route..."
+                                    options={matchOpts(routeOptions, filters.route)}
+                                    emptyText="No route found"
+                                    onType={(v) => setFilter('route', v)}
+                                    onPick={(o) => setFilter('route', o.raw)}
+                                    onClear={() => setFilter('route', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Status</span>
+                                <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} placeholder="All" />
+                            </div>
+                            <div className="relative" ref={extraRef}>
+                                <span className={labelCls}>Extra</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsExtraOpen((p) => !p)}
+                                    className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
+                                >
+                                    <span className="truncate">
+                                        {extraFilter.length === 0 ? 'All' : extraFilter.join(', ')}
+                                    </span>
+                                    <FaChevronDown size={10} className={`shrink-0 transition-transform ${isExtraOpen ? 'rotate-180' : ''}`} />
+                                </button>
+                                {isExtraOpen && (
+                                    <div className="absolute z-40 left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-lg py-1">
+                                        {EXTRA_OPTIONS.map((opt) => (
+                                            <label key={opt} className="flex items-center gap-2.5 px-3 h-10 hover:bg-brand-50 cursor-pointer text-sm font-medium text-slate-700">
+                                                <input type="checkbox" checked={extraFilter.includes(opt)} onChange={() => handleToggleExtra(opt)} className="w-4 h-4 accent-brand-600 cursor-pointer" />
+                                                {opt}
+                                            </label>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -630,7 +903,7 @@ const WholesalesRepo = () => {
                                                         )}
                                                     </p>
                                                     <p className="text-[10px] text-slate-500 leading-tight whitespace-nowrap">
-                                                        <span className="uppercase text-slate-400 font-bold">Order: </span>
+                                                        <span className="uppercase text-slate-400 font-bold">Ord: </span>
                                                         {o.orderDate || 'N/A'}
                                                         <span className="text-slate-300"> | </span>
                                                         <span className="uppercase text-slate-400 font-bold">Del: </span>
@@ -639,15 +912,16 @@ const WholesalesRepo = () => {
                                                     {direct ? (
                                                         <span className="self-start"><DirectBadge /></span>
                                                     ) : (
-                                                        (o.sr || o.deliveredBy || o.route) && (
+                                                        (o.createdBy || o.sr || o.deliveredBy || o.route) && (
                                                             <p className="text-[10px] text-slate-500 leading-tight flex items-center gap-1 min-w-0 whitespace-nowrap">
                                                                 <span className="truncate">
-                                                                    <span className="uppercase text-slate-400 font-bold">SR: </span>
-                                                                    {o.sr || 'N/A'}
+                                                                    <span className="uppercase text-slate-400 font-bold">By: </span>
+                                                                    {o.createdBy || o.sr || 'N/A'}
+                                                                    {o.createdBy && o.createdByRole && <span className="ml-1 font-semibold text-violet-600">({o.createdByRole})</span>}
                                                                 </span>
                                                                 <span className="text-slate-300 shrink-0">|</span>
                                                                 <span className="truncate">
-                                                                    <span className="uppercase text-slate-400 font-bold">By: </span>
+                                                                    <span className="uppercase text-slate-400 font-bold">DSR: </span>
                                                                     {o.deliveredBy || 'N/A'}
                                                                 </span>
                                                                 {o.route && (
@@ -689,9 +963,23 @@ const WholesalesRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1300px] text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                            <div className="hidden md:block rounded-xl border border-slate-200 [&_th]:!px-1.5 [&_th]:!py-2 [&_th]:!text-[10px] [&_td]:!px-1.5 [&_td]:!py-2 [&_td]:!text-[11px] [&_td]:!whitespace-normal [&_td]:!break-words [&_td_.text-xs]:!text-[10.5px] [&_td_.text-\[11px\]]:!text-[10px]">
+                                <table className="w-full table-fixed text-left">
+                                    <colgroup>
+                                        <col style={{ width: '3%' }} />
+                                        <col style={{ width: '10%' }} />
+                                        <col style={{ width: '8%' }} />
+                                        <col style={{ width: '11%' }} />
+                                        <col style={{ width: '11%' }} />
+                                        <col style={{ width: '11%' }} />
+                                        <col style={{ width: '8%' }} />
+                                        <col style={{ width: '7%' }} />
+                                        <col style={{ width: '6%' }} />
+                                        <col style={{ width: '10%' }} />
+                                        <col style={{ width: '8%' }} />
+                                        <col style={{ width: '7%' }} />
+                                    </colgroup>
+                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="px-3 py-3 w-8">
                                                 <input
@@ -705,15 +993,14 @@ const WholesalesRepo = () => {
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Customer</th>
-                                            <th className="px-3 py-3">SR</th>
+                                            <th className="px-3 py-3">Created By</th>
                                             <th className="px-3 py-3">Delivered By</th>
                                             <th className="px-3 py-3">Route</th>
                                             <th className="px-3 py-3 text-right">Subtotal</th>
                                             <th className="px-3 py-3 text-right">Discount</th>
-                                            <th className="px-3 py-3">Adjustment</th>
+                                            <th className="px-3 py-3">Extra</th>
                                             <th className="px-3 py-3 text-right">Grand Total</th>
                                             <th className="px-3 py-3">Status</th>
-                                            <th className="px-3 py-3">Created By</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -736,9 +1023,9 @@ const WholesalesRepo = () => {
                                                         />
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
-                                                        <div className="font-medium">Order: {o.orderDate || 'N/A'}</div>
+                                                        <div className="font-medium">Ord: {o.orderDate || 'N/A'}</div>
                                                         <div className={`mt-0.5 ${o.deliveryDate ? '' : 'text-slate-400'}`}>
-                                                            Delivered: {o.deliveryDate || 'N/A'}
+                                                            Del: {o.deliveryDate || 'N/A'}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap">
@@ -755,20 +1042,15 @@ const WholesalesRepo = () => {
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
-                                                        {direct ? (
-                                                            <NA />
-                                                        ) : o.sr ? (
-                                                            <>
-                                                                <div>{o.sr}</div>
-                                                                {getSrPhone(o) && (
-                                                                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
-                                                                        <FiPhone className="w-3 h-3" /> {getSrPhone(o)}
-                                                                    </div>
-                                                                )}
-                                                            </>
-                                                        ) : (
-                                                            <NA />
+                                                    <td className="px-3 py-3 align-top text-xs text-slate-600">
+                                                        <div>{o.createdBy || o.sr || 'N/A'}</div>
+                                                        {o.createdBy && o.createdByRole && (
+                                                            <div className="text-[11px] font-semibold text-violet-600 mt-0.5">({o.createdByRole})</div>
+                                                        )}
+                                                        {getCreatorPhone(o) && (
+                                                            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                                                                <FiPhone className="w-3 h-3" /> {getCreatorPhone(o)}
+                                                            </div>
                                                         )}
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
@@ -796,22 +1078,8 @@ const WholesalesRepo = () => {
                                                     <td className={`px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold ${discount > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
                                                         ৳{fmt(discount)}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
-                                                        {adjLines.length === 0 ? (
-                                                            <Dash />
-                                                        ) : (
-                                                            <div className="space-y-0.5">
-                                                                {adjLines.map((l, i) => (
-                                                                    <div
-                                                                        key={i}
-                                                                        className={`text-[11px] font-bold ${l.value > 0 ? 'text-emerald-600' : 'text-rose-500'}`}
-                                                                    >
-                                                                        <span className="text-slate-500 font-semibold">{l.label}: </span>
-                                                                        {adjText(l)}
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        )}
+                                                    <td className="px-3 py-3 align-top">
+                                                        <ExtraDropdown tags={extraTags(o)} />
                                                     </td>
                                                     <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-bold text-indigo-600">
                                                         ৳{fmt(getGrandTotal(o))}
@@ -819,7 +1087,6 @@ const WholesalesRepo = () => {
                                                     <td className="px-3 py-3 align-top whitespace-nowrap">
                                                         <StatusPill status={status} />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs font-medium text-slate-600">Admin</td>
                                                 </tr>
                                             );
                                         })}

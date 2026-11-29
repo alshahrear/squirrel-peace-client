@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes, FaFilter, FaRedo } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
-import { DateInput } from '../../Product/ProductUi';
-import { ComboField, FilterPanel } from '../../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
+import { labelCls } from '../../Purchase/PurchaseUi';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -520,6 +520,21 @@ const StockPurchase = () => {
     const navigate = useNavigate();
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [showFilters, setShowFilters] = useState(false);
+    // Product / Company select options (/product, /company api theke)
+    const [companies, setCompanies] = useState([]);
+    const [productOptions, setProductOptions] = useState([]);
+
+    useEffect(() => {
+        fetch('http://localhost:5000/company')
+            .then((res) => res.json())
+            .then((data) => setCompanies(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching companies:', error));
+        fetch('http://localhost:5000/product')
+            .then((res) => res.json())
+            .then((data) => setProductOptions(Array.isArray(data) ? data : []))
+            .catch((error) => console.error('Error fetching products:', error));
+    }, []);
 
     // Sell price inline edit
     const [editingId, setEditingId] = useState(null);
@@ -866,15 +881,49 @@ const StockPurchase = () => {
     }, [stockRows]);
 
     const lc = (v) => (v || '').toString().toLowerCase();
-    const companyComboOptions = filterOptions.companies.filter(
-        (o) => lc(o.title).includes(lc(filters.company).trim()) || lc(o.raw.phone).includes(lc(filters.company).trim())
-    );
-    const productComboOptions = filterOptions.products.filter(
-        (o) => lc(o.title).includes(lc(filters.product).trim()) || lc(o.raw.company).includes(lc(filters.product).trim())
-    );
-    const batchComboOptions = filterOptions.batches.filter(
-        (o) => lc(o.title).includes(lc(filters.batchNo).trim()) || lc(o.sub).includes(lc(filters.batchNo).trim())
-    );
+    // নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
+    const getCompanyPhone = (p) =>
+        p.companyContact ||
+        companies.find((c) => (c.businessName || '').trim().toLowerCase() === (p.company || '').trim().toLowerCase())?.contactNumber ||
+        '';
+    const filteredCompanyOptions = (() => {
+        const s = lc(filters.company).trim();
+        const exact = !!s && companies.some((c) => lc(c.businessName).trim() === s);
+        return companies
+            .filter((c) => exact || !s || lc(c.businessName).includes(s) || lc(c.contactNumber).includes(s))
+            .slice(0, 200);
+    })();
+    const filteredProductOptions = (() => {
+        const s = lc(filters.product).trim();
+        const exact = !!s && productOptions.some((p) => lc(p.productName).trim() === s);
+        return productOptions
+            .filter((p) => {
+                if (!p.productName || p.isActive === false) return false;
+                return exact || !s || lc(p.productName).includes(s) || lc(p.company).includes(s) || lc(p.companyContact).includes(s);
+            })
+            .slice(0, 200);
+    })();
+    const productComboOptions = filteredProductOptions.map((p) => ({
+        key: p._id,
+        title: p.productName,
+        sub: `${p.company || 'N/A'}${getCompanyPhone(p) ? ` | ${getCompanyPhone(p)}` : ''}`,
+        raw: p,
+        value: p,
+    }));
+    const companyComboOptions = filteredCompanyOptions.map((c) => ({
+        key: c._id,
+        title: c.businessName,
+        sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
+        raw: c,
+        value: c,
+    }));
+    const batchComboOptions = (() => {
+        const s = lc(filters.batchNo).trim();
+        const exact = !!s && filterOptions.batches.some((o) => lc(o.title).trim() === s);
+        return filterOptions.batches
+            .filter((o) => exact || !s || lc(o.title).includes(s) || lc(o.sub).includes(s))
+            .slice(0, 200);
+    })();
     const activeCount = ['startDate', 'endDate', 'product', 'company', 'batchNo'].filter((k) => filters[k]).length;
 
     // Order (purchaseId) onujayi group + filter
@@ -1216,88 +1265,122 @@ const StockPurchase = () => {
             )}
             {(
                 <div className="min-h-screen p-3 sm:p-5 md:p-8">
+                    <PopStyle />
                     <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
 
                         {/* Header + totals */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
-                             <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Batch</h2>
+                            <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Batch</h2>
                         </div>
 
                         {/* Filter */}
-                        <FilterPanel activeCount={activeCount} onClear={handleClearFilters} cols="lg:grid-cols-5">
-                            <div>
-                                <span className="block text-slate-600 text-xs font-medium mb-1">Start Date</span>
-                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                            <div className="flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFilters((v) => !v)}
+                                    aria-expanded={showFilters}
+                                    className="h-10 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                                >
+                                    <FaFilter className="text-brand-600" size={13} /> Filter & Search
+                                    {activeCount > 0 && (
+                                        <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                                    )}
+                                    <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleClearFilters}
+                                    className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                >
+                                    <FaRedo size={11} /> Clear all
+                                </button>
                             </div>
-                            <div>
-                                <span className="block text-slate-600 text-xs font-medium mb-1">End Date</span>
-                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+
+                            <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                                <div>
+                                    <span className={labelCls}>Start Date</span>
+                                    <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>End Date</span>
+                                    <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Product</span>
+                                    <ComboBox
+                                        value={filters.product}
+                                        placeholder="Search or select product..."
+                                        options={productComboOptions}
+                                        emptyText="No product found"
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, product: v, company: '', companyContact: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({
+                                                ...prev,
+                                                product: o.raw.productName?.trim() || '',
+                                                company: o.raw.company?.trim() || '',
+                                                companyContact: getCompanyPhone(o.raw),
+                                            }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, product: '', company: '', companyContact: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Company</span>
+                                    <ComboBox
+                                        value={filters.company}
+                                        placeholder="Search or select company..."
+                                        options={companyComboOptions}
+                                        emptyText="No company found"
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({
+                                                ...prev,
+                                                company: o.raw.businessName,
+                                                companyContact: o.raw.contactNumber || '',
+                                                product: '',
+                                            }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Batch</span>
+                                    <ComboBox
+                                        value={filters.batchNo}
+                                        placeholder="Search or select batch..."
+                                        options={batchComboOptions}
+                                        emptyText="No batch found"
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, batchNo: v }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({ ...prev, batchNo: o.title }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, batchNo: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
                             </div>
-                            <ComboField
-                                label="Product"
-                                value={filters.product}
-                                placeholder="Search product..."
-                                options={productComboOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, product: v }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, product: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({
-                                        ...prev,
-                                        product: o.raw.name,
-                                        company: o.raw.company || '',
-                                        companyContact: o.raw.phone || '',
-                                    }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                            <ComboField
-                                label="Company"
-                                value={filters.company}
-                                placeholder="Search company..."
-                                options={companyComboOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, company: v, companyContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, company: '', companyContact: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({
-                                        ...prev,
-                                        company: o.raw.company,
-                                        companyContact: o.raw.phone || '',
-                                        product: '',
-                                    }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                            <ComboField
-                                label="Batch"
-                                value={filters.batchNo}
-                                placeholder="Search batch..."
-                                options={batchComboOptions}
-                                onType={(v) => {
-                                    setFilters((prev) => ({ ...prev, batchNo: v }));
-                                    setCurrentPage(1);
-                                }}
-                                onClear={() => {
-                                    setFilters((prev) => ({ ...prev, batchNo: '' }));
-                                    setCurrentPage(1);
-                                }}
-                                onPick={(o) => {
-                                    setFilters((prev) => ({ ...prev, batchNo: o.title }));
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </FilterPanel>
+                        </div>
 
                         {/* List card */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">

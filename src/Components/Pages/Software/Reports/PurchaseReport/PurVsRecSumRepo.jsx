@@ -1,5 +1,5 @@
 // PurVsRecSumRepo.jsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaClipboardList } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
@@ -114,6 +114,60 @@ const MiniQty = ({ line, unit, subUnit, parentMode, remaining = false }) => {
     );
 };
 
+const STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'New Order', label: 'New Order' },
+    { value: 'Received', label: 'Received' },
+    { value: 'Remaining', label: 'Received (Remaining আছে)' },
+];
+
+const REMAINING_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'has', label: 'Has' },
+    { value: 'no', label: 'No' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const OthersPill = () => (
     <span className="inline-flex items-center px-1.5 py-px rounded-full bg-amber-50 text-amber-700 text-[9.5px] font-bold whitespace-nowrap">
         Others Free
@@ -127,6 +181,7 @@ const SectionLabel = ({ children, tone }) => (
 const PurVsRecSumRepo = () => {
     const [purchases, setPurchases] = useState([]);
     const [companies, setCompanies] = useState([]);
+    const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const [currentPage, setCurrentPage] = useState(1);
@@ -139,14 +194,17 @@ const PurVsRecSumRepo = () => {
     const load = useCallback(async () => {
         try {
             setLoading(true);
-            const [pRes, cRes] = await Promise.all([
+            const [pRes, cRes, prRes] = await Promise.all([
                 fetch('http://localhost:5000/purchase'),
                 fetch('http://localhost:5000/company'),
+                fetch('http://localhost:5000/product'),
             ]);
             const pData = await pRes.json();
             const cData = await cRes.json();
+            const prData = await prRes.json();
             setPurchases(Array.isArray(pData) ? pData : []);
             setCompanies(Array.isArray(cData) ? cData : []);
+            setProducts(Array.isArray(prData) ? prData : []);
         } catch (error) {
             console.error('Error fetching report data:', error);
         } finally {
@@ -176,6 +234,7 @@ const PurVsRecSumRepo = () => {
         const dateFiltered = purchases.filter((p) => {
             if (filters.status === 'Received' && !isReceived(p)) return false;
             if (filters.status === 'New Order' && isReceived(p)) return false;
+            if (filters.status === 'Remaining' && !isReceived(p)) return false;
             if (!st && !en) return true;
             const d = parseToLocalDate(p.purchaseDate);
             if (!d) return false;
@@ -317,21 +376,29 @@ const PurVsRecSumRepo = () => {
     const productOptions = useMemo(() => {
         const s = filters.product.toLowerCase();
         const m = new Map();
-        rows.forEach((r) => {
-            if (!r.productName) return;
-            const key = `${r.productName}|${r.company || ''}|${r.phone || ''}`;
+        products.forEach((p) => {
+            const name = p.productName || p.name || '';
+            if (!name) return;
+            const company = p.company || p.companyName || p.businessName || p.supplier || '';
+            const phone =
+                p.companyContact ||
+                p.contactNumber ||
+                p.phone ||
+                phoneMapByName.get(String(company).trim().toLowerCase()) ||
+                '';
+            const key = `${p._id || name}|${company}|${phone}`;
             if (m.has(key)) return;
-            const search = `${r.productName} ${r.company || ''} ${r.phone || ''}`.toLowerCase();
+            const search = `${name} ${company} ${phone}`.toLowerCase();
             if (s && !search.includes(s)) return;
             m.set(key, {
                 key,
-                title: r.productName,
-                sub: `🏢 ${r.company || 'N/A'}${r.phone ? ` | 📞 ${r.phone}` : ''}`,
-                value: { name: r.productName, company: r.company || '', phone: r.phone || '' },
+                title: name,
+                sub: `🏢 ${company || 'N/A'}${phone ? ` | 📞 ${phone}` : ''}`,
+                value: { name, company, phone },
             });
         });
         return Array.from(m.values()).slice(0, 50);
-    }, [rows, filters.product]);
+    }, [products, filters.product, phoneMapByName]);
 
     const companyOptions = useMemo(() => {
         const s = filters.company.toLowerCase();
@@ -357,6 +424,7 @@ const PurVsRecSumRepo = () => {
             if (filters.product && !has(r.productName, filters.product)) return false;
             if (filters.company && !has(r.company, filters.company)) return false;
             if (filters.companyContact && r.phone && r.phone !== filters.companyContact) return false;
+            if (filters.status === 'Remaining' && !(r.remTotal > 0)) return false;
             if (filters.remaining === 'has' && !(r.remTotal > 0)) return false;
             if (filters.remaining === 'no' && !(r.remTotal <= 0)) return false;
             return true;
@@ -424,14 +492,14 @@ const PurVsRecSumRepo = () => {
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer lg:cursor-default"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
-                            <FaChevronDown size={10} className={`lg:hidden text-slate-400 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+                            <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
@@ -442,7 +510,7 @@ const PurVsRecSumRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} lg:grid grid-cols-2 lg:grid-cols-6 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -452,22 +520,24 @@ const PurVsRecSumRepo = () => {
                             <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
                         </div>
                         <div>
-                            <label className={labelCls}>Status</label>
-                            <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="New Order">New Order</option>
-                                <option value="Received">Received</option>
-                            </select>
+                            <span className={labelCls}>Status</span>
+                            <SelectBox
+                                value={filters.status}
+                                options={STATUS_OPTIONS}
+                                onChange={(v) => setF({ status: v })}
+                                placeholder="All"
+                            />
                         </div>
                         <div>
-                            <label className={labelCls}>Remaining</label>
-                            <select name="remaining" value={filters.remaining} onChange={handleFilterChange} className={`${inputCls} cursor-pointer`}>
-                                <option value="">All</option>
-                                <option value="has">Has</option>
-                                <option value="no">No</option>
-                            </select>
+                            <span className={labelCls}>Remaining</span>
+                            <SelectBox
+                                value={filters.remaining}
+                                options={REMAINING_OPTIONS}
+                                onChange={(v) => setF({ remaining: v })}
+                                placeholder="All"
+                            />
                         </div>
-                        <div className="col-span-2 lg:col-span-1">
+                        <div>
                             <span className={labelCls}>Product</span>
                             <ComboBox
                                 value={filters.product}
@@ -485,7 +555,7 @@ const PurVsRecSumRepo = () => {
                                 onClear={() => setF({ product: '', company: '', companyContact: '' })}
                             />
                         </div>
-                        <div className="col-span-2 lg:col-span-1">
+                        <div>
                             <span className={labelCls}>Company</span>
                             <ComboBox
                                 value={filters.company}
