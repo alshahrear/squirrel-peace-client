@@ -52,13 +52,16 @@ const EMPTY_FILTERS = {
     companyContact: '',
     customer: '',
     customerContact: '',
-    sr: '',
-    srId: '',
+    createdByRole: '',
+    createdByUser: '',
+    createdByUserId: '',
     deliveredBy: '',
     deliveredById: '',
     route: '',
     status: '',
 };
+
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
@@ -145,6 +148,7 @@ const SaleProductWiseRepo = () => {
     const [companies, setCompanies] = useState([]);
     const [products, setProducts] = useState([]);
     const [routes, setRoutes] = useState([]);
+    const [roles, setRoles] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -180,6 +184,10 @@ const SaleProductWiseRepo = () => {
             setCompanies(Array.isArray(coData) ? coData : []);
             setProducts(Array.isArray(pData) ? pData : []);
             setOrders(Array.isArray(data) ? [...data].reverse() : []);
+            fetch(`${API}/userRole`)
+                .then((r) => r.json())
+                .then((d) => setRoles(Array.isArray(d) ? d : []))
+                .catch(() => { });
         } catch (error) {
             console.error('Error fetching product wise sales data:', error);
         } finally {
@@ -205,7 +213,7 @@ const SaleProductWiseRepo = () => {
     };
     const activeCount =
         Object.entries(filters).filter(
-            ([k, v]) => v && !['companyContact', 'customerContact', 'srId', 'deliveredById'].includes(k)
+            ([k, v]) => v && !['companyContact', 'customerContact', 'createdByUserId', 'deliveredById'].includes(k)
         ).length + (directOnly ? 1 : 0);
 
     // ---------- Row build (proti product alada row) ----------
@@ -339,7 +347,34 @@ const SaleProductWiseRepo = () => {
             }))
             .filter((o) => o.title);
 
-    const srOptions = useMemo(() => roleUsers('sr'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
+    const createdByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
+
+    const createdUserList = showCreatedUser
+        ? users
+            .filter((u) => roleKey(u.role) === roleKey(filters.createdByRole))
+            .map((u) => ({
+                key: `cu-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                value: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title)
+        : [];
     const deliveryOptions = useMemo(() => roleUsers('delivery man'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const routeOpts = useMemo(() => {
@@ -423,9 +458,16 @@ const SaleProductWiseRepo = () => {
                     const phone = (o.phone || getCustomerPhone(o.customer));
                     if (phone && phone !== filters.customerContact) return false;
                 }
-                if (filters.srId) {
-                    if (String(o.srId) !== String(filters.srId)) return false;
-                } else if (filters.sr && !has(o.sr, filters.sr)) return false;
+                if (filters.createdByRole) {
+                    if (roleKey(o.createdByRole) !== roleKey(filters.createdByRole)) return false;
+                    if (roleKey(filters.createdByRole) !== 'superadmin') {
+                        if (filters.createdByUserId) {
+                            if (String(o.createdById) !== String(filters.createdByUserId)) return false;
+                        } else if (filters.createdByUser && !has(o.createdBy, filters.createdByUser)) {
+                            return false;
+                        }
+                    }
+                }
                 if (filters.deliveredById) {
                     if (String(o.deliveredById) !== String(filters.deliveredById)) return false;
                 } else if (filters.deliveredBy && !has(o.deliveredBy, filters.deliveredBy)) return false;
@@ -625,26 +667,40 @@ const SaleProductWiseRepo = () => {
                                 />
                             </div>
                             <div>
-                                <span className={labelCls}>SR</span>
-                                <ComboBox
-                                    value={filters.sr}
-                                    placeholder="Search or select SR..."
-                                    options={matchOpts(srOptions, filters.sr)}
-                                    emptyText="No SR found"
-                                    onType={(v) => {
-                                        setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
+                                <span className={labelCls}>Created By</span>
+                                <SelectBox
+                                    value={filters.createdByRole}
+                                    options={createdByRoleOptions}
+                                    onChange={(v) => {
+                                        setFilters((prev) => ({ ...prev, createdByRole: v, createdByUser: '', createdByUserId: '' }));
                                         setCurrentPage(1);
                                     }}
-                                    onPick={(o) => {
-                                        setFilters((prev) => ({ ...prev, sr: o.value.name, srId: o.value.id }));
-                                        setCurrentPage(1);
-                                    }}
-                                    onClear={() => {
-                                        setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
-                                        setCurrentPage(1);
-                                    }}
+                                    placeholder="All"
                                 />
                             </div>
+                            {showCreatedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.createdByRole} Name</span>
+                                    <ComboBox
+                                        value={filters.createdByUser}
+                                        placeholder={`Search or select ${filters.createdByRole}...`}
+                                        options={matchOpts(createdUserList, filters.createdByUser)}
+                                        emptyText={`No ${filters.createdByRole} found`}
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: v, createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: o.value.name, createdByUserId: o.value.id }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: '', createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                            )}
                             <div>
                                 <span className={labelCls}>Delivered By</span>
                                 <ComboBox

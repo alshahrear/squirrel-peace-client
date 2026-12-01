@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Phone, Mail, MapPin, Calendar, Building2, ArrowLeft, PackageX, RotateCcw } from 'lucide-react';
 import { FaChevronDown } from 'react-icons/fa';
-import { getSaleItemNetPricePerPcs } from '../../Software/Inventory/Stock/StockPurchase';
+import { getSaleItemNetPricePerPcs } from '../../Software/Inventory/Stock/StockBatch';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
 import { DateInput } from '../Product/ProductUi';
@@ -299,7 +299,7 @@ const SalesReturnDetails = () => {
                         })
                     );
 
-                    // Sell price StockPurchase.jsx er central function theke ashche
+                    // Sell price StockBatch.jsx er central function theke ashche
                     setReturnPricesPcs((data.items || []).map((item) => getSaleItemNetPricePerPcs(data, item)));
                 } else {
                     setNotFound(true);

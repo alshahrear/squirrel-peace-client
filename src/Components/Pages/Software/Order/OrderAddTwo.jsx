@@ -20,6 +20,7 @@ import {
 const TONES = {
     violet: {
         qty: 'violet',
+        qtyLabel: 'Return Qty',
         btn: 'bg-violet-600 hover:bg-violet-700',
         panel: 'bg-violet-50/50 border-violet-100',
         title: 'text-violet-800',
@@ -34,6 +35,7 @@ const TONES = {
     },
     red: {
         qty: 'red',
+        qtyLabel: 'Damage Qty',
         btn: 'bg-rose-600 hover:bg-rose-700',
         panel: 'bg-red-50/50 border-red-100',
         title: 'text-red-800',
@@ -59,7 +61,145 @@ const Switch = ({ on, onClick, onCls }) => (
 // =====================================================
 // Damage ar Return dutor table ek-i design, tai ekta shared component
 // =====================================================
-const AdjustRow = ({ item, t, c, onChange, onRemove }) => {
+// Cost (Unit / Sub) cell
+const CostUnitCell = ({ item, c, onChange }) => (
+    <td className={CELL}>
+        <MoneyInput
+            title="প্রতি Unit এর cost (edit করা যাবে)"
+            disabled={!(Number(item.unitQty) > 0)}
+            value={item.costPriceUnit}
+            onChange={(v) => onChange(item.uniqueId, 'costPriceUnit', v)}
+        />
+        <p className={`mt-1.5 text-[11px] font-semibold ${c.getUnitCost(item) > 0 ? 'text-amber-700' : 'text-slate-400'}`}>
+            ৳{c.getUnitCost(item).toFixed(2)}
+        </p>
+        {item.parentMode && (
+            <div className="mt-2">
+                <MoneyInput
+                    title="প্রতি Sub Unit এর cost (edit করা যাবে)"
+                    disabled={!(Number(item.subQty) > 0)}
+                    value={item.costPriceSub}
+                    onChange={(v) => onChange(item.uniqueId, 'costPriceSub', v)}
+                />
+                <p className={`mt-1.5 text-[11px] font-semibold ${c.getSubCost(item) > 0 ? 'text-amber-700' : 'text-slate-400'}`}>
+                    {item.subUnit}: ৳{c.getSubCost(item).toFixed(2)}
+                </p>
+            </div>
+        )}
+    </td>
+);
+
+// Cost (PCS) cell
+const CostPcsCell = ({ item, c, onChange }) => (
+    <td className={CELL}>
+        <MoneyInput
+            disabled={!(Number(item.pcsQty) > 0)}
+            value={item.costPricePcs}
+            onChange={(v) => onChange(item.uniqueId, 'costPricePcs', v)}
+        />
+        <p className={`mt-1.5 text-[11px] font-semibold ${c.getPcsCost(item) > 0 ? 'text-amber-700' : 'text-slate-400'}`}>
+            ৳{c.getPcsCost(item).toFixed(2)}
+        </p>
+    </td>
+);
+
+// Mobile card (Return Qty | Free Qty পাশাপাশি, Cost | Sell পাশাপাশি)
+const AdjustCard = ({ item, t, c, onChange, onRemove }) => {
+    const set = (field) => (v) => onChange(item.uniqueId, field, v);
+    const unit = item.unit || 'Pcs';
+    const priceBox = (label, field, qtyField, hint, hintCls) => (
+        <label className="block min-w-0">
+            <span className="flex items-center justify-between gap-1 text-[10px] font-medium text-slate-500 mb-0.5">
+                <span className="truncate">{label}</span>
+                <span className={`font-bold shrink-0 ${hintCls}`}>{hint}</span>
+            </span>
+            <MoneyInput disabled={!(Number(item[qtyField]) > 0)} value={item[field]} onChange={set(field)} />
+        </label>
+    );
+
+    return (
+        <div className={`rounded-xl border bg-white p-2 max-sm:[&_input]:!text-xs max-sm:[&_input]:!py-1.5 ${t.wrap}`}>
+            <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="min-w-0">
+                    <p className="font-bold text-[13px] text-slate-800 truncate">{item.productName}</p>
+                    <p className="text-[10px] text-slate-500 truncate">
+                        {item.company}{item.companyContact ? ` (${item.companyContact})` : ''}
+                    </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                    <div className="text-right">
+                        <p className="text-[9px] text-slate-400 leading-none">Item Total</p>
+                        <p className="text-sm font-bold text-emerald-700 tabular-nums">৳{c.getRowGross(item).toFixed(2)}</p>
+                        <p className="text-[9px] font-semibold text-slate-500 whitespace-nowrap">
+                            Cost ৳{c.getRowCost(item).toFixed(2)} - Sell ৳{c.getRowGross(item).toFixed(2)}
+                        </p>
+                    </div>
+                    <DeleteBtn onClick={() => onRemove(item.uniqueId)} />
+                </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+                {/* Return Qty */}
+                <div className={`min-w-0 rounded-lg border p-1.5 space-y-1.5 ${t.panel}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-x-1">
+                        <span className={`text-[11px] font-bold ${t.sub}`}>{t.qtyLabel}</span>
+                        <span className={`text-[10px] font-bold ${Number(item.totalQty) > 0 ? t.sub : 'text-slate-400'}`}>
+                            Total: {item.totalQty ?? 0}
+                        </span>
+                    </div>
+                    <QtyBox tone={t.qty} value={item.unitQty} unit={unit} title="Unit" onChange={set('unitQty')} />
+                    {item.parentMode && (
+                        <QtyBox sub tone={t.qty} value={item.subQty ?? ''} unit={item.subUnit} title="Sub Unit" onChange={set('subQty')} />
+                    )}
+                    <QtyBox tone={t.qty} value={item.pcsQty} unit="Pcs" title="Pcs" onChange={set('pcsQty')} />
+                </div>
+
+                {/* Free Qty */}
+                <div className="min-w-0 rounded-lg border border-emerald-100 bg-emerald-50/50 p-1.5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-1">
+                        <span className="text-[11px] font-bold text-emerald-700">Free Qty</span>
+                        <span className={`text-[10px] font-bold ${Number(item.freeQty) > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                            Total: {item.freeQty ?? 0}
+                        </span>
+                    </div>
+                    <QtyBox tone="green" value={item.freeUnitQty} unit={unit} title="Unit" onChange={set('freeUnitQty')} />
+                    {item.parentMode && (
+                        <QtyBox sub tone="green" value={item.freeSubQty ?? ''} unit={item.subUnit} title="Sub Unit" onChange={set('freeSubQty')} />
+                    )}
+                    <QtyBox tone="green" value={item.freePcsQty} unit="Pcs" title="Pcs" onChange={set('freePcsQty')} />
+                </div>
+
+                {/* Cost Price */}
+                <div className="min-w-0 rounded-lg border border-amber-100 bg-amber-50/50 p-1.5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-1">
+                        <span className="text-[11px] font-bold text-amber-700">Cost Price</span>
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white border border-amber-200 text-amber-700">
+                            ৳{c.getRowCost(item).toFixed(2)}
+                        </span>
+                    </div>
+                    {priceBox(unit, 'costPriceUnit', 'unitQty', `৳${c.getUnitCost(item).toFixed(2)}`, 'text-amber-700')}
+                    {item.parentMode && priceBox(item.subUnit || 'Sub', 'costPriceSub', 'subQty', `৳${c.getSubCost(item).toFixed(2)}`, 'text-amber-700')}
+                    {priceBox('Pcs', 'costPricePcs', 'pcsQty', `৳${c.getPcsCost(item).toFixed(2)}`, 'text-amber-700')}
+                </div>
+
+                {/* Sell Price */}
+                <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/60 p-1.5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-1">
+                        <span className="text-[11px] font-bold text-slate-700">Sell Price</span>
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white border border-slate-200 text-emerald-700">
+                            ৳{c.getRowGross(item).toFixed(2)}
+                        </span>
+                    </div>
+                    {priceBox(unit, 'sellPriceUnit', 'unitQty', `৳${c.getUnitTotal(item).toFixed(2)}`, 'text-brand-700')}
+                    {item.parentMode && priceBox(item.subUnit || 'Sub', 'sellPriceSub', 'subQty', `৳${c.getSubTotal(item).toFixed(2)}`, 'text-fuchsia-700')}
+                    {priceBox('Pcs', 'sellPricePcs', 'pcsQty', `৳${c.getPcsTotal(item).toFixed(2)}`, 'text-teal-700')}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const AdjustRow = ({ item, t, c, onChange, onRemove, showCost = false }) => {
     const set = (field) => (v) => onChange(item.uniqueId, field, v);
     const unit = item.unit || 'Pcs';
 
@@ -104,11 +244,18 @@ const AdjustRow = ({ item, t, c, onChange, onRemove }) => {
                 <QtyBox tone="green" value={item.freePcsQty} unit="Pcs" title="Pcs" onChange={set('freePcsQty')} />
             </td>
 
+            {showCost && <CostUnitCell item={item} c={c} onChange={onChange} />}
+            {showCost && <CostPcsCell item={item} c={c} onChange={onChange} />}
             <SellUnitCell item={item} c={c} onChange={onChange} />
             <SellPcsCell item={item} c={c} onChange={onChange} />
 
             <td className={`${CELL_TXT} font-bold text-emerald-700 whitespace-nowrap tabular-nums`}>
                 {c.getRowGross(item).toFixed(2)}
+                {showCost && (
+                    <div className="text-[11px] font-semibold text-slate-500">
+                        Cost {c.getRowCost(item).toFixed(2)} - Sell {c.getRowGross(item).toFixed(2)}
+                    </div>
+                )}
             </td>
 
             <td className={`${CELL} px-0.5 text-center`}>
@@ -138,6 +285,8 @@ const AdjustBlock = ({
     product,
     onItemChange,
     onItemRemove,
+    showCost = false,
+    costValue = 0,
 }) => (
     <div className="mt-8">
         <button
@@ -177,6 +326,7 @@ const AdjustBlock = ({
                     {items.length > 0 && (
                         <span className={`px-3.5 py-1 rounded-full border text-sm font-bold tabular-nums ${t.pill}`}>
                             Total Value: ৳{totalValue.toFixed(2)}
+                            {showCost && ` | Cost: ৳${(costValue || 0).toFixed(2)}`}
                         </span>
                     )}
                 </div>
@@ -235,6 +385,7 @@ const AdjustBlock = ({
                                     <p className="text-xs text-slate-500 mt-0.5 break-words">
                                         Company: {prod.company}{prod.companyContact ? ` (${prod.companyContact})` : ''}
                                         {prod.category ? ` | Category: ${prod.category}` : ''}
+                                        {product.stockHint ? product.stockHint(prod) : ''}
                                     </p>
                                 </div>
                                 {prod.sku && (
@@ -248,41 +399,45 @@ const AdjustBlock = ({
                 </div>
 
                 {items.length > 0 ? (
-                    <div className={`pa-cards relative mt-5 overflow-x-auto rounded-2xl border bg-white ${t.wrap}`}>
-                        <table className="w-full min-w-[1180px] table-fixed text-left border-collapse">
-                            <colgroup>
-                                <col style={{ width: '14%' }} />
-                                <col style={{ width: '9%' }} />
-                                <col style={{ width: '12%' }} />
-                                <col style={{ width: '8%' }} />
-                                <col style={{ width: '12%' }} />
-                                <col style={{ width: '8%' }} />
-                                <col style={{ width: '11%' }} />
-                                <col style={{ width: '9%' }} />
-                                <col style={{ width: '10%' }} />
-                                <col style={{ width: '7%' }} />
-                            </colgroup>
-                            <thead>
-                                <tr className={`border-b text-xs font-semibold ${t.head}`}>
-                                    <th className="py-3 px-2">Product Name</th>
-                                    <th className="py-3 px-2">Company</th>
-                                    <th className="py-3 px-2">Unit Qty</th>
-                                    <th className="py-3 px-2">PCS Qty</th>
-                                    <th className="py-3 px-2">Free Unit</th>
-                                    <th className="py-3 px-2">Free PCS</th>
-                                    <th className="py-3 px-2">Sell ({unitLabelOf(items)})</th>
-                                    <th className="py-3 px-2">Sell (PCS)</th>
-                                    <th className="py-3 px-2">Item Total</th>
-                                    <th className="py-3 px-1 text-center"><span className="sr-only">Action</span></th>
-                                </tr>
-                            </thead>
-                            <tbody className={`divide-y text-sm ${t.divide}`}>
+                    <>
+                        {showCost && (
+                            <div className="md:hidden mt-5 space-y-2">
                                 {items.map((item) => (
-                                    <AdjustRow key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} />
+                                    <AdjustCard key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} />
                                 ))}
-                            </tbody>
-                        </table>
-                    </div>
+                            </div>
+                        )}
+                        <div className={`pa-cards relative mt-5 overflow-x-auto rounded-2xl border bg-white ${t.wrap} ${showCost ? 'hidden md:block' : ''}`}>
+                            <table className={`w-full table-fixed text-left border-collapse ${showCost ? 'min-w-[1500px]' : 'min-w-[1180px]'}`}>
+                                <colgroup>
+                                    {(showCost ? [12, 8, 10, 7, 10, 7, 9, 7, 9, 7, 9, 5] : [14, 9, 12, 8, 12, 8, 11, 9, 10, 7]).map((w, i) => (
+                                        <col key={i} style={{ width: `${w}%` }} />
+                                    ))}
+                                </colgroup>
+                                <thead>
+                                    <tr className={`border-b text-xs font-semibold ${t.head}`}>
+                                        <th className="py-3 px-2">Product Name</th>
+                                        <th className="py-3 px-2">Company</th>
+                                        <th className="py-3 px-2">Unit Qty</th>
+                                        <th className="py-3 px-2">PCS Qty</th>
+                                        <th className="py-3 px-2">Free Unit</th>
+                                        <th className="py-3 px-2">Free PCS</th>
+                                        {showCost && <th className="py-3 px-2">Cost ({unitLabelOf(items)})</th>}
+                                        {showCost && <th className="py-3 px-2">Cost (PCS)</th>}
+                                        <th className="py-3 px-2">Sell ({unitLabelOf(items)})</th>
+                                        <th className="py-3 px-2">Sell (PCS)</th>
+                                        <th className="py-3 px-2">Item Total</th>
+                                        <th className="py-3 px-1 text-center"><span className="sr-only">Action</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody className={`divide-y text-sm ${t.divide}`}>
+                                    {items.map((item) => (
+                                        <AdjustRow key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} showCost={showCost} />
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 ) : (
                     <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white/60 py-8 px-4 text-center text-sm text-slate-400">
                         No product added yet. Select a product above.
@@ -310,7 +465,9 @@ export const ReturnSection = ({ c }) => (
         toAdjust={c.addReturnToAdjustment}
         setToAdjust={c.setAddReturnToAdjustment}
         adjustLabel="Add to the Return Adjustment"
+        showCost
         totalValue={c.returnTotalValue}
+        costValue={c.returnCostValue}
         company={{
             search: c.returnSearch.company,
             setSearch: (text) => c.setReturnSearch((prev) => ({ ...prev, company: text })),
@@ -327,6 +484,7 @@ export const ReturnSection = ({ c }) => (
         }}
         product={{
             label: 'Select Return Product',
+            stockHint: (p) => (c.hasStockInvoice(p) ? '' : ' | ❌ Stock এ নেই'),
             search: c.returnSearch.product,
             setSearch: (text) => c.setReturnSearch((prev) => ({ ...prev, product: text })),
             onSelect: c.handleAddReturnProduct,
@@ -355,7 +513,9 @@ export const DamageSection = ({ c }) => (
         toAdjust={c.addDamageToAdjustment}
         setToAdjust={c.setAddDamageToAdjustment}
         adjustLabel="Add to the Damage Adjustment"
+        showCost
         totalValue={c.damageTotalValue}
+        costValue={c.damageCostValue}
         company={{
             search: c.damageSearch.company,
             setSearch: (text) => c.setDamageSearch((prev) => ({ ...prev, company: text })),

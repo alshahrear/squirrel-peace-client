@@ -116,8 +116,9 @@ const EMPTY_FILTERS = {
     method: '',
     account: '',
     dueStatus: '',
-    sr: '',
-    srId: '',
+    createdByRole: '',
+    createdByUser: '',
+    createdByUserId: '',
     deliveredBy: '',
     deliveredById: '',
     route: '',
@@ -125,6 +126,8 @@ const EMPTY_FILTERS = {
 };
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const Dash = () => <span className="text-slate-300">—</span>;
 
@@ -218,6 +221,7 @@ const SaleCustomerLedgerRepo = () => {
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
     const [routes, setRoutes] = useState([]);
+    const [roles, setRoles] = useState([]);
     const [investments, setInvestments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -248,6 +252,10 @@ const SaleCustomerLedgerRepo = () => {
             const iData = await iRes.json().catch(() => []);
             setRoutes(Array.isArray(rData) ? rData : []);
             setInvestments(Array.isArray(iData) ? iData : []);
+            fetch(`${API}/userRole`)
+                .then((r) => r.json())
+                .then((d) => setRoles(Array.isArray(d) ? d : []))
+                .catch(() => { });
             const sData = await sRes.json().catch(() => []);
             const cData = await cRes.json().catch(() => []);
             const uData = await uRes.json().catch(() => []);
@@ -287,7 +295,7 @@ const SaleCustomerLedgerRepo = () => {
         Object.entries(filters).filter(
             ([k, v]) =>
                 v &&
-                !['customerContact', 'srId', 'deliveredById'].includes(k) &&
+                !['customerContact', 'createdByUserId', 'deliveredById'].includes(k) &&
                 !(k === 'status' && v === 'Delivered')
         ).length + (directOnly ? 1 : 0);
 
@@ -354,6 +362,9 @@ const SaleCustomerLedgerRepo = () => {
                     deliveredBy: o.deliveredBy || '',
                     deliveredById: o.deliveredById || '',
                     route: o.route || '',
+                    createdBy: o.createdBy || '',
+                    createdById: o.createdById || '',
+                    createdByRole: o.createdByRole || '',
                     direct: o.directSales === true,
                     status,
                     method: o.paymentMethod || '',
@@ -390,6 +401,9 @@ const SaleCustomerLedgerRepo = () => {
                             deliveredBy: order.deliveredBy || '',
                             deliveredById: order.deliveredById || '',
                             route: order.route || '',
+                            createdBy: order.createdBy || '',
+                            createdById: order.createdById || '',
+                            createdByRole: order.createdByRole || '',
                             direct: order.directSales === true,
                             status: '',
                         },
@@ -478,6 +492,9 @@ const SaleCustomerLedgerRepo = () => {
                             deliveredBy: s.deliveredBy || '',
                             deliveredById: s.deliveredById || '',
                             route: s.route || '',
+                            createdBy: s.createdBy || '',
+                            createdById: s.createdById || '',
+                            createdByRole: s.createdByRole || '',
                             direct: s.directSales === true,
                             status: '',
                         },
@@ -552,7 +569,34 @@ const SaleCustomerLedgerRepo = () => {
             }))
             .filter((o) => o.title);
 
-    const srOptions = useMemo(() => roleUsers('sr'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
+    const createdByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
+
+    const createdUserList = showCreatedUser
+        ? users
+            .filter((u) => roleKey(u.role) === roleKey(filters.createdByRole))
+            .map((u) => ({
+                key: `cu-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                value: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title)
+        : [];
     const deliveryOptions = useMemo(() => roleUsers('delivery man'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const routeOptions = useMemo(() => {
@@ -618,9 +662,16 @@ const SaleCustomerLedgerRepo = () => {
                 if (filters.dueStatus === 'Due' && !(r.pay > 0 || r.get > 0)) return false;
                 if (filters.dueStatus === 'NoDue' && (r.pay > 0 || r.get > 0)) return false;
                 if (directOnly && !r.direct) return false;
-                if (filters.srId) {
-                    if (String(r.srId) !== String(filters.srId)) return false;
-                } else if (filters.sr && !r.sr?.toLowerCase().includes(filters.sr.toLowerCase())) return false;
+                if (filters.createdByRole) {
+                    if (roleKey(r.createdByRole) !== roleKey(filters.createdByRole)) return false;
+                    if (roleKey(filters.createdByRole) !== 'superadmin') {
+                        if (filters.createdByUserId) {
+                            if (String(r.createdById) !== String(filters.createdByUserId)) return false;
+                        } else if (filters.createdByUser && !has(r.createdBy, filters.createdByUser)) {
+                            return false;
+                        }
+                    }
+                }
                 if (filters.deliveredById) {
                     if (String(r.deliveredById) !== String(filters.deliveredById)) return false;
                 } else if (filters.deliveredBy && !r.deliveredBy?.toLowerCase().includes(filters.deliveredBy.toLowerCase())) return false;
@@ -809,26 +860,40 @@ const SaleCustomerLedgerRepo = () => {
                                 />
                             </div>
                             <div>
-                                <span className={labelCls}>SR</span>
-                                <ComboBox
-                                    value={filters.sr}
-                                    placeholder="Search or select SR..."
-                                    options={matchOpts(srOptions, filters.sr)}
-                                    emptyText="No SR found"
-                                    onType={(v) => {
-                                        setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
+                                <span className={labelCls}>Created By</span>
+                                <SelectBox
+                                    value={filters.createdByRole}
+                                    options={createdByRoleOptions}
+                                    onChange={(v) => {
+                                        setFilters((prev) => ({ ...prev, createdByRole: v, createdByUser: '', createdByUserId: '' }));
                                         setCurrentPage(1);
                                     }}
-                                    onPick={(o) => {
-                                        setFilters((prev) => ({ ...prev, sr: o.value.name, srId: o.value.id }));
-                                        setCurrentPage(1);
-                                    }}
-                                    onClear={() => {
-                                        setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
-                                        setCurrentPage(1);
-                                    }}
+                                    placeholder="All"
                                 />
                             </div>
+                            {showCreatedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.createdByRole} Name</span>
+                                    <ComboBox
+                                        value={filters.createdByUser}
+                                        placeholder={`Search or select ${filters.createdByRole}...`}
+                                        options={matchOpts(createdUserList, filters.createdByUser)}
+                                        emptyText={`No ${filters.createdByRole} found`}
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: v, createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: o.value.name, createdByUserId: o.value.id }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: '', createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                            )}
                             <div>
                                 <span className={labelCls}>Delivered By</span>
                                 <ComboBox

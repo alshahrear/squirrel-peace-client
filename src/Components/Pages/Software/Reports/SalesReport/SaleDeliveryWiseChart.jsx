@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaChartLine, FaTags } from 'react-icons/fa';
 import { FiPhone, FiBriefcase } from 'react-icons/fi';
-import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
 const API = 'http://localhost:5000';
 
@@ -66,11 +66,14 @@ const EMPTY_FILTERS = {
     companyContact: '',
     deliveredBy: '',
     deliveredById: '',
-    sr: '',
-    srId: '',
+    createdByRole: '',
+    createdByUser: '',
+    createdByUserId: '',
     route: '',
     status: 'Mix',
 };
+
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
@@ -148,7 +151,7 @@ const QtyCell = ({ lines, unit, subUnit, parentMode, small = false }) => (
     </div>
 );
 
-const SaleDateWiseTopChart = () => {
+const SaleDeliveryWiseChart = () => {
     const location = useLocation();
 
     const [orders, setOrders] = useState([]);
@@ -156,6 +159,7 @@ const SaleDateWiseTopChart = () => {
     const [users, setUsers] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [routes, setRoutes] = useState([]);
+    const [roles, setRoles] = useState([]);
     const [isPriceView, setIsPriceView] = useState(false);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -189,8 +193,12 @@ const SaleDateWiseTopChart = () => {
             setUsers(Array.isArray(uData) ? uData : []);
             setOrders(Array.isArray(sData) ? sData : []);
             setProducts(Array.isArray(pData) ? pData : []);
+            fetch(`${API}/userRole`)
+                .then((r) => r.json())
+                .then((d) => setRoles(Array.isArray(d) ? d : []))
+                .catch(() => { });
         } catch (error) {
-            console.error('Error fetching date wise top chart data:', error);
+            console.error('Error fetching Delivery Wise Chart data:', error);
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -215,7 +223,7 @@ const SaleDateWiseTopChart = () => {
     const activeCount =
         Object.entries(filters).filter(
             ([k, v]) =>
-                v && !(k === 'status' && v === 'Mix') && !['companyContact', 'srId', 'deliveredById'].includes(k)
+                v && !(k === 'status' && v === 'Mix') && !['companyContact', 'createdByUserId', 'deliveredById'].includes(k)
         ).length + (directOnly ? 1 : 0);
 
     // New Order => order date, Delivered => delivery date, Mix/All => order date
@@ -223,9 +231,16 @@ const SaleDateWiseTopChart = () => {
         () =>
             orders.filter((o) => {
                 if (directOnly && !o.directSales) return false;
-                if (filters.srId) {
-                    if (String(o.srId) !== String(filters.srId)) return false;
-                } else if (filters.sr && !has(o.sr, filters.sr)) return false;
+                if (filters.createdByRole) {
+                    if (roleKey(o.createdByRole) !== roleKey(filters.createdByRole)) return false;
+                    if (roleKey(filters.createdByRole) !== 'superadmin') {
+                        if (filters.createdByUserId) {
+                            if (String(o.createdById) !== String(filters.createdByUserId)) return false;
+                        } else if (filters.createdByUser && !has(o.createdBy, filters.createdByUser)) {
+                            return false;
+                        }
+                    }
+                }
                 if (filters.route && !has(o.route, filters.route)) return false;
                 if (filters.deliveredById) {
                     if (!isDelivered(o) || String(o.deliveredById) !== String(filters.deliveredById)) return false;
@@ -434,7 +449,34 @@ const SaleDateWiseTopChart = () => {
             .filter((o) => o.title);
 
     const deliveredByOptions = useMemo(() => roleUsers('delivery man'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
-    const srOptions = useMemo(() => roleUsers('sr'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
+    const createdByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
+
+    const createdUserList = showCreatedUser
+        ? users
+            .filter((u) => roleKey(u.role) === roleKey(filters.createdByRole))
+            .map((u) => ({
+                key: `cu-${u._id}`,
+                title: (u.name || '').trim(),
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                value: { name: (u.name || '').trim(), id: String(u._id) },
+            }))
+            .filter((o) => o.title)
+        : [];
 
     const routeOpts = useMemo(() => {
         const seen = new Set();
@@ -523,7 +565,7 @@ const SaleDateWiseTopChart = () => {
                             <FaChartLine size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Date Wise Top Chart</h1>
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Delivery Wise Chart</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 একই তারিখে একই product (company সহ) একসাথে দেখাবে — মোট Qty, Subtotal, Discount এবং Grand Total
                             </p>
@@ -644,26 +686,40 @@ const SaleDateWiseTopChart = () => {
                                 />
                             </div>
                             <div>
-                                <span className={labelCls}>SR</span>
-                                <ComboBox
-                                    value={filters.sr}
-                                    placeholder="Search or select SR..."
-                                    options={matchOpts(srOptions, filters.sr)}
-                                    emptyText="No SR found"
-                                    onType={(v) => {
-                                        setFilters((prev) => ({ ...prev, sr: v, srId: '' }));
+                                <span className={labelCls}>Created By</span>
+                                <SelectBox
+                                    value={filters.createdByRole}
+                                    options={createdByRoleOptions}
+                                    onChange={(v) => {
+                                        setFilters((prev) => ({ ...prev, createdByRole: v, createdByUser: '', createdByUserId: '' }));
                                         setCurrentPage(1);
                                     }}
-                                    onPick={(o) => {
-                                        setFilters((prev) => ({ ...prev, sr: o.value.name, srId: o.value.id }));
-                                        setCurrentPage(1);
-                                    }}
-                                    onClear={() => {
-                                        setFilters((prev) => ({ ...prev, sr: '', srId: '' }));
-                                        setCurrentPage(1);
-                                    }}
+                                    placeholder="All"
                                 />
                             </div>
+                            {showCreatedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.createdByRole} Name</span>
+                                    <ComboBox
+                                        value={filters.createdByUser}
+                                        placeholder={`Search or select ${filters.createdByRole}...`}
+                                        options={matchOpts(createdUserList, filters.createdByUser)}
+                                        emptyText={`No ${filters.createdByRole} found`}
+                                        onType={(v) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: v, createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: o.value.name, createdByUserId: o.value.id }));
+                                            setCurrentPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setFilters((prev) => ({ ...prev, createdByUser: '', createdByUserId: '' }));
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                            )}
                             <div>
                                 <span className={labelCls}>Route</span>
                                 <ComboBox
@@ -703,7 +759,7 @@ const SaleDateWiseTopChart = () => {
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Top Chart</span>
-                            <span className="hidden sm:inline">Date Wise Top Chart</span>
+                            <span className="hidden sm:inline">Delivery Wise Chart</span>
                         </h2>
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filteredRows.length} of {rows.length}
@@ -927,4 +983,4 @@ const SaleDateWiseTopChart = () => {
     );
 };
 
-export default SaleDateWiseTopChart;
+export default SaleDeliveryWiseChart;

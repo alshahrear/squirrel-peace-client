@@ -62,7 +62,6 @@ import DamageReturnAdd from "../Components/Pages/Software/Inventory/Damage/Damag
 import DamageReturnDetails from "../Components/Pages/Software/Inventory/Damage/DamageReturnDetails";
 import StockAll from "../Components/Pages/Software/Inventory/Stock/StockAll";
 import StockProducts from "../Components/Pages/Software/Inventory/Stock/StockProducts";
-import StockPurchase from "../Components/Pages/Software/Inventory/Stock/StockPurchase";
 import StockAdjustment from "../Components/Pages/Software/Inventory/Stock/StockAdjustment";
 import StockAlert from "../Components/Pages/Software/Inventory/Stock/StockAlert";
 import StockAdjustmentForm from "../Components/Pages/Software/Inventory/Stock/StockAdjustmentForm";
@@ -96,6 +95,7 @@ import PurchaseAll from "../Components/Pages/Software/Purchase/PurchaseAll";
 import SalesAll from "../Components/Pages/Software/Sales/SalesAll";
 import AccountAll from "../Components/Pages/Software/Account/AccountAll";
 import ImpersonateLogin from "../hooks/ImpersonateLogin";
+import StockBatch from "../Components/Pages/Software/Inventory/Stock/StockBatch";
 
 export const router = createBrowserRouter([
   {
@@ -266,8 +266,8 @@ export const router = createBrowserRouter([
                 element: <StockProducts></StockProducts>
               },
               {
-                path: "/stock-purchase",
-                element: <StockPurchase></StockPurchase>
+                path: "/stock-batch",
+                element: <StockBatch></StockBatch>
               },
               {
                 path: "/stock-adjustment",

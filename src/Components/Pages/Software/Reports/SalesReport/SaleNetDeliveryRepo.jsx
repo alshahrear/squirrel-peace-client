@@ -506,7 +506,7 @@ const SaleNetDeliveryRepo = () => {
                         <div className="min-w-0">
                             <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Net Delivery Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
-                                শুধু Delivered order — Delivery date, Company, Product, Route ও Delivery Man একই হলে এক row তে দেখাবে। Order এর তুলনায় কম Delivery হলে সেটা Return Qty ও Return Amount হিসেবে বাদ যাবে
+                                Delivered order — Date, Company, Product, Route ও Delivery Man একই হলে এক row। কম Delivery = Return।
                             </p>
                         </div>
                     </div>
@@ -807,8 +807,8 @@ const SaleNetDeliveryRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1300px] text-left text-sm">
+                            <div className="hidden md:block overflow-hidden rounded-xl border border-slate-200">
+                                <table className="w-full table-auto text-left text-[11px] xl:text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!whitespace-normal [&_td]:!whitespace-normal">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-8">
@@ -826,9 +826,9 @@ const SaleNetDeliveryRepo = () => {
                                             <th className="px-3 py-3">Delivered By</th>
                                             <th className="px-3 py-3">Route</th>
                                             <th className="px-3 py-3">Order Qty</th>
-                                            <th className="px-3 py-3 text-right">Grand Total</th>
+                                            <th className="px-3 py-3 text-right">Total</th>
                                             <th className="px-3 py-3">Return Qty</th>
-                                            <th className="px-3 py-3 text-right">Return Amount</th>
+                                            <th className="px-3 py-3 text-right">Ret. Amount</th>
                                             <th className="px-3 py-3">Net Qty</th>
                                             <th className="px-3 py-3 text-right">Net Amount</th>
                                         </tr>

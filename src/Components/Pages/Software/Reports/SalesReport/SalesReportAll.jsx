@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FaFileInvoice, FaBoxes, FaChartBar, FaListOl, FaBookOpen, FaUndoAlt, FaUserTag, FaTruck, FaMoneyBillWave, FaUserTie, FaCalendarDay } from 'react-icons/fa';
 import WholesalesRepo from './WholesalesRepo';
 import SaleProductWiseRepo from './SaleProductWiseRepo';
-import SaleDateWiseTopChart from './SaleDateWiseTopChart';
+import SaleDateWiseTopChart from './SaleDeliveryWiseChart';
 import SaleNetDeliveryRepo from './SaleNetDeliveryRepo';
 import SalesTopSheet from './SalesTopSheet';
 import SaleCustomerLedgerRepo from './SaleCustomerLedgerRepo';
@@ -19,7 +19,7 @@ const ALL_TABS = [
     { key: 'todaysale', label: 'Todays Sale', icon: FaCalendarDay },
     { key: 'customerinvoice', label: 'Customer Invoice Summary', icon: FaUserTag },
     { key: 'productwise', label: 'Product Wise Sales', icon: FaBoxes },
-    { key: 'datewisetop', label: 'Date Wise Top Chart', icon: FaChartBar },
+    { key: 'datewisetop', label: 'Delivery Wise Chart', icon: FaChartBar },
     { key: 'netdelivery', label: 'Net Delivery', icon: FaTruck },
     { key: 'salestopsheet', label: 'Sales Top Sheet', icon: FaListOl },
     { key: 'customerledger', label: 'Customer Ledger', icon: FaBookOpen },

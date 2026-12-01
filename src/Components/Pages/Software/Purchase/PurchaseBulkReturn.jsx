@@ -3,7 +3,7 @@ import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaPlus, FaTimes, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
-import { getBatchCostPerPcs } from '../../Software/Inventory/Stock/StockPurchase';
+import { getBatchCostPerPcs } from '../../Software/Inventory/Stock/StockBatch';
 import useCan from '../../../../hooks/useCan';
 import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
 import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';

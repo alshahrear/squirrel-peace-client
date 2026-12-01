@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { FaChevronDown } from 'react-icons/fa';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { getBatchCostPerPcs } from '../../../Software/Inventory/Stock/StockPurchase';
+import { getBatchCostPerPcs } from '../../../Software/Inventory/Stock/StockBatch';
 import { fetchAccountBalance } from '../../../Software/Account/AccountBalance';
 import useCan from '../../../../../hooks/useCan';
 import { DateInput } from '../../Product/ProductUi';
@@ -63,6 +63,10 @@ const buildItem = (product) => {
         sellPriceUnit: roundTo2(sellingPrice * pcsPerUnit),
         sellPriceSub: isParent ? roundTo2(sellingPrice * pcsPerSub) : '',
 
+        costPricePcs: Number(product.purchasePrice) || 0,
+        costPriceUnit: roundTo2((Number(product.purchasePrice) || 0) * pcsPerUnit),
+        costPriceSub: isParent ? roundTo2((Number(product.purchasePrice) || 0) * pcsPerSub) : '',
+
         unit: isParent ? product.parentUnit : (product.unit || 'Pcs'),
         parentMode: isParent,
         subUnit: isParent ? (product.subUnit || '') : '',
@@ -121,6 +125,28 @@ const applyItemChange = (item, field, value) => {
             freeUnitQty: newFreeUnitQty || '',
             freePcsQty: newFreePcsQty || '',
             freeQty: newFreeUnitQty * ppu + newFreePcsQty,
+        };
+    }
+
+    if (field === 'costPriceUnit') {
+        const v = value === '' ? 0 : Number(value) || 0;
+        const ppu = Number(item.pcsPerUnit) || 1;
+        const pps = Number(item.pcsPerSub) || 0;
+        return {
+            ...item,
+            costPriceUnit: value,
+            costPricePcs: roundTo2(v / ppu),
+            ...(item.parentMode ? { costPriceSub: roundTo2((v / ppu) * pps) } : {}),
+        };
+    }
+
+    if (field === 'costPriceSub') {
+        const v = value === '' ? 0 : Number(value) || 0;
+        const pps = Number(item.pcsPerSub) || 1;
+        return {
+            ...item,
+            costPriceSub: value,
+            costPricePcs: value === '' ? '' : roundTo2(v / pps),
         };
     }
 
@@ -218,6 +244,11 @@ const getPcsTotal = (i) => (Number(i.pcsQty) || 0) * (Number(i.sellPricePcs) || 
 const getSubTotal = (i) => (Number(i.subQty) || 0) * (Number(i.sellPriceSub) || 0);
 const getRowGross = (i) => getUnitTotal(i) + getSubTotal(i) + getPcsTotal(i);
 
+const getUnitCost = (i) => (Number(i.unitQty) || 0) * (Number(i.costPriceUnit) || 0);
+const getSubCost = (i) => (Number(i.subQty) || 0) * (Number(i.costPriceSub) || 0);
+const getPcsCost = (i) => (Number(i.pcsQty) || 0) * (Number(i.costPricePcs) || 0);
+const getRowCost = (i) => getUnitCost(i) + getSubCost(i) + getPcsCost(i);
+
 // Stock er batch (FIFO) onujayi main qty er cost hisab
 const getCostBreakdown = (stock, qty) => {
     let remaining = Number(qty) || 0;
@@ -239,28 +270,34 @@ const getCostBreakdown = (stock, qty) => {
     return lines;
 };
 
-// price input with small total badge
-const PriceField = ({ label, total, tone, value, disabled, onChange }) => (
-    <label className="block min-w-0">
-        <span className="flex flex-wrap items-center justify-between gap-x-1 text-[10px] sm:text-[11px] font-medium text-slate-500 mb-0.5 sm:mb-1">
-            <span className="truncate">{label}</span>
-            <span className={`px-1.5 rounded text-[10px] font-bold whitespace-nowrap ${total > 0 ? tone : 'bg-slate-100 text-slate-400'}`}>
-                ৳{total.toFixed(2)}
+const priceOk = (v) => /^\d*\.?\d{0,2}$/.test(v);
+
+// ---------- Small price field ----------
+const PriceField = ({ label, value, onChange, disabled, hint, tone = 'slate' }) => {
+    const tones = {
+        slate: 'text-slate-500',
+        brand: 'text-brand-700',
+        fuchsia: 'text-fuchsia-700',
+        teal: 'text-teal-700',
+    };
+    return (
+        <label className="block min-w-0">
+            <span className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-medium text-slate-500 mb-0.5 sm:mb-1">
+                <span className="truncate">{label}</span>
+                <span className={`font-bold shrink-0 ${tones[tone]}`}>{hint}</span>
             </span>
-        </span>
-        <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.01"
-            placeholder="0"
-            disabled={disabled}
-            value={value}
-            onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && onChange(e.target.value)}
-            className={`${inputCls} !py-1.5 sm:!py-2.5 !px-2`}
-        />
-    </label>
-);
+            <input
+                type="text"
+                inputMode="decimal"
+                placeholder="0"
+                disabled={disabled}
+                value={value ?? ''}
+                onChange={(e) => priceOk(e.target.value) && onChange(e.target.value)}
+                className={`${inputCls} !py-1.5 sm:!py-2.5 !px-2`}
+            />
+        </label>
+    );
+};
 
 const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled = false }) => {
     const [open, setOpen] = useState(false);
@@ -508,7 +545,7 @@ const DamageStockAdd = () => {
         load('category', setCategories, (c) => c.isActive === true);
         load('product', setProducts);
         load('user', setDeliveryMen);
-        // Cost StockPurchase.jsx er central function (getBatchCostPerPcs) theke ashbe
+        // Cost StockBatch.jsx er central function (getBatchCostPerPcs) theke ashbe
         Promise.all([
             fetch(`http://localhost:5000/bulk-return-stock${editId ? `?excludeDamageId=${editId}` : ''}`).then((r) => r.json()),
             fetch('http://localhost:5000/stock-purchase').then((r) => r.json()).catch(() => []),
@@ -708,6 +745,7 @@ const DamageStockAdd = () => {
             : roundTo2(getRowGross(item));
     const subTotal = roundTo2(items.reduce((t, i) => t + getItemAmount(i), 0));
     const damageAmount = subTotal;
+    const damageCostAmount = isStockMode ? damageAmount : roundTo2(items.reduce((t, i) => t + getRowCost(i), 0));
 
     useEffect(() => {
         if (!paymentAmountTouched) setPaymentAmount(roundTo2(damageAmount));
@@ -953,6 +991,14 @@ const DamageStockAdd = () => {
             freeQty: Number(i.freeQty) || 0,
             itemTotal: getItemAmount(i),
             costBreakdown: isStockMode ? getItemBreakdown(i) : [],
+            ...(isStockMode
+                ? {}
+                : {
+                    costPricePcs: roundTo2(i.costPricePcs),
+                    costPriceUnit: roundTo2(i.costPriceUnit),
+                    costPriceSub: roundTo2(i.costPriceSub),
+                    itemCostTotal: roundTo2(getRowCost(i)),
+                }),
         }));
 
         const payload = {
@@ -971,6 +1017,7 @@ const DamageStockAdd = () => {
             payment: paymentData,
             items: itemsPayload,
             damageAmount,
+            ...(isStockMode ? {} : { damageCostAmount }),
             note,
         };
 
@@ -1156,6 +1203,11 @@ const DamageStockAdd = () => {
                                             <div className="text-right">
                                                 <p className="text-[11px] text-slate-400">{isStockMode ? 'Cost Total' : 'Item Total'}</p>
                                                 <p className="font-bold text-emerald-700">{rowGross.toFixed(2)}</p>
+                                                {!isStockMode && (
+                                                    <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                                        Cost ৳{getRowCost(item).toFixed(2)} - Sell ৳{rowGross.toFixed(2)}
+                                                    </p>
+                                                )}
                                             </div>
                                             <button
                                                 type="button"
@@ -1168,65 +1220,123 @@ const DamageStockAdd = () => {
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                                        {/* Main */}
+                                    <div className={`grid grid-cols-2 gap-1.5 sm:gap-3 ${isStockMode ? '' : 'xl:grid-cols-4'}`}>
+                                        {/* Main qty */}
                                         <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
-                                            <p className="text-[11px] sm:text-xs font-bold text-brand-700 mb-1.5">
-                                                Main · Total {item.totalQty}
-                                                {isStockMode && <span className="ml-1 text-slate-500 font-semibold">· Stock {st ? st.paid : '...'}</span>}
-                                            </p>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
+                                                <span className="text-xs font-bold text-brand-700">
+                                                    Main Qty
+                                                    {isStockMode && <span className="ml-1 text-slate-500 font-semibold">· Stock {st ? st.paid : '...'}</span>}
+                                                </span>
+                                                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${Number(item.totalQty) > 0 ? 'bg-brand-100 text-brand-700' : 'bg-slate-100 text-slate-400'}`}>
+                                                    Total: {item.totalQty} pcs
+                                                </span>
+                                            </div>
+                                            <div className={`grid ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 sm:gap-2`}>
                                                 <QtyField label={unitLabel} value={item.unitQty} onChange={num(id, 'unitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num(id, 'subQty')} />}
                                                 <QtyField label="Pcs" value={item.pcsQty} onChange={num(id, 'pcsQty')} />
                                             </div>
                                         </div>
 
-                                        {/* Free */}
+                                        {/* Free qty */}
                                         <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
-                                            <p className="text-[11px] sm:text-xs font-bold text-emerald-700 mb-1.5">
-                                                Free · Total {item.freeQty}
-                                                {isStockMode && <span className="ml-1 text-slate-500 font-semibold">· Stock {st ? st.free : '...'}</span>}
-                                            </p>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
+                                                <span className="text-xs font-bold text-emerald-700">
+                                                    Free Qty
+                                                    {isStockMode && <span className="ml-1 text-slate-500 font-semibold">· Stock {st ? st.free : '...'}</span>}
+                                                </span>
+                                                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${Number(item.freeQty) > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
+                                                    Total: {item.freeQty} pcs
+                                                </span>
+                                            </div>
+                                            <div className={`grid ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 sm:gap-2`}>
                                                 <QtyField label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
                                                 {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
                                                 <QtyField label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
                                             </div>
                                         </div>
-                                    </div>
 
-                                    {/* Sell price (customer mode) */}
-                                    {!isStockMode && (
-                                        <div className={`mt-2 sm:mt-3 grid ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 sm:gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-2 sm:p-3`}>
-                                            <PriceField
-                                                label={`Sell Price (${unitLabel})`}
-                                                total={getUnitTotal(item)}
-                                                tone="bg-brand-100 text-brand-700"
-                                                value={item.sellPriceUnit}
-                                                disabled={!(Number(item.unitQty) > 0)}
-                                                onChange={(v) => handleItemChange(id, 'sellPriceUnit', v)}
-                                            />
-                                            {item.parentMode && (
-                                                <PriceField
-                                                    label={`Sell Price (${item.subUnit || 'Sub'})`}
-                                                    total={getSubTotal(item)}
-                                                    tone="bg-violet-100 text-violet-700"
-                                                    value={item.sellPriceSub}
-                                                    disabled={!(Number(item.subQty) > 0)}
-                                                    onChange={(v) => handleItemChange(id, 'sellPriceSub', v)}
-                                                />
-                                            )}
-                                            <PriceField
-                                                label="Sell Price (PCS)"
-                                                total={getPcsTotal(item)}
-                                                tone="bg-emerald-100 text-emerald-700"
-                                                value={item.sellPricePcs}
-                                                disabled={!(Number(item.pcsQty) > 0)}
-                                                onChange={(v) => handleItemChange(id, 'sellPricePcs', v)}
-                                            />
-                                        </div>
-                                    )}
+                                        {/* Cost prices (customer mode) */}
+                                        {!isStockMode && (
+                                            <div className="col-span-1 min-w-0 rounded-xl border border-amber-100 bg-amber-50/50 p-1.5 sm:p-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
+                                                    <span className="text-xs font-bold text-amber-700">Cost Price</span>
+                                                    <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white border border-amber-200 text-amber-700">
+                                                        ৳{getRowCost(item).toFixed(2)}
+                                                    </span>
+                                                </div>
+                                                <div className={`grid grid-cols-1 ${item.parentMode ? 'min-[420px]:grid-cols-3 sm:grid-cols-3' : 'min-[420px]:grid-cols-2 sm:grid-cols-2'} gap-1.5 sm:gap-2`}>
+                                                    <PriceField
+                                                        label={unitLabel}
+                                                        tone="slate"
+                                                        hint={`৳${getUnitCost(item).toFixed(2)}`}
+                                                        value={item.costPriceUnit}
+                                                        disabled={!(Number(item.unitQty) > 0)}
+                                                        onChange={(v) => handleItemChange(id, 'costPriceUnit', v)}
+                                                    />
+                                                    {item.parentMode && (
+                                                        <PriceField
+                                                            label={item.subUnit || 'Sub'}
+                                                            tone="slate"
+                                                            hint={`৳${getSubCost(item).toFixed(2)}`}
+                                                            value={item.costPriceSub}
+                                                            disabled={!(Number(item.subQty) > 0)}
+                                                            onChange={(v) => handleItemChange(id, 'costPriceSub', v)}
+                                                        />
+                                                    )}
+                                                    <PriceField
+                                                        label="Pcs"
+                                                        tone="slate"
+                                                        hint={`৳${getPcsCost(item).toFixed(2)}`}
+                                                        value={item.costPricePcs}
+                                                        disabled={!(Number(item.pcsQty) > 0)}
+                                                        onChange={(v) => handleItemChange(id, 'costPricePcs', v)}
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Sell prices (customer mode) */}
+                                        {!isStockMode && (
+                                            <div className="col-span-1 min-w-0 rounded-xl border border-slate-200 bg-slate-50/60 p-1.5 sm:p-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
+                                                    <span className="text-xs font-bold text-slate-700">Sell Price</span>
+                                                    <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white border border-slate-200 text-emerald-700">
+                                                        ৳{getRowGross(item).toFixed(2)}
+                                                    </span>
+                                                </div>
+                                                <div className={`grid grid-cols-1 ${item.parentMode ? 'min-[420px]:grid-cols-3 sm:grid-cols-3' : 'min-[420px]:grid-cols-2 sm:grid-cols-2'} gap-1.5 sm:gap-2`}>
+                                                    <PriceField
+                                                        label={unitLabel}
+                                                        tone="brand"
+                                                        hint={`৳${getUnitTotal(item).toFixed(2)}`}
+                                                        value={item.sellPriceUnit}
+                                                        disabled={!(Number(item.unitQty) > 0)}
+                                                        onChange={(v) => handleItemChange(id, 'sellPriceUnit', v)}
+                                                    />
+                                                    {item.parentMode && (
+                                                        <PriceField
+                                                            label={item.subUnit || 'Sub'}
+                                                            tone="fuchsia"
+                                                            hint={`৳${getSubTotal(item).toFixed(2)}`}
+                                                            value={item.sellPriceSub}
+                                                            disabled={!(Number(item.subQty) > 0)}
+                                                            onChange={(v) => handleItemChange(id, 'sellPriceSub', v)}
+                                                        />
+                                                    )}
+                                                    <PriceField
+                                                        label="Pcs"
+                                                        tone="teal"
+                                                        hint={`৳${getPcsTotal(item).toFixed(2)}`}
+                                                        value={item.sellPricePcs}
+                                                        disabled={!(Number(item.pcsQty) > 0)}
+                                                        onChange={(v) => handleItemChange(id, 'sellPricePcs', v)}
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
 
                                     {/* Cost breakdown (stock mode) */}
                                     {breakdown.length > 0 && (
@@ -1248,7 +1358,14 @@ const DamageStockAdd = () => {
                     <Card>
                         <div className="flex items-center justify-between gap-3">
                             <span className="text-sm font-bold text-rose-700">Damage Amount</span>
-                            <span className="text-xl font-bold text-rose-600">৳{damageAmount.toFixed(2)}</span>
+                            <div className="text-right">
+                                <div className="text-xl font-bold text-rose-600">৳{damageAmount.toFixed(2)}</div>
+                                {!isStockMode && (
+                                    <div className="text-[11px] sm:text-xs font-semibold text-slate-500">
+                                        Cost ৳{damageCostAmount.toFixed(2)} - Sell ৳{damageAmount.toFixed(2)}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </Card>
 

@@ -12,7 +12,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-BD', { maximumFractionDigit
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
-const EMPTY_FILTERS = { customer: '', phone: '', address: '', dueType: '' };
+const EMPTY_FILTERS = { customer: '', phone: '', address: '', status: 'getpay' };
 
 // নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
 const matchOpts = (list, q) => {
@@ -23,10 +23,12 @@ const matchOpts = (list, q) => {
         .slice(0, 100);
 };
 
-const DUE_OPTIONS = [
-    { value: '', label: 'All' },
-    { value: 'pay', label: 'Pay' },
+const STATUS_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'getpay', label: 'Get & Pay' },
     { value: 'get', label: 'Get' },
+    { value: 'pay', label: 'Pay' },
+    { value: 'none', label: 'None' },
 ];
 
 const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
@@ -47,7 +49,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
                 onClick={() => setOpen((v) => !v)}
                 className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
             >
-                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <span className="text-slate-800">{cur ? cur.label : placeholder}</span>
                 <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
             {open && (
@@ -131,7 +133,9 @@ const SaleCustomerDueRepo = () => {
         setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
-    const activeCount = Object.values(filters).filter(Boolean).length;
+    const activeCount =
+        [filters.customer, filters.phone, filters.address].filter(Boolean).length +
+        (filters.status !== 'getpay' ? 1 : 0);
 
     // ---------- Options (database থেকে: সব customer / phone / address) ----------
     const customerOptions = useMemo(
@@ -213,8 +217,10 @@ const SaleCustomerDueRepo = () => {
                 if (filters.customer && !r.customer.toLowerCase().includes(filters.customer.toLowerCase())) return false;
                 if (filters.phone && !String(r.phone || '').toLowerCase().includes(filters.phone.toLowerCase())) return false;
                 if (filters.address && !String(r.address || '').toLowerCase().includes(filters.address.toLowerCase())) return false;
-                if (filters.dueType === 'pay' && !(r.pay > 0)) return false;
-                if (filters.dueType === 'get' && !(r.get > 0)) return false;
+                if (filters.status === 'get' && !(r.get > 0)) return false;
+                if (filters.status === 'pay' && !(r.pay > 0)) return false;
+                if (filters.status === 'getpay' && !(r.get > 0 || r.pay > 0)) return false;
+                if (filters.status === 'none' && (r.get > 0 || r.pay > 0)) return false;
                 return true;
             }),
         [allRows, filters]
@@ -338,8 +344,8 @@ const SaleCustomerDueRepo = () => {
                                 />
                             </div>
                             <div>
-                                <span className={labelCls}>Due Type</span>
-                                <SelectBox value={filters.dueType} options={DUE_OPTIONS} onChange={(v) => setFilter('dueType', v)} placeholder="All" />
+                                <span className={labelCls}>Status</span>
+                                <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} placeholder="Get & Pay" />
                             </div>
                         </div>
                     </div>

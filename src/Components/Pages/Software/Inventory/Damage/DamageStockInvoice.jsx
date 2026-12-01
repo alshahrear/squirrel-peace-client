@@ -331,7 +331,8 @@ const DamageStockInvoice = () => {
     const isSelectionMode = selectedRows.length > 0;
 
     const totalPages = Math.ceil(damageOrders.length / itemsPerPage) || 1;
-    const indexOfLastItem = currentPage * itemsPerPage;
+    const safePage = Math.min(currentPage, totalPages);
+    const indexOfLastItem = safePage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentOrders = damageOrders.slice(indexOfFirstItem, indexOfLastItem);
 
@@ -467,6 +468,18 @@ const DamageStockInvoice = () => {
         return (
             <div className="space-y-0.5">
                 <div className="font-bold text-rose-600">৳{fmt(amount)}</div>
+                {(() => {
+                    const cost = item.isStandaloneDamage
+                        ? item.damageCostAmount
+                        : (item.damageItems || []).some((it) => it.itemCostTotal !== undefined && it.itemCostTotal !== null)
+                            ? (item.damageItems || []).reduce((s, it) => s + (Number(it.itemCostTotal) || 0), 0)
+                            : null;
+                    return cost !== null && cost !== undefined ? (
+                        <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 leading-snug">
+                            Cost ৳{fmt(cost)} - Sell ৳{fmt(amount)}
+                        </div>
+                    ) : null;
+                })()}
                 {status}
             </div>
         );
@@ -771,7 +784,7 @@ const DamageStockInvoice = () => {
                             </div>
 
                             <Pager
-                                page={currentPage}
+                                page={safePage}
                                 totalPages={totalPages}
                                 onChange={handlePageChange}
                                 from={indexOfFirstItem + 1}

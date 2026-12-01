@@ -491,7 +491,7 @@ const SpChevron = ({ open }) => (
     </svg>
 );
 
-const StockPurchase = () => {
+const StockBatch = () => {
     const { canEdit } = useCan('stock_purchase');
     const location = useLocation();
     const focusEvent = location.state?.focusEvent || null;
@@ -545,6 +545,15 @@ const StockPurchase = () => {
     // Overall History
     const [historyOpen, setHistoryOpen] = useState(false);
     const [historyShow, setHistoryShow] = useState(false);
+    const [historyPage, setHistoryPage] = useState(1);
+    const [lastSeen, setLastSeen] = useState(() => {
+        try {
+            const v = localStorage.getItem('stockHistorySeen');
+            return v ? Number(v) : Date.now();
+        } catch (e) {
+            return Date.now();
+        }
+    });
     const [highlight, setHighlight] = useState({});
     const [focusKeys, setFocusKeys] = useState([]);
     const [highlightEv, setHighlightEv] = useState(null);
@@ -1070,7 +1079,9 @@ const StockPurchase = () => {
             push('damage', d.invoiceNo, d.damageDate || d.createdAt, (d.stockAllocations || []).map((a) => a.batchId), createdTs(d) || toTime(d.damageDate), { damageId: d._id });
         });
 
-        return ev.sort((a, b) => b.time - a.time || b.seq - a.seq).slice(0, 30);
+        return ev
+            .sort((a, b) => b.time - a.time || b.seq - a.seq)
+            .filter((e) => e.time >= Date.now() - 30 * 24 * 60 * 60 * 1000);
     }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]);
 
     const HISTORY_STYLE = {
@@ -1082,9 +1093,19 @@ const StockPurchase = () => {
         adjustment: { label: 'Adjustment', cls: 'bg-amber-100 text-amber-700' },
     };
 
+    const newCount = historyEvents.filter((e) => e.time > lastSeen).length;
+    const historyTotalPages = Math.ceil(historyEvents.length / 30) || 1;
+    const historySafePage = Math.min(historyPage, historyTotalPages);
+    const historyPageItems = historyEvents.slice((historySafePage - 1) * 30, historySafePage * 30);
     const openHistory = () => {
+        setHistoryPage(1);
         setHistoryOpen(true);
         setTimeout(() => setHistoryShow(true), 10);
+        const now = Date.now();
+        try {
+            localStorage.setItem('stockHistorySeen', String(now));
+        } catch (e) { }
+        setLastSeen(now);
     };
     const closeHistory = () => {
         setHistoryShow(false);
@@ -1396,9 +1417,14 @@ const StockPurchase = () => {
                                         <button
                                             type="button"
                                             onClick={openHistory}
-                                            className="h-9 px-4 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold sm:hidden"
+                                            className="relative h-9 px-4 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold sm:hidden"
                                         >
                                             History
+                                            {newCount > 0 && (
+                                                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
+                                                    {newCount > 99 ? '99+' : newCount}
+                                                </span>
+                                            )}
                                         </button>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
@@ -1426,9 +1452,14 @@ const StockPurchase = () => {
                                     <button
                                         type="button"
                                         onClick={openHistory}
-                                        className="hidden sm:inline-flex items-center h-9 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
+                                        className="relative hidden sm:inline-flex items-center h-9 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
                                     >
                                         History
+                                        {newCount > 0 && (
+                                            <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
+                                                {newCount > 99 ? '99+' : newCount}
+                                            </span>
+                                        )}
                                     </button>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -1666,7 +1697,7 @@ const StockPurchase = () => {
                                 <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                                     <div>
                                         <h3 className="text-base font-extrabold">🔔 Overall History</h3>
-                                        <p className="text-[11px] text-white/80 mt-0.5">Latest {historyEvents.length} activities</p>
+                                        <p className="text-[11px] text-white/80 mt-0.5">Last 30 days · {historyEvents.length} activities</p>
                                     </div>
                                     <button
                                         type="button"
@@ -1682,7 +1713,7 @@ const StockPurchase = () => {
                                         {historyEvents.length === 0 ? (
                                             <div className="py-14 text-center text-sm text-slate-400">Kono history nai</div>
                                         ) : (
-                                            historyEvents.map((e) => (
+                                            historyPageItems.map((e) => (
                                                 <div key={e.key} className="rounded-2xl border border-slate-200 p-3">
                                                     <div className="flex items-center justify-between gap-2">
                                                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${HISTORY_STYLE[e.type].cls}`}>
@@ -1726,7 +1757,7 @@ const StockPurchase = () => {
                                                     <td colSpan={4} className="py-10 text-center text-gray-400 font-medium">Kono history nai</td>
                                                 </tr>
                                             ) : (
-                                                historyEvents.map((e) => (
+                                                historyPageItems.map((e) => (
                                                     <tr key={e.key} className="hover:bg-emerald-50/40 transition">
                                                         <td className="py-2.5 px-3">
                                                             <div className="flex flex-col items-start gap-1">
@@ -1759,6 +1790,11 @@ const StockPurchase = () => {
                                         </tbody>
                                     </table>
                                 </div>
+                                {historyEvents.length > 0 && (
+                                    <div className="px-4 pb-3 border-t border-slate-100">
+                                        <SpPager page={historySafePage} total={historyTotalPages} onChange={(n) => { if (n >= 1 && n <= historyTotalPages) setHistoryPage(n); }} />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
@@ -2858,4 +2894,4 @@ const StockPurchase = () => {
 };
 
 
-export default StockPurchase;
+export default StockBatch;

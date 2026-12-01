@@ -189,6 +189,15 @@ const StockProducts = () => {
     const [qtyType, setQtyType] = useState('all');
     const [historyOpen, setHistoryOpen] = useState(false);
     const [historyShow, setHistoryShow] = useState(false);
+    const [historyPage, setHistoryPage] = useState(1);
+    const [lastSeen, setLastSeen] = useState(() => {
+        try {
+            const v = localStorage.getItem('stockHistorySeen');
+            return v ? Number(v) : Date.now();
+        } catch (e) {
+            return Date.now();
+        }
+    });
     const [selectedKeys, setSelectedKeys] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     // Product / Company select options (/product, /company api theke)
@@ -684,7 +693,7 @@ const StockProducts = () => {
         return Array.from(map.values())
             .map((e) => ({ ...e, ids: [...e.ids], orderKeys: [...e.orderKeys] }))
             .sort((a, b) => b.time - a.time || b.seq - a.seq)
-            .slice(0, 30);
+            .filter((e) => e.time >= Date.now() - 30 * 24 * 60 * 60 * 1000);
     }, [stockRows, purchases, sales, products, bulkReturns, salesBulkReturns, damages, adjustments]);
     // qty -> "2 Box 4 pcs" + "(14 pcs)"
     const histQty = (total, info) => {
@@ -698,9 +707,19 @@ const StockProducts = () => {
         return { text, pcsText, showChip: text !== pcsText };
     };
 
+    const newCount = historyEvents.filter((e) => e.time > lastSeen).length;
+    const historyTotalPages = Math.ceil(historyEvents.length / 30) || 1;
+    const historySafePage = Math.min(historyPage, historyTotalPages);
+    const historyPageItems = historyEvents.slice((historySafePage - 1) * 30, historySafePage * 30);
     const openHistory = () => {
+        setHistoryPage(1);
         setHistoryOpen(true);
         setTimeout(() => setHistoryShow(true), 10);
+        const now = Date.now();
+        try {
+            localStorage.setItem('stockHistorySeen', String(now));
+        } catch (e) { }
+        setLastSeen(now);
     };
     const closeHistory = () => {
         setHistoryShow(false);
@@ -711,7 +730,7 @@ const StockProducts = () => {
         setHistoryShow(false);
         setTimeout(() => {
             setHistoryOpen(false);
-            navigate('/stock-purchase', { state: { focusEvent: { ...e, nonce: Date.now() } } });
+            navigate('/stock-batch', { state: { focusEvent: { ...e, nonce: Date.now() } } });
         }, 300);
     };
 
@@ -803,7 +822,7 @@ const StockProducts = () => {
                         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                             <div>
                                 <h3 className="text-base font-bold">Overall History</h3>
-                                <p className="text-xs text-white/80 mt-0.5">Latest {historyEvents.length} activities</p>
+                                <p className="text-xs text-white/80 mt-0.5">Last 30 days · {historyEvents.length} activities</p>
                             </div>
                             <button
                                 type="button"
@@ -822,7 +841,7 @@ const StockProducts = () => {
                                 <>
                                     {/* Mobile cards */}
                                     <div className="md:hidden p-3 space-y-2">
-                                        {historyEvents.map((e) => {
+                                        {historyPageItems.map((e) => {
                                             const st = HISTORY_STYLE[e.type];
                                             return (
                                                 <div key={e.key} className="rounded-2xl border border-slate-200 p-3">
@@ -866,7 +885,7 @@ const StockProducts = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-                                            {historyEvents.map((e) => {
+                                            {historyPageItems.map((e) => {
                                                 const st = HISTORY_STYLE[e.type];
                                                 return (
                                                     <tr key={e.key} className="hover:bg-slate-50/70 transition-colors">
@@ -899,6 +918,11 @@ const StockProducts = () => {
                                 </>
                             )}
                         </div>
+                        {historyEvents.length > 0 && (
+                            <div className="px-4 pb-3 border-t border-slate-100">
+                                <Pager page={historySafePage} total={historyTotalPages} onChange={(n) => { if (n >= 1 && n <= historyTotalPages) setHistoryPage(n); }} />
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -911,9 +935,14 @@ const StockProducts = () => {
                         <button
                             type="button"
                             onClick={openHistory}
-                            className="h-10 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
+                            className="relative h-10 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
                         >
                             History
+                            {newCount > 0 && (
+                                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
+                                    {newCount > 99 ? '99+' : newCount}
+                                </span>
+                            )}
                         </button>
                     </div>
                 </div>

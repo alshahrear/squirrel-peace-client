@@ -49,6 +49,10 @@ const buildItem = (product) => {
         sellPriceUnit: roundTo2(sellingPrice * pcsPerUnit),
         sellPriceSub: isParent ? roundTo2(sellingPrice * pcsPerSub) : '',
 
+        costPricePcs: Number(product.purchasePrice) || 0,
+        costPriceUnit: roundTo2((Number(product.purchasePrice) || 0) * pcsPerUnit),
+        costPriceSub: isParent ? roundTo2((Number(product.purchasePrice) || 0) * pcsPerSub) : '',
+
         unit: isParent ? product.parentUnit : (product.unit || 'Pcs'),
         parentMode: isParent,
         subUnit: isParent ? (product.subUnit || '') : '',
@@ -107,6 +111,28 @@ const applyItemChange = (item, field, value) => {
             freeUnitQty: newFreeUnitQty || '',
             freePcsQty: newFreePcsQty || '',
             freeQty: newFreeUnitQty * ppu + newFreePcsQty,
+        };
+    }
+
+    if (field === 'costPriceUnit') {
+        const v = value === '' ? 0 : Number(value) || 0;
+        const ppu = Number(item.pcsPerUnit) || 1;
+        const pps = Number(item.pcsPerSub) || 0;
+        return {
+            ...item,
+            costPriceUnit: value,
+            costPricePcs: roundTo2(v / ppu),
+            ...(item.parentMode ? { costPriceSub: roundTo2((v / ppu) * pps) } : {}),
+        };
+    }
+
+    if (field === 'costPriceSub') {
+        const v = value === '' ? 0 : Number(value) || 0;
+        const pps = Number(item.pcsPerSub) || 1;
+        return {
+            ...item,
+            costPriceSub: value,
+            costPricePcs: value === '' ? '' : roundTo2(v / pps),
         };
     }
 
@@ -203,6 +229,11 @@ const getUnitTotal = (i) => (Number(i.unitQty) || 0) * (Number(i.sellPriceUnit) 
 const getPcsTotal = (i) => (Number(i.pcsQty) || 0) * (Number(i.sellPricePcs) || 0);
 const getSubTotal = (i) => (Number(i.subQty) || 0) * (Number(i.sellPriceSub) || 0);
 const getRowGross = (i) => getUnitTotal(i) + getSubTotal(i) + getPcsTotal(i);
+
+const getUnitCost = (i) => (Number(i.unitQty) || 0) * (Number(i.costPriceUnit) || 0);
+const getSubCost = (i) => (Number(i.subQty) || 0) * (Number(i.costPriceSub) || 0);
+const getPcsCost = (i) => (Number(i.pcsQty) || 0) * (Number(i.costPricePcs) || 0);
+const getRowCost = (i) => getUnitCost(i) + getSubCost(i) + getPcsCost(i);
 
 const priceOk = (v) => /^\d*\.?\d{0,2}$/.test(v);
 
@@ -556,6 +587,7 @@ const SalesBulkReturnForm = () => {
     // ---------- Totals ----------
     const subTotal = roundTo2(items.reduce((t, i) => t + getRowGross(i), 0));
     const returnAmount = subTotal;
+    const returnCostAmount = roundTo2(items.reduce((t, i) => t + getRowCost(i), 0));
 
     // ---------- Payment helpers ----------
     const getAccountKey = (inv) => {
@@ -859,6 +891,9 @@ const SalesBulkReturnForm = () => {
             sellPricePcs: roundTo2(i.sellPricePcs),
             sellPriceUnit: roundTo2(i.sellPriceUnit),
             sellPriceSub: roundTo2(i.sellPriceSub),
+            costPricePcs: roundTo2(i.costPricePcs),
+            costPriceUnit: roundTo2(i.costPriceUnit),
+            costPriceSub: roundTo2(i.costPriceSub),
             unit: i.unit || 'Pcs',
             parentMode: i.parentMode === true,
             subUnit: i.subUnit || '',
@@ -873,6 +908,7 @@ const SalesBulkReturnForm = () => {
             freePcsQty: Number(i.freePcsQty) || 0,
             freeQty: Number(i.freeQty) || 0,
             itemTotal: roundTo2(getRowGross(i)),
+            itemCostTotal: roundTo2(getRowCost(i)),
         }));
 
         const payload = {
@@ -889,6 +925,7 @@ const SalesBulkReturnForm = () => {
             collectedBy: formData.collectedBy || '',
             collectedByRole: formData.collectedByRole || '',
             items: itemsPayload,
+            returnCostAmount,
             returnAmount,
             note,
             payment: paymentData,
@@ -1063,6 +1100,7 @@ const SalesBulkReturnForm = () => {
                     ) : (
                         items.map((item) => {
                             const rowGross = getRowGross(item);
+                            const rowCost = getRowCost(item);
                             const unitLabel = item.unit || 'Pcs';
                             const num = (field) => (v) => /^\d*$/.test(v) && handleItemChange(item.uniqueId, field, v);
                             const price = (field) => (v) => handleItemChange(item.uniqueId, field, v);
@@ -1080,6 +1118,9 @@ const SalesBulkReturnForm = () => {
                                             <div className="text-right">
                                                 <p className="text-[11px] text-slate-400">Item Total</p>
                                                 <p className="font-bold text-emerald-700">৳{rowGross.toFixed(2)}</p>
+                                                <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                                    Cost ৳{rowCost.toFixed(2)} - Sell ৳{rowGross.toFixed(2)}
+                                                </p>
                                             </div>
                                             <button
                                                 type="button"
@@ -1092,7 +1133,7 @@ const SalesBulkReturnForm = () => {
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
+                                    <div className="grid grid-cols-2 gap-1.5 sm:gap-3 xl:grid-cols-4">
                                         {/* Main qty */}
                                         <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
                                             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
@@ -1127,15 +1168,53 @@ const SalesBulkReturnForm = () => {
                                             </div>
                                         </div>
 
+                                        {/* Cost prices */}
+                                        <div className="col-span-1 min-w-0 rounded-xl border border-amber-100 bg-amber-50/50 p-1.5 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
+                                                <span className="text-xs font-bold text-amber-700">Cost Price</span>
+                                                <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white border border-amber-200 text-amber-700">
+                                                    ৳{rowCost.toFixed(2)}
+                                                </span>
+                                            </div>
+                                            <div className={`grid grid-cols-1 ${item.parentMode ? 'min-[420px]:grid-cols-3 sm:grid-cols-3' : 'min-[420px]:grid-cols-2 sm:grid-cols-2'} gap-1.5 sm:gap-2`}>
+                                                <PriceField
+                                                    label={unitLabel}
+                                                    tone="slate"
+                                                    hint={`৳${getUnitCost(item).toFixed(2)}`}
+                                                    value={item.costPriceUnit}
+                                                    disabled={!(Number(item.unitQty) > 0)}
+                                                    onChange={price('costPriceUnit')}
+                                                />
+                                                {item.parentMode && (
+                                                    <PriceField
+                                                        label={item.subUnit || 'Sub'}
+                                                        tone="slate"
+                                                        hint={`৳${getSubCost(item).toFixed(2)}`}
+                                                        value={item.costPriceSub}
+                                                        disabled={!(Number(item.subQty) > 0)}
+                                                        onChange={price('costPriceSub')}
+                                                    />
+                                                )}
+                                                <PriceField
+                                                    label="Pcs"
+                                                    tone="slate"
+                                                    hint={`৳${getPcsCost(item).toFixed(2)}`}
+                                                    value={item.costPricePcs}
+                                                    disabled={!(Number(item.pcsQty) > 0)}
+                                                    onChange={price('costPricePcs')}
+                                                />
+                                            </div>
+                                        </div>
+
                                         {/* Prices */}
-                                        <div className="col-span-2 lg:col-span-1 rounded-xl border border-slate-200 bg-slate-50/60 p-2 sm:p-3">
-                                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                                        <div className="col-span-1 min-w-0 rounded-xl border border-slate-200 bg-slate-50/60 p-1.5 sm:p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
                                                 <span className="text-xs font-bold text-slate-700">Sell Price</span>
-                                                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border border-slate-200 text-emerald-700">
+                                                <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white border border-slate-200 text-emerald-700">
                                                     ৳{rowGross.toFixed(2)}
                                                 </span>
                                             </div>
-                                            <div className={`grid ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 sm:gap-2`}>
+                                            <div className={`grid grid-cols-1 ${item.parentMode ? 'min-[420px]:grid-cols-3 sm:grid-cols-3' : 'min-[420px]:grid-cols-2 sm:grid-cols-2'} gap-1.5 sm:gap-2`}>
                                                 <PriceField
                                                     label={unitLabel}
                                                     tone="brand"
@@ -1174,7 +1253,12 @@ const SalesBulkReturnForm = () => {
                     <Card>
                         <div className="flex items-center justify-between gap-3">
                             <span className="text-sm font-bold text-slate-700">Return Amount</span>
-                            <span className="text-xl font-bold text-emerald-700">৳{returnAmount.toFixed(2)}</span>
+                            <div className="text-right">
+                                <div className="text-xl font-bold text-emerald-700">৳{returnAmount.toFixed(2)}</div>
+                                <div className="text-[11px] sm:text-xs font-semibold text-slate-500">
+                                    Cost ৳{returnCostAmount.toFixed(2)} - Sell ৳{returnAmount.toFixed(2)}
+                                </div>
+                            </div>
                         </div>
                     </Card>
 

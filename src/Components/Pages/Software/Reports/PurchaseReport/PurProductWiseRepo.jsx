@@ -660,7 +660,6 @@ const PurProductWiseRepo = () => {
                                                             <span className="uppercase text-slate-400 font-bold">Rec: </span>
                                                             {item.receiveDate || <span className="text-slate-300 font-semibold">N/A</span>}
                                                         </span>
-                                                        <span className="text-[9.5px] text-slate-400 font-semibold whitespace-nowrap">By Admin</span>
                                                     </div>
                                                 </div>
                                                 <div className="shrink-0 flex flex-col gap-1">
@@ -710,7 +709,6 @@ const PurProductWiseRepo = () => {
                                             <th className="px-3 py-3 text-right">Discount</th>
                                             <th className="px-3 py-3 text-right">Total</th>
                                             <th className="px-3 py-3">Status</th>
-                                            <th className="px-3 py-3">Created By</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -767,7 +765,6 @@ const PurProductWiseRepo = () => {
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <StatusPill received={isReceived(item)} />
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-medium">Admin</td>
                                                 </tr>
                                             );
                                         })}

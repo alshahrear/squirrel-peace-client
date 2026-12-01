@@ -21,6 +21,7 @@ const RETURN_TO = { name: 'Demo Enterprise', phone: '01612002913' };
 const th = 'py-3 px-3.5';
 const td = 'py-4 px-3.5';
 const compTxt = (it) => (it.companyContact ? `${it.company} (${it.companyContact})` : it.company);
+const hasCost = (it) => it.costPricePcs !== undefined && it.costPricePcs !== null;
 
 const Tag = ({ children }) => (
     <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">
@@ -186,8 +187,10 @@ const SalesBulkDetails = () => {
                                 boxes={[
                                     { label: 'Return Qty', cls: 'text-orange-600', value: <Qty u={num(item.unitQty)} unit={item.unit} s={num(item.subQty)} sub={item.subUnit} parent={item.parentMode} p={num(item.pcsQty)} total={num(item.totalQty)} /> },
                                     { label: 'Return Free Qty', cls: 'text-emerald-600', value: <Qty u={num(item.freeUnitQty)} unit={item.unit} s={num(item.freeSubQty)} sub={item.subUnit} parent={item.parentMode} p={num(item.freePcsQty)} total={num(item.freeQty)} /> },
-                                    { label: `Price (${item.unit || 'Unit'})`, side: 'right', value: money(item.sellPriceUnit) },
-                                    { label: 'Price (PCS)', side: 'right', value: money(item.sellPricePcs) },
+                                    ...(hasCost(item) ? [{ label: `Cost (${item.unit || 'Unit'})`, side: 'right', value: money(item.costPriceUnit) }] : []),
+                                    { label: `Sell (${item.unit || 'Unit'})`, side: 'right', value: money(item.sellPriceUnit) },
+                                    ...(hasCost(item) ? [{ label: 'Cost (PCS)', side: 'right', value: money(item.costPricePcs) }] : []),
+                                    { label: 'Sell (PCS)', side: 'right', value: money(item.sellPricePcs) },
                                 ]}
                             />
                         ))}
@@ -198,7 +201,7 @@ const SalesBulkDetails = () => {
                                 <th className={`${th} rounded-l-xl`}>SL</th>
                                 <th className={th}>Product Name</th>
                                 <th className={th}>Company</th>
-                                <th className={`${th} text-right`}>Sell Price</th>
+                                <th className={`${th} text-right`}>Cost / Sell Price</th>
                                 <th className={`${th} text-center`}>Return Qty</th>
                                 <th className={`${th} text-center`}>Return Free Qty</th>
                                 <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
@@ -211,8 +214,10 @@ const SalesBulkDetails = () => {
                                     <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
                                     <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
                                     <td className={`${td} text-right font-medium text-slate-600 whitespace-nowrap`}>
-                                        <div>{item.unit}: {money(item.sellPriceUnit)}</div>
-                                        <div className="text-[11px] text-slate-400">Pcs: {money(item.sellPricePcs)}</div>
+                                        {hasCost(item) && <div className="text-slate-500">Cost {item.unit}: {money(item.costPriceUnit)}</div>}
+                                        <div>Sell {item.unit}: {money(item.sellPriceUnit)}</div>
+                                        {hasCost(item) && <div className="text-[11px] text-slate-400">Cost Pcs: {money(item.costPricePcs)}</div>}
+                                        <div className="text-[11px] text-slate-400">Sell Pcs: {money(item.sellPricePcs)}</div>
                                     </td>
                                     <td className={`${td} text-center font-semibold text-orange-600`}>
                                         {num(item.unitQty)} {item.unit} {item.parentMode && <>{num(item.subQty)} {item.subUnit} </>}{num(item.pcsQty)} Pcs
@@ -222,7 +227,14 @@ const SalesBulkDetails = () => {
                                         {num(item.freeUnitQty)} {item.unit} {item.parentMode && <>{num(item.freeSubQty)} {item.subUnit} </>}{num(item.freePcsQty)} Pcs
                                         <span className="text-[10px] text-emerald-700 ml-1 font-bold">(Total: {num(item.freeQty)})</span>
                                     </td>
-                                    <td className={`${td} text-right font-bold text-orange-600`}>{money(item.itemTotal ?? item.subtotal ?? 0)}</td>
+                                    <td className={`${td} text-right font-bold text-orange-600 whitespace-nowrap`}>
+                                        {money(item.itemTotal ?? item.subtotal ?? 0)}
+                                        {item.itemCostTotal !== undefined && item.itemCostTotal !== null && (
+                                            <div className="text-[11px] font-semibold text-slate-500">
+                                                Cost {money(item.itemCostTotal)} - Sell {money(item.itemTotal ?? 0)}
+                                            </div>
+                                        )}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -243,6 +255,18 @@ const SalesBulkDetails = () => {
                     </div>
 
                     <div className="w-full sm:w-80 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-2.5 text-xs sm:text-sm">
+                        {bulkReturn.returnCostAmount !== undefined && bulkReturn.returnCostAmount !== null && (
+                            <>
+                                <div className="flex justify-between text-slate-600">
+                                    <span>Return Cost Amount:</span>
+                                    <span className="font-bold text-slate-700">{money(bulkReturn.returnCostAmount)}</span>
+                                </div>
+                                <div className="flex justify-between text-slate-600">
+                                    <span>Profit Gap (Sell - Cost):</span>
+                                    <span className="font-bold text-rose-600">{money(totalRet - num(bulkReturn.returnCostAmount))}</span>
+                                </div>
+                            </>
+                        )}
                         <div className="flex justify-between py-1 text-sm sm:text-base font-bold text-slate-900">
                             <span>Return Amount:</span>
                             <span className="text-orange-600">{money(totalRet)}</span>

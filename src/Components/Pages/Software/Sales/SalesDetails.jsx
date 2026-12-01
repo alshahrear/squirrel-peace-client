@@ -137,28 +137,96 @@ const PriceCell = ({ total, price, unit, subTotal, subPrice, subUnit, parentMode
     </>
 );
 
+// Damage / Return er Cost Price (order page theke je field e save hoy)
+const hasCost = (item) =>
+    [item.itemCostTotal, item.costPriceUnit, item.costPriceSub, item.costPricePcs].some((v) => v !== undefined && v !== null && v !== '');
+const getUnitCost = (item) => (Number(item.unitQty) || 0) * (Number(item.costPriceUnit) || 0);
+const getSubCost = (item) => (Number(item.subQty) || 0) * (Number(item.costPriceSub) || 0);
+const getPcsCost = (item) => (Number(item.pcsQty) || 0) * (Number(item.costPricePcs) || 0);
+const getCostTotal = (item) => item.itemCostTotal ?? getUnitCost(item) + getSubCost(item) + getPcsCost(item);
+const getSellTotal = (item) => item.itemTotal ?? item.subtotal ?? getRowGross(item);
+
+// Unit / Sub / Pcs er price line gulo
+const priceLines = (item, type) => {
+    const isCost = type === 'cost';
+    return [
+        { key: 'unit', label: item.unit || 'Unit', price: isCost ? item.costPriceUnit : item.sellPriceUnit, total: isCost ? getUnitCost(item) : getUnitTotal(item) },
+        item.parentMode && { key: 'sub', label: item.subUnit || 'Sub', price: isCost ? item.costPriceSub : item.sellPriceSub, total: isCost ? getSubCost(item) : getSubTotal(item) },
+        { key: 'pcs', label: 'Pcs', price: isCost ? item.costPricePcs : item.sellPricePcs, total: isCost ? getPcsCost(item) : getPcsTotal(item) },
+    ].filter(Boolean);
+};
+
+// Mobile card er Cost / Sell box
+const PriceBox = ({ item, type }) => {
+    const isCost = type === 'cost';
+    const show = !isCost || hasCost(item);
+    return (
+        <div className={`min-w-0 rounded-lg border p-2 ${isCost ? 'border-amber-200 bg-amber-50/60 print:hidden' : 'border-emerald-200 bg-emerald-50/60'}`}>
+            <p className={`text-[11px] font-bold ${isCost ? 'text-amber-700' : 'text-emerald-700'}`}>{isCost ? 'Cost Price' : 'Sell Price'}</p>
+            {show ? (
+                <>
+                    <div className="mt-1 space-y-1">
+                        {priceLines(item, type).map((l) => (
+                            <div key={l.key} className="min-w-0">
+                                <p className="text-[9px] text-slate-500 truncate">{l.label} × {money(l.price)}</p>
+                                <p className="text-[11px] font-semibold text-slate-800 tabular-nums">{money(l.total)}</p>
+                            </div>
+                        ))}
+                    </div>
+                    <div className={`mt-1.5 pt-1.5 border-t flex flex-wrap items-center justify-between gap-x-1 ${isCost ? 'border-amber-200 text-amber-700' : 'border-emerald-200 text-emerald-700'}`}>
+                        <span className="text-[10px] font-semibold">Total</span>
+                        <span className="text-xs font-extrabold tabular-nums">{money(isCost ? getCostTotal(item) : getSellTotal(item))}</span>
+                    </div>
+                </>
+            ) : (
+                <p className="mt-1 text-xs text-slate-400">—</p>
+            )}
+        </div>
+    );
+};
+
+// Table er Cost / Sell cell
+const PriceStack = ({ item, type }) => {
+    if (type === 'cost' && !hasCost(item)) return <span className="text-slate-400">—</span>;
+    return (
+        <div className="space-y-1">
+            {priceLines(item, type).map((l) => (
+                <div key={l.key} className="whitespace-nowrap tabular-nums">
+                    <span className="font-semibold">{money(l.total)}</span>
+                    <span className="text-[10px] text-slate-400 ml-1">({money(l.price)}/{l.label})</span>
+                </div>
+            ))}
+        </div>
+    );
+};
+
 // Damage / Return products (mobile cards)
 const SellItemCards = ({ items }) => (
     <CardList>
-        {items.map((item, i) => {
-            const boxes = [
-                { label: 'Quantity', cls: 'text-orange-600', value: <Qty u={item.unitQty || 0} unit={item.unit} s={item.subQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.pcsQty || 0} total={item.totalQty || 0} /> },
-                { label: 'Free Quantity', cls: 'text-emerald-600', value: <Qty u={item.freeUnitQty || 0} unit={item.unit} s={item.freeSubQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.freePcsQty || 0} total={item.freeQty || 0} /> },
-                { label: 'Price (Unit)', side: 'right', value: `${money(getUnitTotal(item))} (${money(item.sellPriceUnit)})` },
-                item.parentMode && { label: 'Price (Sub)', side: 'right', cls: 'text-fuchsia-600', value: `${money(getSubTotal(item))} (${money(item.sellPriceSub)})` },
-                { label: 'Price (PCS)', side: 'right', value: `${money(getPcsTotal(item))} (${money(item.sellPricePcs)})` },
-            ].filter(Boolean);
-            return (
-                <ItemCard
-                    key={i}
-                    index={i + 1}
-                    title={item.productName}
-                    sub={compTxt(item)}
-                    total={money(item.itemTotal ?? item.subtotal ?? 0)}
-                    boxes={boxes}
-                />
-            );
-        })}
+        {items.map((item, i) => (
+            <div key={i} className="rounded-xl border border-slate-200 bg-white p-2.5">
+                <div className="flex items-start gap-2">
+                    <span className="w-5 h-5 shrink-0 rounded-md bg-slate-100 text-[10px] font-bold text-slate-500 flex items-center justify-center">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-bold text-slate-800 break-words">{item.productName}</p>
+                        <p className="text-[10px] text-slate-500 break-words">{compTxt(item)}</p>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 mt-2">
+                    <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/60 p-2 text-[11px]">
+                        <p className="text-[11px] font-bold text-orange-600 mb-1">Quantity</p>
+                        <Qty u={item.unitQty || 0} unit={item.unit} s={item.subQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.pcsQty || 0} total={item.totalQty || 0} />
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/60 p-2 text-[11px]">
+                        <p className="text-[11px] font-bold text-emerald-600 mb-1">Free Quantity</p>
+                        <Qty u={item.freeUnitQty || 0} unit={item.unit} s={item.freeSubQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.freePcsQty || 0} total={item.freeQty || 0} />
+                    </div>
+                    <PriceBox item={item} type="cost" />
+                    <PriceBox item={item} type="sell" />
+                </div>
+            </div>
+        ))}
     </CardList>
 );
 
@@ -172,8 +240,8 @@ const SellItemTable = ({ items, tone, divide, hover }) => (
                 <th className={th}>Company</th>
                 <th className={th}>Quantity</th>
                 <th className={th}>Free Quantity</th>
-                <th className={`${th} text-right`}>Price (Unit)</th>
-                <th className={`${th} text-right`}>Price (PCS)</th>
+                <th className={`${th} text-right print:hidden`}>Cost Price</th>
+                <th className={`${th} text-right`}>Sell Price</th>
                 <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
             </tr>
         </thead>
@@ -191,22 +259,18 @@ const SellItemTable = ({ items, tone, divide, hover }) => (
                         {item.freeUnitQty || 0} {item.unit} {item.parentMode && <>{item.freeSubQty || 0} {item.subUnit} </>}{item.freePcsQty || 0} Pcs
                         <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {item.freeQty || 0})</span>
                     </td>
-                    <td className={`${td} text-right font-medium text-slate-600`}>
-                        <PriceCell
-                            total={getUnitTotal(item)}
-                            price={item.sellPriceUnit}
-                            unit={item.unit}
-                            subTotal={getSubTotal(item)}
-                            subPrice={item.sellPriceSub}
-                            subUnit={item.subUnit}
-                            parentMode={item.parentMode}
-                        />
+                    <td className={`${td} text-right text-amber-700 print:hidden`}>
+                        <PriceStack item={item} type="cost" />
                     </td>
-                    <td className={`${td} text-right font-medium text-slate-600`}>
-                        {money(getPcsTotal(item))}
-                        <span className="text-[10px] text-slate-400 ml-1">({money(item.sellPricePcs)}/pcs)</span>
+                    <td className={`${td} text-right text-slate-700`}>
+                        <PriceStack item={item} type="sell" />
                     </td>
-                    <td className={`${td} text-right font-bold text-slate-900`}>{money(item.itemTotal ?? item.subtotal ?? 0)}</td>
+                    <td className={`${td} text-right whitespace-nowrap tabular-nums`}>
+                        <div className="font-bold text-slate-900">{money(getSellTotal(item))}</div>
+                        {hasCost(item) && (
+                            <div className="text-[11px] font-semibold text-amber-700 print:hidden">Cost {money(getCostTotal(item))}</div>
+                        )}
+                    </td>
                 </tr>
             ))}
         </tbody>

@@ -66,7 +66,7 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
   const PURCHASE = ["/purchase", "/add-purchase", "/purchase-return", "/purchase-bulk-return", "/purchase-due-payment"];
   const PRODUCTS = ["/product", "/category", "/units"];
   const CONTACT = ["/company", "/company-account", "/customers", "/customer-account", "/routes"];
-  const STOCK = ["/stock-purchase", "/stock-products", "/stock-adjustment", "/stock-alert"];
+  const STOCK = ["/stock-batch", "/stock-products", "/stock-adjustment", "/stock-alert"];
   const DAMAGE = ["/damage-stock-invoice", "/damage-stock-single-invoice", "/damage-stock-products", "/damage-return-invoice", "/damage-return-products"];
   const ACCOUNT = ["/account-balance", "/opening-investment", "/income", "/expense", "/route-expense", "/transfer", "/account-purchase", "/account-sales"];
   const USERS = ["/user", "/user-assign", "/user-role"];

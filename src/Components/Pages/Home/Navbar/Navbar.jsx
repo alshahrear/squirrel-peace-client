@@ -131,6 +131,9 @@ const Navbar = () => {
       title: "আপনি কি লগ আউট করতে চান?",
       text: "লগ আউট করলে আবার লগইন করতে হবে।",
       icon: "question",
+      ...(!clientUser?.isStaff
+        ? { input: "checkbox", inputValue: 0, inputPlaceholder: "সব device থেকে লগ আউট করতে চাই" }
+        : {}),
       showCancelButton: true,
       confirmButtonText: "হ্যাঁ",
       cancelButtonText: "না",
@@ -148,6 +151,15 @@ const Navbar = () => {
       },
     });
     if (!result.isConfirmed) return;
+    if (!clientUser?.isStaff && result.value === 1) {
+      try {
+        const token = localStorage.getItem("clientToken");
+        await fetch("http://localhost:5000/client/logout-all", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch (e) { }
+    }
     await clientLogout();
     navigate("/login-client");
   };

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FileText, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
 // path: Software/Inventory/Damage/ থেকে Purchase ফোল্ডারে যায়। ফোল্ডার আলাদা হলে শুধু এই লাইন ঠিক করুন
 import { PrintPage, ActionBar, Paper, TableBox, headCls, LoadingState, NotFoundState, CardList, ItemCard, Qty } from '../../Purchase/PurchasePrintUi';
@@ -9,6 +9,9 @@ const money = (n) => `৳${Number(n || 0).toFixed(2)}`;
 const DamageStockDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const fromProfit = useLocation().state?.fromProfit === true;
+    const backLabel = fromProfit ? 'Back to Profit' : 'Back to Damage';
+    const goBack = () => (fromProfit ? navigate(-1) : navigate('/damage-stock-invoice'));
     const [loading, setLoading] = useState(true);
     const [damage, setDamage] = useState(null);
     const [notFound, setNotFound] = useState(false);
@@ -49,8 +52,8 @@ const DamageStockDetails = () => {
                 <NotFoundState
                     title="Damage Not Found"
                     text="This damage record couldn't be found. It may have been deleted."
-                    backLabel="Back to Damage"
-                    onBack={() => navigate('/damage-stock-invoice')}
+                    backLabel={backLabel}
+                    onBack={goBack}
                 />
             </PrintPage>
         );
@@ -66,8 +69,14 @@ const DamageStockDetails = () => {
         if (hasCustomer) {
             return (
                 <div className={compact ? '' : 'space-y-0.5'}>
-                    <div>{item.unit}: {money(item.sellPriceUnit)}</div>
-                    <div className="text-[11px] text-slate-400">Pcs: {money(item.sellPricePcs)}</div>
+                    {item.costPricePcs !== undefined && item.costPricePcs !== null && (
+                        <div className="text-slate-500">Cost {item.unit}: {money(item.costPriceUnit)}</div>
+                    )}
+                    <div>Sell {item.unit}: {money(item.sellPriceUnit)}</div>
+                    {item.costPricePcs !== undefined && item.costPricePcs !== null && (
+                        <div className="text-[11px] text-slate-400">Cost Pcs: {money(item.costPricePcs)}</div>
+                    )}
+                    <div className="text-[11px] text-slate-400">Sell Pcs: {money(item.sellPricePcs)}</div>
                 </div>
             );
         }
@@ -87,7 +96,7 @@ const DamageStockDetails = () => {
 
     return (
         <PrintPage>
-            <ActionBar backLabel="Back to Damage" onBack={() => navigate('/damage-stock-invoice')} onPrint={handlePrint} />
+            <ActionBar backLabel={backLabel} onBack={goBack} onPrint={handlePrint} />
 
             <Paper>
                 <div className="p-3 sm:p-5 border-b border-slate-200 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
@@ -207,7 +216,7 @@ const DamageStockDetails = () => {
                                 <th className={`${th} rounded-l-xl`}>SL</th>
                                 <th className={th}>Product Name</th>
                                 <th className={th}>Company</th>
-                                <th className={`${th} text-right`}>{hasCustomer ? 'Sell Price' : 'Cost Price'}</th>
+                                <th className={`${th} text-right`}>{hasCustomer ? 'Cost / Sell Price' : 'Cost Price'}</th>
                                 <th className={`${th} text-center`}>Damage Qty</th>
                                 <th className={`${th} text-center`}>Damage Free Qty</th>
                                 <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
@@ -233,6 +242,11 @@ const DamageStockDetails = () => {
                                         <span className="text-[10px] text-emerald-700 ml-1 font-bold">(Total: {Number(item.freeQty) || 0})</span>
                                     </td>
                                     <td className={`${td} text-right font-bold text-rose-600`}>
+                                        {item.itemCostTotal !== undefined && item.itemCostTotal !== null && (
+                                            <div className="text-[11px] font-semibold text-slate-500">
+                                                Cost {money(item.itemCostTotal)} - Sell {money(item.itemTotal ?? 0)}
+                                            </div>
+                                        )}
                                         {money(item.itemTotal ?? item.subtotal ?? 0)}
                                     </td>
                                 </tr>
@@ -257,7 +271,14 @@ const DamageStockDetails = () => {
                     <div className="w-full sm:w-80 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-2.5 text-xs sm:text-sm">
                         <div className="flex justify-between py-1 text-sm sm:text-base font-bold text-slate-900">
                             <span>Damage Amount:</span>
-                            <span className="text-rose-600">{money(damage.damageAmount)}</span>
+                            <span className="text-rose-600 text-right">
+                                {money(damage.damageAmount)}
+                                {damage.damageCostAmount !== undefined && damage.damageCostAmount !== null && (
+                                    <span className="block text-[11px] font-semibold text-slate-500">
+                                        Cost {money(damage.damageCostAmount)} - Sell {money(damage.damageAmount)}
+                                    </span>
+                                )}
+                            </span>
                         </div>
                     </div>
                 </div>

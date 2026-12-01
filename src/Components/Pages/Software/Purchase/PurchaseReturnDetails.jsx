@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { getPurchaseItemCostPerPcs } from '../../Software/Inventory/Stock/StockPurchase';
+import { getPurchaseItemCostPerPcs } from '../../Software/Inventory/Stock/StockBatch';
 import useCan from '../../../../hooks/useCan';
 import toast from 'react-hot-toast';
 import { DateInput } from '../Product/ProductUi';
@@ -189,7 +189,7 @@ const PurchaseReturnDetails = () => {
                         })
                     );
 
-                    // Cost StockPurchase.jsx er central function theke ashche
+                    // Cost StockBatch.jsx er central function theke ashche
                     setReturnPrices(
                         (data.items || []).map((item) => {
                             const found = editingEntry?.items?.find((it) => it.productId === item.productId);

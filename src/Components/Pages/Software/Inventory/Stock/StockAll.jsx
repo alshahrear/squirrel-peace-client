@@ -6,7 +6,7 @@ import TabBar from '../../../../../hooks/TabBar';
 
 const TABS = [
     { key: 'products', path: '/stock-products', label: 'Stock Products', icon: '📦' },
-    { key: 'purchase', path: '/stock-purchase', label: 'Stock Batch', icon: '🧾' },
+    { key: 'purchase', path: '/stock-batch', label: 'Stock Batch', icon: '🧾' },
     { key: 'adjustment', path: '/stock-adjustment', label: 'Stock Adjustment', icon: '⚖️' },
     { key: 'alert', path: '/stock-alert', label: 'Stock Alert', icon: '🔔' },
 ];

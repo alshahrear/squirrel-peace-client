@@ -16,6 +16,11 @@ import {
   FaEyeSlash,
   FaKey,
   FaSignOutAlt,
+  FaHistory,
+  FaChevronDown,
+  FaChevronLeft,
+  FaChevronRight,
+  FaSyncAlt,
 } from "react-icons/fa";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
 
@@ -66,6 +71,129 @@ const ClientProfile = () => {
   const [saving, setSaving] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+
+  // ===== Login activity =====
+  const [actOpen, setActOpen] = useState(false);
+  const [actRows, setActRows] = useState([]);
+  const [actLoading, setActLoading] = useState(false);
+  const [actPage, setActPage] = useState(1);
+  const ACT_PER_PAGE = 10;
+
+  const loadActivity = async () => {
+    setActLoading(true);
+    try {
+      const token = localStorage.getItem("clientToken");
+      const res = await fetch("http://localhost:5000/client/login-activity", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => []);
+      if (res.ok && Array.isArray(data)) setActRows(data);
+      else toast.error(data.message || "Failed to load login activity!");
+    } catch (error) {
+      toast.error("Failed to load login activity!");
+    } finally {
+      setActLoading(false);
+    }
+  };
+
+  const toggleActivity = () => {
+    const next = !actOpen;
+    setActOpen(next);
+    if (next) {
+      setActPage(1);
+      loadActivity();
+    }
+  };
+
+  const actTotalPages = Math.max(Math.ceil(actRows.length / ACT_PER_PAGE), 1);
+  const actStart = (actPage - 1) * ACT_PER_PAGE;
+  const actPageRows = actRows.slice(actStart, actStart + ACT_PER_PAGE);
+
+  const handleActLogout = async (r) => {
+    const result = await Swal.fire({
+      title: "আপনি কি লগ আউট করাতে চান?",
+      text: r.isDealer ? "আপনাকে লগ আউট করানো হবে।" : `${r.name} কে লগ আউট করানো হবে।`,
+      icon: "question",
+      ...(r.isDealer
+        ? { input: "checkbox", inputValue: 0, inputPlaceholder: "সব device থেকে লগ আউট করতে চাই" }
+        : {}),
+      showCancelButton: true,
+      confirmButtonText: "হ্যাঁ",
+      cancelButtonText: "না",
+      confirmButtonColor: "#e11d48",
+      cancelButtonColor: "#64748b",
+      reverseButtons: true,
+      focusCancel: true,
+      width: 360,
+      customClass: {
+        popup: "!rounded-2xl",
+        title: "!text-lg !font-bold !text-slate-800",
+        htmlContainer: "!text-sm !text-slate-500",
+        confirmButton: "!rounded-full !px-6 !text-sm !font-semibold",
+        cancelButton: "!rounded-full !px-6 !text-sm !font-semibold",
+      },
+    });
+    if (!result.isConfirmed) return;
+
+    const token = localStorage.getItem("clientToken");
+    try {
+      if (r.isDealer) {
+        if (result.value === 1) {
+          await fetch("http://localhost:5000/client/logout-all", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        }
+        await clientLogout();
+        navigate("/login-client", { replace: true });
+        return;
+      }
+      const resp = await fetch(`http://localhost:5000/user/${r._id}/logout`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (resp.ok) {
+        setActRows((prev) =>
+          prev.map((x) => (x._id === r._id ? { ...x, active: false, devices: [], deviceCount: 0 } : x))
+        );
+        toast.success("User logged out successfully!");
+      } else {
+        const errData = await resp.json().catch(() => ({}));
+        toast.error(errData.message || "Failed to logout user!");
+      }
+    } catch (error) {
+      toast.error("Server error!");
+    }
+  };
+
+  const ActLogin = ({ r }) => (
+    <button
+      type="button"
+      disabled={!r.active}
+      onClick={() => r.active && handleActLogout(r)}
+      title={r.active ? "Click to logout" : "Logged out"}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${r.active
+        ? "bg-emerald-50 text-emerald-700 hover:bg-rose-50 hover:text-rose-700 cursor-pointer transition-colors"
+        : "bg-slate-100 text-slate-500 cursor-default"
+        }`}
+    >
+      <span className={`w-1.5 h-1.5 rounded-full ${r.active ? "bg-emerald-500" : "bg-slate-400"}`} />
+      {r.active ? "Login" : "Logout"}
+      {r.active && <FaSignOutAlt size={10} className="opacity-70" />}
+    </button>
+  );
+
+  const ActDevices = ({ r }) =>
+    r.deviceCount > 0 ? (
+      <div className="text-xs font-semibold text-slate-700 space-y-0.5">
+        {r.devices.map((d, i) => (
+          <p key={i}>{d}</p>
+        ))}
+        <p className="text-brand-700 font-bold">({r.deviceCount})</p>
+      </div>
+    ) : (
+      <span className="text-slate-400 text-xs">—</span>
+    );
 
   const closePwForm = () => {
     setShowPwForm(false);
@@ -376,6 +504,169 @@ const ClientProfile = () => {
                   </button>
                 </div>
               </form>
+            )}
+          </div>
+        )}
+
+        {/* Login Activity (dealer only) */}
+        {!profile.isStaff && (
+          <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={toggleActivity}
+              aria-expanded={actOpen}
+              className="w-full flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <span className="text-base font-bold text-slate-800 flex items-center gap-2">
+                <span className="w-1.5 h-5 bg-brand-600 rounded-full inline-block"></span>
+                <FaHistory className="text-brand-600" size={14} /> Login Activity
+              </span>
+              <span className="flex items-center gap-2">
+                {actOpen && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Refresh"
+                    title="Refresh"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!actLoading) loadActivity();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !actLoading) {
+                        e.stopPropagation();
+                        loadActivity();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 h-8 rounded-xl text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
+                  >
+                    <FaSyncAlt size={11} className={actLoading ? "animate-spin" : ""} />
+                    <span className="hidden sm:inline">Refresh</span>
+                  </span>
+                )}
+                <FaChevronDown
+                  size={13}
+                  className={`text-slate-500 transition-transform ${actOpen ? "rotate-180" : ""}`}
+                />
+              </span>
+            </button>
+
+            {actOpen && (
+              <div className="mt-4 space-y-3">
+                {actLoading ? (
+                  <div className="space-y-2" aria-busy="true">
+                    {[...Array(4)].map((_, i) => (
+                      <div key={i} className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                    ))}
+                  </div>
+                ) : actRows.length === 0 ? (
+                  <p className="text-center text-sm text-slate-400 py-8">No data found!</p>
+                ) : (
+                  <>
+                    {/* Mobile cards */}
+                    <div className="md:hidden space-y-2">
+                      {actPageRows.map((r, i) => (
+                        <div
+                          key={r._id}
+                          className={`rounded-xl border p-3 ${r.isDealer ? "bg-amber-50 border-amber-300" : "bg-white border-slate-200"
+                            }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-slate-800 truncate">
+                                <span className="text-slate-400 mr-1">{actStart + i + 1}.</span>
+                                {r.isDealer ? "👑 " : ""}
+                                {r.name}
+                              </p>
+                              <span className="inline-block mt-1 px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full text-[10px] font-bold">
+                                {r.role || "N/A"}
+                              </span>
+                            </div>
+                            <ActLogin r={r} />
+                          </div>
+                          <div className="mt-2 flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 text-[11px] text-slate-600 space-y-0.5">
+                              <p className="truncate">✉️ {r.email || "N/A"}</p>
+                              <p>📞 {r.phone || "N/A"}</p>
+                              <p>🌐 IP: {r.ip || "N/A"}</p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Device</p>
+                              <ActDevices r={r} />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop table */}
+                    <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                      <table className="w-full min-w-[760px] text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
+                            <th className="py-3 px-4">Serial</th>
+                            <th className="py-3 px-4">User</th>
+                            <th className="py-3 px-4">IP</th>
+                            <th className="py-3 px-4">Device</th>
+                            <th className="py-3 px-4">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                          {actPageRows.map((r, i) => (
+                            <tr key={r._id} className={r.isDealer ? "bg-amber-50" : "hover:bg-slate-50"}>
+                              <td className="py-3 px-4 text-slate-400 font-semibold">{actStart + i + 1}</td>
+                              <td className="py-3 px-4">
+                                <p className="font-bold text-slate-800">
+                                  {r.isDealer ? "👑 " : ""}
+                                  {r.name}
+                                </p>
+                                <p className="text-xs text-slate-500">{r.email || "N/A"}</p>
+                                <p className="text-xs text-slate-500">{r.phone || "N/A"}</p>
+                                <span className="inline-block mt-1 px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full text-[10px] font-bold">
+                                  {r.role || "N/A"}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">{r.ip || "N/A"}</td>
+                              <td className="py-3 px-4">
+                                <ActDevices r={r} />
+                              </td>
+                              <td className="py-3 px-4">
+                                <ActLogin r={r} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Pagination */}
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                      <span className="text-xs text-slate-500">
+                        Page <b className="text-slate-700">{actPage}</b> of{" "}
+                        <b className="text-slate-700">{actTotalPages}</b>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setActPage((p) => Math.max(p - 1, 1))}
+                          disabled={actPage === 1}
+                          className="inline-flex items-center gap-1 px-3 h-9 rounded-xl text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-700 hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <FaChevronLeft size={10} /> Prev
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActPage((p) => Math.min(p + 1, actTotalPages))}
+                          disabled={actPage === actTotalPages}
+                          className="inline-flex items-center gap-1 px-3 h-9 rounded-xl text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-700 hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Next <FaChevronRight size={10} />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             )}
           </div>
         )}

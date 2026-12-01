@@ -1,13 +1,92 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaEye, FaEdit, FaTrash, FaUsers, FaFilter, FaRedo, FaTimes, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
+import { FaEye, FaEdit, FaTrash, FaUsers, FaFilter, FaRedo, FaChevronDown, FaChevronLeft, FaChevronRight, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import useAxiosSecure from '../../../../hooks/useAxiosSecure';
-import { RowMenu } from '../Product/ProductUi';
+import { RowMenu, ComboBox, inputCls, labelCls } from '../Product/ProductUi';
 
-const fieldCls =
-    'w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+const matchOpts = (list, q) => {
+    const s = String(q || '').toLowerCase();
+    const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
+    return list
+        .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
+        .slice(0, 100);
+};
+
+const STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'true', label: 'Active' },
+    { value: 'false', label: 'Non-Active' },
+];
+
+const LOGIN_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'yes', label: 'Logged In' },
+    { value: 'no', label: 'Logged Out' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const AddressCell = ({ name, address, limit = 22, onView }) => {
+    if (!address) return <span>N/A</span>;
+    const long = address.length > limit;
+    return (
+        <span className="inline-flex items-center gap-1.5 max-w-full">
+            <span className="truncate">{long ? `${address.slice(0, limit)}...` : address}</span>
+            {long && (
+                <button
+                    type="button"
+                    aria-label="View full address"
+                    title="View full address"
+                    onClick={() => onView({ name, address })}
+                    className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 cursor-pointer"
+                >
+                    <FaMapMarkerAlt size={10} />
+                </button>
+            )}
+        </span>
+    );
+};
 
 const StatusBadge = ({ active }) => (
     <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
@@ -23,6 +102,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
     const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
     const [loading, setLoading] = useState(true);
     const [filterOpen, setFilterOpen] = useState(false);
+    const [addressModal, setAddressModal] = useState(null);
 
     const emptyFilters = { name: '', phone: '', email: '', address: '', status: '', login: '' };
     const [filters, setFilters] = useState(emptyFilters);
@@ -53,6 +133,65 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
         const d = getCreatedDate(c);
         return d ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
     };
+
+    const setF = (patch) => {
+        setFilters((p) => ({ ...p, ...patch }));
+        setCurrentPage(1);
+    };
+
+    const nameOptions = useMemo(
+        () =>
+            clients
+                .map((c) => ({
+                    key: `n-${c._id}`,
+                    title: String(c.name || '').trim(),
+                    sub: c.phone ? `📞 ${c.phone}` : '',
+                    raw: { name: String(c.name || '').trim(), phone: c.phone || '' },
+                }))
+                .filter((o) => o.title),
+        [clients]
+    );
+
+    const phoneOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        clients.forEach((c) => {
+            const v = String(c.phone || '').trim();
+            if (!v || seen.has(v)) return;
+            seen.add(v);
+            out.push({ key: `p-${c._id}`, title: v, sub: String(c.name || '').trim(), raw: { name: String(c.name || '').trim(), phone: v } });
+        });
+        return out;
+    }, [clients]);
+
+    const emailOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        clients.forEach((c) => {
+            const v = String(c.email || '').trim();
+            if (!v || seen.has(v.toLowerCase())) return;
+            seen.add(v.toLowerCase());
+            out.push({ key: `e-${c._id}`, title: v, sub: String(c.name || '').trim(), raw: v });
+        });
+        return out;
+    }, [clients]);
+
+    const addressOptions = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        clients.forEach((c) => {
+            const v = String(c.address || '').trim();
+            if (!v || seen.has(v.toLowerCase())) return;
+            seen.add(v.toLowerCase());
+            out.push({
+                key: `a-${c._id}`,
+                title: v.length > 60 ? `${v.slice(0, 60)}...` : v,
+                sub: String(c.name || '').trim(),
+                raw: v,
+            });
+        });
+        return out;
+    }, [clients]);
 
     const filteredClients = [...clients].reverse().filter((c) => {
         const has = (v, s) => String(v || '').toLowerCase().includes(s.toLowerCase());
@@ -209,6 +348,47 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
 
     return (
         <div className="bg-white rounded-2xl border border-slate-200 mb-6">
+            {addressModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
+                    onClick={() => setAddressModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 sm:p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaMapMarkerAlt size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800">Address</h3>
+                                    <p className="text-xs text-slate-500 truncate">{addressModal.name}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setAddressModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700 leading-relaxed break-words max-h-[50vh] overflow-y-auto">
+                            {addressModal.address}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setAddressModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
             {/* Header */}
             <div className="px-4 sm:px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-100">
                 <div className="flex items-center gap-3 min-w-0">
@@ -220,77 +400,89 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                         <p className="text-xs text-slate-500">Total clients: {clients.length}</p>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => setFilterOpen((v) => !v)}
-                    className="md:hidden inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-full border border-slate-300 bg-white text-slate-700 text-xs font-semibold cursor-pointer"
-                >
-                    <FaFilter /> Filter
-                    {activeCount > 0 && <span className="px-1.5 rounded-full bg-brand-600 text-white">{activeCount}</span>}
-                </button>
             </div>
 
             {/* Filters */}
-            <div className={`${filterOpen ? 'block' : 'hidden'} md:block p-4 sm:p-5 border-b border-slate-100`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span className="px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-semibold">
-                        Showing {filteredClients.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredClients.length)}` : 0} of {filteredClients.length}
-                    </span>
+            <div className="p-3 sm:p-4 border-b border-slate-100">
+                <div className="flex items-center justify-between gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setFilterOpen((v) => !v)}
+                        aria-expanded={filterOpen}
+                        className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                    >
+                        <FaFilter className="text-brand-600" size={13} />
+                        Filter & Search
+                        {activeCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
+                        )}
+                        <span className="text-xs font-medium text-brand-600">{filterOpen ? 'Hide' : 'Show'}</span>
+                    </button>
                     <button
                         type="button"
                         onClick={handleClearFilters}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-xs font-semibold cursor-pointer transition"
+                        className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                     >
-                        <FaRedo size={10} /> Clear Filters
+                        <FaRedo size={11} /> Clear
                     </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-                    {[
-                        ['name', 'Name', 'Search name...'],
-                        ['phone', 'Phone', 'Search phone...'],
-                        ['email', 'Email', 'Search email...'],
-                        ['address', 'Address', 'Search address...'],
-                    ].map(([key, label, ph]) => (
-                        <div key={key}>
-                            <label className="block mb-1 text-xs font-medium text-slate-600">{label}</label>
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    name={key}
-                                    placeholder={ph}
-                                    value={filters[key]}
-                                    onChange={handleFilterChange}
-                                    autoComplete="off"
-                                    className={`${fieldCls} pr-9`}
-                                />
-                                {filters[key] && (
-                                    <button
-                                        type="button"
-                                        aria-label="Clear"
-                                        onClick={() => { setFilters((p) => ({ ...p, [key]: '' })); setCurrentPage(1); }}
-                                        className="absolute right-0 top-0 w-9 h-full flex items-center justify-center bg-transparent border-0 p-0 text-slate-400 hover:text-rose-500 cursor-pointer"
-                                    >
-                                        <FaTimes size={11} />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    ))}
+
+                <div className={`${filterOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                     <div>
-                        <label className="block mb-1 text-xs font-medium text-slate-600">Status</label>
-                        <select name="status" value={filters.status} onChange={handleFilterChange} className={`${fieldCls} cursor-pointer`}>
-                            <option value="">All Status</option>
-                            <option value="true">Active</option>
-                            <option value="false">Non-Active</option>
-                        </select>
+                        <span className={labelCls}>Name</span>
+                        <ComboBox
+                            value={filters.name}
+                            placeholder="Search or select name..."
+                            options={matchOpts(nameOptions, filters.name)}
+                            emptyText="No client found"
+                            onType={(v) => setF({ name: v, phone: '' })}
+                            onPick={(o) => setF({ name: o.raw.name, phone: o.raw.phone || '' })}
+                            onClear={() => setF({ name: '', phone: '' })}
+                        />
                     </div>
                     <div>
-                        <label className="block mb-1 text-xs font-medium text-slate-600">Login</label>
-                        <select name="login" value={filters.login} onChange={handleFilterChange} className={`${fieldCls} cursor-pointer`}>
-                            <option value="">All Login</option>
-                            <option value="yes">Logged In</option>
-                            <option value="no">Logged Out</option>
-                        </select>
+                        <span className={labelCls}>Phone</span>
+                        <ComboBox
+                            value={filters.phone}
+                            placeholder="Search or select phone..."
+                            options={matchOpts(phoneOptions, filters.phone)}
+                            emptyText="No phone found"
+                            onType={(v) => setF({ phone: v })}
+                            onPick={(o) => setF({ name: o.raw.name, phone: o.raw.phone })}
+                            onClear={() => setF({ phone: '' })}
+                        />
+                    </div>
+                    <div>
+                        <span className={labelCls}>Email</span>
+                        <ComboBox
+                            value={filters.email}
+                            placeholder="Search or select email..."
+                            options={matchOpts(emailOptions, filters.email)}
+                            emptyText="No email found"
+                            onType={(v) => setF({ email: v })}
+                            onPick={(o) => setF({ email: o.raw })}
+                            onClear={() => setF({ email: '' })}
+                        />
+                    </div>
+                    <div>
+                        <span className={labelCls}>Address</span>
+                        <ComboBox
+                            value={filters.address}
+                            placeholder="Search or select address..."
+                            options={matchOpts(addressOptions, filters.address)}
+                            emptyText="No address found"
+                            onType={(v) => setF({ address: v })}
+                            onPick={(o) => setF({ address: o.raw })}
+                            onClear={() => setF({ address: '' })}
+                        />
+                    </div>
+                    <div>
+                        <span className={labelCls}>Status</span>
+                        <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setF({ status: v })} placeholder="All" />
+                    </div>
+                    <div>
+                        <span className={labelCls}>Login</span>
+                        <SelectBox value={filters.login} options={LOGIN_OPTIONS} onChange={(v) => setF({ login: v })} placeholder="All" />
                     </div>
                 </div>
             </div>
@@ -323,7 +515,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                         </p>
                                         <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                             <span className="uppercase text-slate-400 font-bold">📍 </span>
-                                            {client.address || 'N/A'}
+                                            <AddressCell name={client.name} address={client.address} limit={20} onView={setAddressModal} />
                                         </p>
                                         <p className="text-[10px] text-slate-400 leading-snug truncate">
                                             <span className="uppercase font-bold">Created: </span>
@@ -372,7 +564,9 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-slate-600">{client.phone}</td>
                                         <td className="px-4 py-3 text-slate-600 break-all">{client.email}</td>
-                                        <td className="px-4 py-3 text-slate-600 max-w-[200px] truncate" title={client.address}>{client.address}</td>
+                                        <td className="px-4 py-3 text-slate-600 max-w-[240px]">
+                                            <AddressCell name={client.name} address={client.address} limit={24} onView={setAddressModal} />
+                                        </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-slate-600">{formatDate(client)}</td>
                                         <td className="px-4 py-3 text-center"><StatusBadge active={client.isActive} /></td>
                                         <td className="px-4 py-3 text-center"><LoginBadge client={client} /></td>

@@ -675,7 +675,6 @@ const SaleCustomerReturnRepo = () => {
                                                 <div className="shrink-0 text-right leading-tight whitespace-nowrap">
                                                     <p className="text-[8.5px] font-bold text-gray-400 uppercase">Return Amount</p>
                                                     <p className="text-[13px] font-extrabold text-rose-600 mt-0.5">৳{r.amount.toFixed(2)}</p>
-                                                    <p className="text-[9.5px] text-gray-400 font-semibold mt-0.5">By Admin</p>
                                                 </div>
                                             </div>
                                             <div className="mt-1.5 pt-1.5 border-t border-gray-100">
@@ -706,7 +705,6 @@ const SaleCustomerReturnRepo = () => {
                                             <th>Return Type</th>
                                             <th>Return Qty</th>
                                             <th>Return Amount</th>
-                                            <th>Created By</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100 text-gray-700">
@@ -754,7 +752,6 @@ const SaleCustomerReturnRepo = () => {
                                                 </td>
                                                 <td><QtyCell lines={r.lines} /></td>
                                                 <td className="font-bold text-rose-600">৳{r.amount.toFixed(2)}</td>
-                                                <td className="text-gray-600 font-medium">Admin</td>
                                             </tr>
                                         ))}
                                     </tbody>

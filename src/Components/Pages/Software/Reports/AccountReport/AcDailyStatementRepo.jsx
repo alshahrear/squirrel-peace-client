@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaClipboardList } from 'react-icons/fa';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaClipboardList, FaChevronDown } from 'react-icons/fa';
 import { FiUser, FiNavigation } from 'react-icons/fi';
 import { inputCls, labelCls, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
@@ -45,6 +45,49 @@ const TONES = {
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 // নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
 const matchOpts = (list, q) => {
     const s = String(q || '').toLowerCase();
@@ -89,8 +132,9 @@ const RolePill = ({ role }) =>
 const AcDailyStatementRepo = () => {
     const EMPTY_FILTERS = {
         date: getTodayInput(),
-        collectedBy: '',
-        sr: '',
+        collectedByRole: '',
+        collectedByUser: '',
+        collectedByUserId: '',
         route: '',
     };
     const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -105,6 +149,7 @@ const AcDailyStatementRepo = () => {
     const [damages, setDamages] = useState([]);
     const [routeExpenses, setRouteExpenses] = useState([]);
     const [routes, setRoutes] = useState([]);
+    const [roles, setRoles] = useState([]);
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -126,6 +171,10 @@ const AcDailyStatementRepo = () => {
             const reData = await reRes.json().catch(() => []);
             const rtData = await rtRes.json().catch(() => []);
             setRoutes(Array.isArray(rtData) ? rtData : []);
+            fetch(`${API}/userRole`)
+                .then((r) => r.json())
+                .then((d) => setRoles(Array.isArray(d) ? d : []))
+                .catch(() => { });
             setUsers(Array.isArray(uData) ? uData : []);
             setSales(Array.isArray(sData) ? sData : []);
             setDuePayments(Array.isArray(dData) ? dData : []);
@@ -161,12 +210,50 @@ const AcDailyStatementRepo = () => {
         return has(labelOf(id, name), flt);
     };
     // ---------- Options (database থেকে: সব delivery man / SR / route) ----------
-    const roleOptions = (role) =>
-        users
-            .filter((u) => String(u.role || '').trim().toLowerCase() === role && String(u.name || '').trim())
-            .map((u) => ({ key: `u-${u._id}`, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: userLabel(u) }));
-    const collectedByOptions = roleOptions('delivery man');
-    const srOptions = roleOptions('sr');
+    const collectedByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+
+    const showCollectedUser = !!filters.collectedByRole && roleKey(filters.collectedByRole) !== 'superadmin';
+
+    const collectedUserOptions = showCollectedUser
+        ? users
+            .filter((u) => roleKey(u.role) === roleKey(filters.collectedByRole) && String(u.name || '').trim())
+            .map((u) => ({
+                key: `cu-${u._id}`,
+                title: u.name,
+                sub: u.phone ? `📞 ${u.phone}` : '',
+                value: userLabel(u),
+                id: String(u._id),
+            }))
+        : [];
+
+    const collectedMatch = (id, name, explicitRole) => {
+        if (!filters.collectedByRole) return true;
+        const u =
+            (id ? userById.get(String(id)) : null) ||
+            (name && users.filter((x) => x.name === name).length === 1 ? users.find((x) => x.name === name) : null);
+        const rRole = explicitRole || u?.role || '';
+        if (roleKey(filters.collectedByRole) === 'superadmin') return !u || roleKey(rRole) === 'superadmin';
+        if (roleKey(rRole) !== roleKey(filters.collectedByRole)) return false;
+        if (filters.collectedByUserId) {
+            if (id) return String(id) === String(filters.collectedByUserId);
+            return String(name || '') === String(userById.get(String(filters.collectedByUserId))?.name || '');
+        }
+        if (filters.collectedByUser) return has(labelOf(id, name), filters.collectedByUser);
+        return true;
+    };
     const routeOptions = (() => {
         const seen = new Set();
         const out = [];
@@ -183,7 +270,7 @@ const AcDailyStatementRepo = () => {
     const setFilter = (name, value) => setFilters((prev) => ({ ...prev, [name]: value }));
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => setFilters(EMPTY_FILTERS);
-    const activeCount = Object.values(filters).filter(Boolean).length;
+    const activeCount = Object.entries(filters).filter(([k, v]) => v && k !== 'collectedByUserId').length;
 
     // Sales amount = Receivable amount (Previous Get/Pay, Damage Adj, Bulk Return Adj bad diye)
     const getSalesAmount = (o) => {
@@ -266,8 +353,7 @@ const AcDailyStatementRepo = () => {
         if (o.directSales) return false;
         if (o.status !== 'Delivered') return false;
         if (filters.date && !sameDay(f, parseYMD(o.deliveryDate))) return false;
-        if (!userMatch(filters.collectedBy, o.deliveredById, o.deliveredBy)) return false;
-        if (!userMatch(filters.sr, o.srId, o.sr)) return false;
+        if (!collectedMatch(o.deliveredById, o.deliveredBy, o.deliveredByRole)) return false;
         if (filters.route && !has(o.route, filters.route)) return false;
         return true;
     });
@@ -319,8 +405,7 @@ const AcDailyStatementRepo = () => {
         if (!p.deliveredBy && !p.sr) return false;
         if (filters.date && !sameDay(f, parseYMD(p.date))) return false;
         if (filters.route) return false;
-        if (!userMatch(filters.collectedBy, p.deliveredById, p.deliveredBy)) return false;
-        if (!userMatch(filters.sr, p.srId, p.sr)) return false;
+        if (!collectedMatch(p.deliveredById || p.srId, p.deliveredBy || p.sr, p.collectedByRole)) return false;
         return true;
     });
 
@@ -343,8 +428,7 @@ const AcDailyStatementRepo = () => {
             if (payAmt <= 0) return;
             if (!ret.collectedBy) return;
             if (filters.date && !sameDay(f, parseYMD(ret.returnDate))) return;
-            if (!userMatch(filters.collectedBy, ret.collectedById, ret.collectedBy)) return;
-            if (!userMatch(filters.sr, o.srId, o.sr)) return;
+            if (!collectedMatch(ret.collectedById, ret.collectedBy, ret.collectedByRole)) return;
             if (filters.route && !has(o.route, filters.route)) return;
 
             const by = labelOf(ret.collectedById, ret.collectedBy);
@@ -363,8 +447,7 @@ const AcDailyStatementRepo = () => {
         if (payAmt <= 0) return;
         if (!b.collectedBy) return;
         if (filters.date && !sameDay(f, parseYMD(b.returnDate))) return;
-        if (!userMatch(filters.collectedBy, b.collectedById, b.collectedBy)) return;
-        if (filters.sr) return;
+        if (!collectedMatch(b.collectedById, b.collectedBy, b.collectedByRole)) return;
         if (filters.route) return;
 
         const by = labelOf(b.collectedById, b.collectedBy);
@@ -381,8 +464,7 @@ const AcDailyStatementRepo = () => {
         if (payAmt <= 0) return;
         if (!d.collectedBy) return;
         if (filters.date && !sameDay(f, parseYMD(d.damageDate))) return;
-        if (!userMatch(filters.collectedBy, d.collectedById, d.collectedBy)) return;
-        if (filters.sr) return;
+        if (!collectedMatch(d.collectedById, d.collectedBy, d.collectedByRole)) return;
         if (filters.route) return;
 
         const by = labelOf(d.collectedById, d.collectedBy);
@@ -399,8 +481,7 @@ const AcDailyStatementRepo = () => {
         const amt = Math.round(num(re.amount) * 100) / 100;
         if (amt <= 0) return;
         if (filters.date && !sameDay(f, parseYMD(re.date))) return;
-        if (!userMatch(filters.collectedBy, re.deliveredById, re.deliveredBy)) return;
-        if (filters.sr) return;
+        if (!collectedMatch(re.deliveredById, re.deliveredBy, re.deliveredByRole)) return;
         if (filters.route && !has(re.routeName, filters.route)) return;
 
         const by = labelOf(re.deliveredById, re.deliveredBy);
@@ -522,28 +603,29 @@ const AcDailyStatementRepo = () => {
                             </div>
                             <div>
                                 <span className={labelCls}>Collected By</span>
-                                <ComboBox
-                                    value={filters.collectedBy}
-                                    placeholder="Search or select collected by..."
-                                    options={matchOpts(collectedByOptions, filters.collectedBy)}
-                                    emptyText="No delivery man found"
-                                    onType={(v) => setFilter('collectedBy', v)}
-                                    onPick={(o) => setFilter('collectedBy', o.value)}
-                                    onClear={() => setFilter('collectedBy', '')}
+                                <SelectBox
+                                    value={filters.collectedByRole}
+                                    options={collectedByRoleOptions}
+                                    onChange={(v) =>
+                                        setFilters((prev) => ({ ...prev, collectedByRole: v, collectedByUser: '', collectedByUserId: '' }))
+                                    }
+                                    placeholder="All"
                                 />
                             </div>
-                            <div>
-                                <span className={labelCls}>SR</span>
-                                <ComboBox
-                                    value={filters.sr}
-                                    placeholder="Search or select SR..."
-                                    options={matchOpts(srOptions, filters.sr)}
-                                    emptyText="No SR found"
-                                    onType={(v) => setFilter('sr', v)}
-                                    onPick={(o) => setFilter('sr', o.value)}
-                                    onClear={() => setFilter('sr', '')}
-                                />
-                            </div>
+                            {showCollectedUser && (
+                                <div>
+                                    <span className={labelCls}>{filters.collectedByRole} Name</span>
+                                    <ComboBox
+                                        value={filters.collectedByUser}
+                                        placeholder={`Search or select ${filters.collectedByRole}...`}
+                                        options={matchOpts(collectedUserOptions, filters.collectedByUser)}
+                                        emptyText={`No ${filters.collectedByRole} found`}
+                                        onType={(v) => setFilters((prev) => ({ ...prev, collectedByUser: v, collectedByUserId: '' }))}
+                                        onPick={(o) => setFilters((prev) => ({ ...prev, collectedByUser: o.value, collectedByUserId: o.id }))}
+                                        onClear={() => setFilters((prev) => ({ ...prev, collectedByUser: '', collectedByUserId: '' }))}
+                                    />
+                                </div>
+                            )}
                             <div>
                                 <span className={labelCls}>Route</span>
                                 <ComboBox

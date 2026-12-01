@@ -695,7 +695,6 @@ const PurCompanyReturnRepo = () => {
                                                 {r.phone && (
                                                     <span className="shrink-0 text-[10.5px] text-slate-500 whitespace-nowrap">📞 {r.phone}</span>
                                                 )}
-                                                <span className="ml-auto shrink-0 text-[10px] font-semibold text-slate-500 whitespace-nowrap">By Admin</span>
                                             </div>
 
                                             <div className="flex items-center gap-1.5 mt-1.5 min-w-0">
@@ -746,7 +745,6 @@ const PurCompanyReturnRepo = () => {
                                             <th className="px-3 py-3">Return Type</th>
                                             <th className="px-3 py-3">Return Qty</th>
                                             <th className="px-3 py-3 text-right">Return Amount</th>
-                                            <th className="px-3 py-3">Created By</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -786,7 +784,6 @@ const PurCompanyReturnRepo = () => {
                                                         <QtyCell lines={r.lines} />
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-extrabold text-rose-600 whitespace-nowrap">৳{fmt(r.amount)}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-medium">Admin</td>
                                                 </tr>
                                             );
                                         })}

@@ -56,7 +56,13 @@ const fmtDateOnly = (v) => {
             year: 'numeric',
         });
     }
-    return String(v).split(',')[0].trim();
+    const d = parseToLocalDate(v);
+    if (!d) return String(v).split(',')[0].trim();
+    return d.toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    });
 };
 
 // ISO hole format kore dekhabe, noyto jemon ase temon
@@ -611,7 +617,7 @@ const PurCompanyLedgerRepo = () => {
                         <div className="min-w-0">
                             <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Company Ledger</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
-                                Purchase, Return, Bulk Return, Damage Return ও Due Payment — সব payment এর হিসাব, নতুন payment সবার উপরে
+                                Purchase, Return, Bulk Return, Damage Return ও Due Payment — সব payment এর হিসাব
                             </p>
                         </div>
                     </div>
@@ -850,11 +856,11 @@ const PurCompanyLedgerRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1500px] text-left text-sm">
+                            <div className="hidden md:block overflow-hidden rounded-xl border border-slate-200">
+                                <table className="w-full table-auto text-left text-[11px] xl:text-xs [&_th]:!px-1 [&_td]:!px-1 [&_th]:!whitespace-normal [&_td]:!whitespace-normal [&_th:nth-child(n+9)]:!px-3 [&_td:nth-child(n+9)]:!px-3">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3 w-10 text-center">
+                                            <th className="px-1 py-3 w-6 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
@@ -863,19 +869,19 @@ const PurCompanyLedgerRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-1 py-3 w-5">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">Source</th>
                                             <th className="px-3 py-3">Method</th>
                                             <th className="px-3 py-3">Account</th>
-                                            <th className="px-3 py-3 text-right">Payable</th>
-                                            <th className="px-3 py-3 text-right">Receivable</th>
-                                            <th className="px-3 py-3 text-right">Paid</th>
-                                            <th className="px-3 py-3 text-right">Receive</th>
-                                            <th className="px-3 py-3 text-right">Pay</th>
-                                            <th className="px-3 py-3 text-right">Get</th>
+                                            <th className="px-3 py-3 text-right w-[8%]">Payable</th>
+                                            <th className="px-3 py-3 text-right w-[8%]">Receivable</th>
+                                            <th className="px-3 py-3 text-right w-[8%]">Paid</th>
+                                            <th className="px-3 py-3 text-right w-[8%]">Receive</th>
+                                            <th className="px-3 py-3 text-right w-[7%]">Pay</th>
+                                            <th className="px-3 py-3 text-right w-[7%]">Get</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -893,15 +899,15 @@ const PurCompanyLedgerRepo = () => {
                                                         />
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                        <div className="font-medium">{fmtDateTime(r.payDate) || 'N/A'}</div>
+                                                    <td className="px-3 py-3 text-xs text-slate-600">
+                                                        <div className="font-medium">{fmtDateOnly(r.payDate) || 'N/A'}</div>
                                                         {r.editedAt && (
                                                             <div className="text-[11px] text-amber-600 font-semibold mt-0.5">
                                                                 Edited: {fmtDateTime(r.editedAt)}
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                    <td className="px-3 py-3 break-all">
                                                         {invoiceBtn(
                                                             r,
                                                             r.nav
@@ -909,15 +915,27 @@ const PurCompanyLedgerRepo = () => {
                                                                 : 'font-mono text-[11px] font-semibold text-slate-600'
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                    <td className="px-3 py-3">
                                                         <div className="font-bold text-slate-800">{r.company || 'N/A'}</div>
                                                         {r.phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {r.phone}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <SourcePill source={r.source} />
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-700">{r.method || 'N/A'}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-slate-600">{r.account || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-semibold text-slate-700">{r.method || 'N/A'}</td>
+                                                    <td className="px-3 py-3 text-slate-600">
+                                                        {(() => {
+                                                            const acc = r.account || '';
+                                                            const idx = acc.indexOf(' - ');
+                                                            if (idx === -1) return acc || 'N/A';
+                                                            return (
+                                                                <>
+                                                                    <div>{acc.slice(0, idx)} -</div>
+                                                                    <div>{acc.slice(idx + 3)}</div>
+                                                                </>
+                                                            );
+                                                        })()}
+                                                    </td>
                                                     <td className="px-3 py-3 text-right whitespace-nowrap font-semibold">
                                                         <Amt v={r.payable} cls="text-indigo-600" />
                                                     </td>
@@ -930,10 +948,10 @@ const PurCompanyLedgerRepo = () => {
                                                     <td className="px-3 py-3 text-right whitespace-nowrap font-bold">
                                                         <Amt v={r.received} cls="text-teal-600" />
                                                     </td>
-                                                    <td className={`px-3 py-3 text-right whitespace-nowrap font-extrabold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                                                    <td className={`px-3 py-3 text-right font-extrabold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
                                                         ৳{fmt(r.pay)}
                                                     </td>
-                                                    <td className={`px-3 py-3 text-right whitespace-nowrap font-extrabold ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>
+                                                    <td className={`px-3 py-3 text-right font-extrabold ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>
                                                         ৳{fmt(r.get)}
                                                     </td>
                                                 </tr>

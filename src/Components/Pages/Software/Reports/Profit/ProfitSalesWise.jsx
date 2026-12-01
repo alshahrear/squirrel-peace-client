@@ -69,7 +69,9 @@ const showDate = (ts, raw) => {
     return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', customer: '', customerContact: '', sr: '', srId: '', deliveredBy: '', deliveredById: '', result: '' };
+const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', customer: '', customerContact: '', createdByRole: '', createdByUser: '', createdByUserId: '', deliveredBy: '', deliveredById: '', result: '' };
+
+const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const profitColor = (v) => (v >= 0 ? 'text-emerald-600' : 'text-rose-600');
 const money = (v) => `${v < 0 ? '-' : ''}৳${fmt(Math.abs(v))}`;
@@ -134,6 +136,7 @@ const ProfitSalesWise = () => {
     const [purchases, setPurchases] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
+    const [roles, setRoles] = useState([]);
     const [loading, setLoading] = useState(true);
     const [openRows, setOpenRows] = useState({});
     const [currentPage, setCurrentPage] = useState(1);
@@ -175,6 +178,10 @@ const ProfitSalesWise = () => {
             .then((res) => res.json())
             .then((data) => setUsers(Array.isArray(data) ? data : []))
             .catch((error) => console.error('Error fetching users:', error));
+        fetch('http://localhost:5000/userRole')
+            .then((res) => res.json())
+            .then((data) => setRoles(Array.isArray(data) ? data : []))
+            .catch(() => { });
     }, []);
 
     useEffect(() => {
@@ -268,6 +275,9 @@ const ProfitSalesWise = () => {
                 customer: s.customer || 'N/A',
                 phone: s.phone || '',
                 srId: s.srId || '',
+                createdBy: s.createdBy || '',
+                createdById: s.createdById || '',
+                createdByRole: s.createdByRole || '',
                 deliveredById: s.deliveredById || '',
                 sr: s.sr || '',
                 deliveredBy: s.deliveredBy || '',
@@ -301,7 +311,7 @@ const ProfitSalesWise = () => {
         const en = filters.endDate ? dayOnly(parseDate(filters.endDate)) : 0;
         const inv = filters.invoiceNo.trim().toLowerCase();
         const cu = filters.customer.trim().toLowerCase();
-        const sr = filters.sr.trim().toLowerCase();
+        const cbu = filters.createdByUser.trim().toLowerCase();
         const dl = filters.deliveredBy.trim().toLowerCase();
         return rows.filter((r) => {
             if (st && r.dayTs < st) return false;
@@ -310,7 +320,14 @@ const ProfitSalesWise = () => {
             if (cu && !String(r.customer || '').toLowerCase().includes(cu)) return false;
             if (filters.customerContact && r.phone && r.phone !== filters.customerContact) return false;
             if (directOnly && !r.directSales) return false;
-            if (filters.srId ? String(r.srId) !== String(filters.srId) : sr && !String(r.sr || '').toLowerCase().includes(sr)) return false;
+            if (filters.createdByRole) {
+                if (roleKey(r.createdByRole) !== roleKey(filters.createdByRole)) return false;
+                if (roleKey(filters.createdByRole) !== 'superadmin') {
+                    if (filters.createdByUserId) {
+                        if (String(r.createdById) !== String(filters.createdByUserId)) return false;
+                    } else if (cbu && !String(r.createdBy || '').toLowerCase().includes(cbu)) return false;
+                }
+            }
             if (filters.deliveredById ? String(r.deliveredById) !== String(filters.deliveredById) : dl && !String(r.deliveredBy || '').toLowerCase().includes(dl)) return false;
             if (rateFilter.length > 0) {
                 const isOver = r.over > 0;
@@ -374,7 +391,7 @@ const ProfitSalesWise = () => {
     const toggleRow = (key) => setOpenRows((prev) => ({ ...prev, [key]: !prev[key] }));
 
     const activeCount =
-        Object.entries(filters).filter(([k, v]) => v && !['customerContact', 'srId', 'deliveredById'].includes(k)).length + (directOnly ? 1 : 0) + (rateFilter.length > 0 ? 1 : 0);
+        Object.entries(filters).filter(([k, v]) => v && !['customerContact', 'createdByUserId', 'deliveredById'].includes(k)).length + (directOnly ? 1 : 0) + (rateFilter.length > 0 ? 1 : 0);
 
     const customerOptions = customers
         .filter((c) => {
@@ -400,6 +417,29 @@ const ProfitSalesWise = () => {
     })();
 
     const phoneOfUser = (id) => users.find((u) => String(u._id) === String(id))?.phone || '';
+
+    const createdByRoleOptions = (() => {
+        const out = [
+            { value: '', label: 'All' },
+            { value: 'Super Admin', label: 'Super Admin' },
+        ];
+        const seen = new Set(['superadmin']);
+        roles.forEach((r) => {
+            const name = String(r.role || '').trim();
+            if (!name || seen.has(roleKey(name))) return;
+            seen.add(roleKey(name));
+            out.push({ value: name, label: name });
+        });
+        return out;
+    })();
+    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
+    const createdUserOptions = (() => {
+        if (!showCreatedUser) return [];
+        const q = (filters.createdByUser || '').toLowerCase();
+        return users
+            .filter((u) => roleKey(u.role) === roleKey(filters.createdByRole) && ((u.name || '').toLowerCase().includes(q) || (u.phone || '').toLowerCase().includes(q)))
+            .map((u) => ({ key: u._id, title: u.name, sub: u.phone ? `📞 ${u.phone}` : '', value: u }));
+    })();
     const userOptions = (role, term) => {
         const q = (term || '').toLowerCase();
         return users
@@ -516,17 +556,28 @@ const ProfitSalesWise = () => {
                             />
                         </div>
                         <div>
-                            <span className={labelCls}>SR</span>
-                            <ComboBox
-                                value={filters.sr}
-                                placeholder="Search or select SR..."
-                                options={userOptions('SR', filters.sr)}
-                                emptyText="No SR found"
-                                onType={(v) => patch({ sr: v, srId: '' })}
-                                onPick={(o) => patch({ sr: o.value.name, srId: o.value._id })}
-                                onClear={() => patch({ sr: '', srId: '' })}
+                            <span className={labelCls}>Created By</span>
+                            <SelectBox
+                                value={filters.createdByRole}
+                                options={createdByRoleOptions}
+                                onChange={(v) => patch({ createdByRole: v, createdByUser: '', createdByUserId: '' })}
+                                placeholder="All"
                             />
                         </div>
+                        {showCreatedUser && (
+                            <div>
+                                <span className={labelCls}>{filters.createdByRole} Name</span>
+                                <ComboBox
+                                    value={filters.createdByUser}
+                                    placeholder={`Search or select ${filters.createdByRole}...`}
+                                    options={createdUserOptions}
+                                    emptyText={`No ${filters.createdByRole} found`}
+                                    onType={(v) => patch({ createdByUser: v, createdByUserId: '' })}
+                                    onPick={(o) => patch({ createdByUser: o.value.name, createdByUserId: o.value._id })}
+                                    onClear={() => patch({ createdByUser: '', createdByUserId: '' })}
+                                />
+                            </div>
+                        )}
                         <div>
                             <span className={labelCls}>Delivery Man</span>
                             <ComboBox

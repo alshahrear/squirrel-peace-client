@@ -89,6 +89,25 @@ const applyItemChange = (item, field, value) => {
         return { ...item, sellPriceSub: value, sellPricePcs: value === '' ? '' : roundTo2(subPriceVal / pps) };
     }
 
+    // Cost Unit change → PCS (ও Sub) cost নিজে থেকে হিসাব হবে
+    if (field === 'costPriceUnit') {
+        const v = value === '' ? 0 : Number(value) || 0;
+        const ppu = Number(item.pcsPerUnit) || 1;
+        const pps = Number(item.pcsPerSub) || 0;
+        return {
+            ...item,
+            costPriceUnit: value,
+            costPricePcs: roundTo2(v / ppu),
+            ...(item.parentMode ? { costPriceSub: roundTo2((v / ppu) * pps) } : {}),
+        };
+    }
+
+    if (field === 'costPriceSub') {
+        const v = value === '' ? 0 : Number(value) || 0;
+        const pps = Number(item.pcsPerSub) || 1;
+        return { ...item, costPriceSub: value, costPricePcs: value === '' ? '' : roundTo2(v / pps) };
+    }
+
     if (field === 'freeQty' || field === 'discount') {
         return { ...item, [field]: value === '' ? '' : Number(value) };
     }
@@ -164,6 +183,18 @@ const buildAdjItem = (product) => {
         baseFreeUnitQty: isParent ? 0 : (Number(product.freeProductUnitQty) || 0),
         baseFreeSubQty: isParent ? (Number(product.freeProductSubQty) || 0) : 0,
         baseFreePcsQty: Number(product.freeProductPcsQty) || 0,
+    };
+};
+
+// Bulk Return er notun item (Cost Price সহ)
+const buildReturnItem = (product) => {
+    const base = buildAdjItem(product);
+    const cost = Number(product.purchasePrice) || 0;
+    return {
+        ...base,
+        costPricePcs: cost,
+        costPriceUnit: roundTo2(cost * base.pcsPerUnit),
+        costPriceSub: base.parentMode ? roundTo2(cost * base.pcsPerSub) : '',
     };
 };
 
@@ -383,6 +414,13 @@ const OrderAdd = () => {
     const [freeCompanies, setFreeCompanies] = useState([]);
     const [freeCategories, setFreeCategories] = useState([]);
     const [freeProducts, setFreeProducts] = useState([]);
+    const [stockBatches, setStockBatches] = useState([]);
+    const hasStockInvoice = (prod) =>
+        stockBatches.some(
+            (b) =>
+                String(b.productId) === String(prod._id) ||
+                (b.productName && b.productName === prod.productName && (!b.company || !prod.company || b.company === prod.company))
+        );
     const [freeFilter, setFreeFilter] = useDraftState('orderNew:freeFilter', { company: '', category: '' });
     const [freeSearch, setFreeSearch] = useDraftState('orderNew:freeSearch', { company: '', category: '', product: '' });
 
@@ -566,6 +604,7 @@ const OrderAdd = () => {
         load('company', setFreeCompanies);
         load('category', setFreeCategories);
         load('product', setFreeProducts);
+        load('stock-purchase', setStockBatches);
     }, []);
 
     // Main Table এ প্রোডাক্ট Add হলে, সেটা Free list এ থাকলে Auto Remove
@@ -586,6 +625,11 @@ const OrderAdd = () => {
     const getPcsTotal = (item) => (Number(item.pcsQty) || 0) * (Number(item.sellPricePcs) || 0);
     const getSubTotal = (item) => (Number(item.subQty) || 0) * (Number(item.sellPriceSub) || 0);
     const getRowGross = (item) => getUnitTotal(item) + getSubTotal(item) + getPcsTotal(item);
+
+    const getUnitCost = (item) => (Number(item.unitQty) || 0) * (Number(item.costPriceUnit) || 0);
+    const getSubCost = (item) => (Number(item.subQty) || 0) * (Number(item.costPriceSub) || 0);
+    const getPcsCost = (item) => (Number(item.pcsQty) || 0) * (Number(item.costPricePcs) || 0);
+    const getRowCost = (item) => getUnitCost(item) + getSubCost(item) + getPcsCost(item);
 
     // --------------------------------------------------
     // Payload builders
@@ -631,6 +675,14 @@ const OrderAdd = () => {
             freePcsQty: Number(item.freePcsQty) || 0,
             freeQty: Number(item.freeQty) || 0,
             itemTotal: roundTo2(getRowGross(item)),
+            ...(item.costPricePcs !== undefined
+                ? {
+                    costPricePcs: roundTo2(item.costPricePcs),
+                    costPriceUnit: roundTo2(item.costPriceUnit),
+                    costPriceSub: roundTo2(item.costPriceSub),
+                    itemCostTotal: roundTo2(getRowCost(item)),
+                }
+                : {}),
         }));
 
     const buildMainItemsPayload = (withDiscountAmount) =>
@@ -896,7 +948,7 @@ const OrderAdd = () => {
     // Damage Product — Add / Remove / Change
     // --------------------------------------------------
     const handleAddDamageProduct = (product) => {
-        setDamageItems((prev) => [...prev, buildAdjItem(product)]);
+        setDamageItems((prev) => [...prev, buildReturnItem(product)]);
         setDamageSearch((prev) => ({ ...prev, product: '' }));
     };
     const handleRemoveDamageItem = (uniqueId) => setDamageItems((prev) => prev.filter((item) => item.uniqueId !== uniqueId));
@@ -925,7 +977,11 @@ const OrderAdd = () => {
     // Return Product — Add / Remove / Change
     // --------------------------------------------------
     const handleAddReturnProduct = (product) => {
-        setReturnItems((prev) => [...prev, buildAdjItem(product)]);
+        if (!hasStockInvoice(product)) {
+            showToast('এই product stock এ নেই!', true);
+            return;
+        }
+        setReturnItems((prev) => [...prev, buildReturnItem(product)]);
         setReturnSearch((prev) => ({ ...prev, product: '' }));
     };
     const handleRemoveReturnItem = (uniqueId) => setReturnItems((prev) => prev.filter((item) => item.uniqueId !== uniqueId));
@@ -1005,6 +1061,8 @@ const OrderAdd = () => {
     // Damage & Return Total Value
     const damageTotalValue = roundTo2(damageItems.reduce((total, item) => total + getRowGross(item), 0));
     const returnTotalValue = roundTo2(returnItems.reduce((total, item) => total + getRowGross(item), 0));
+    const returnCostValue = roundTo2(returnItems.reduce((total, item) => total + getRowCost(item), 0));
+    const damageCostValue = roundTo2(damageItems.reduce((total, item) => total + getRowCost(item), 0));
 
     // --------------------------------------------------
     // Payment Account helpers
@@ -1582,6 +1640,7 @@ const OrderAdd = () => {
         // common
         roundTo2, isLimitMode, getOrderItem, orderFormData,
         getUnitTotal, getPcsTotal, getSubTotal, getRowGross,
+        getUnitCost, getSubCost, getPcsCost, getRowCost,
         // main table
         orderItems, handleItemChange, handleToggleDiscountType, handleRemoveItem,
         // summary
@@ -1590,7 +1649,7 @@ const OrderAdd = () => {
         overallDiscountValue, overallDiscountPercent,
         adjustmentText, setAdjustmentText, adjustmentAmount, setAdjustmentAmount, adjustmentType, setAdjustmentType,
         addDamageToAdjustment, setAddDamageToAdjustment, damageTotalValue,
-        addReturnToAdjustment, setAddReturnToAdjustment, returnTotalValue,
+        addReturnToAdjustment, setAddReturnToAdjustment, returnTotalValue, returnCostValue, damageCostValue,
         prevBalance, usePrevBalance, setUsePrevBalance, payableAmount,
         // free product
         freeProductOpen, setFreeProductOpen, freeProductItems, freeSearch, setFreeSearch,
@@ -1602,7 +1661,7 @@ const OrderAdd = () => {
         returnSearch, setReturnSearch,
         handleClearReturnCompany, handleSelectReturnCompany, filteredReturnCompanies,
         handleClearReturnCategory, handleSelectReturnCategory, filteredReturnCategories, filteredReturnProducts,
-        handleAddReturnProduct, handleReturnItemChange, handleRemoveReturnItem,
+        handleAddReturnProduct, handleReturnItemChange, handleRemoveReturnItem, hasStockInvoice,
         // damage
         damageProductOpen, setDamageProductOpen, damageItems, damageSearch, setDamageSearch,
         handleClearDamageCompany, handleSelectDamageCompany, filteredDamageCompanies,

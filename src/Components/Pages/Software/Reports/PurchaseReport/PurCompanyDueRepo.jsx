@@ -1,5 +1,5 @@
 // PurCompanyDueRepo.jsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBuilding } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, ComboBox } from '../../Product/ProductUi';
@@ -12,9 +12,58 @@ const norm = (v) => String(v || '').trim().toLowerCase();
 const sumItems = (items) =>
     (items || []).reduce((s, it) => s + (Number(it.itemTotal ?? it.subtotal) || 0), 0);
 
-const EMPTY_FILTERS = { company: '', phone: '', address: '' };
+const EMPTY_FILTERS = { company: '', phone: '', address: '', status: 'getpay' };
+
+const STATUS_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'getpay', label: 'Get & Pay' },
+    { value: 'get', label: 'Get' },
+    { value: 'pay', label: 'Pay' },
+    { value: 'none', label: 'None' },
+];
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className="text-slate-800">{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const PurCompanyDueRepo = () => {
     const location = useLocation();
@@ -72,7 +121,9 @@ const PurCompanyDueRepo = () => {
         setFilters(EMPTY_FILTERS);
         setCurrentPage(1);
     };
-    const activeCount = [filters.company, filters.phone, filters.address].filter(Boolean).length;
+    const activeCount =
+        [filters.company, filters.phone, filters.address].filter(Boolean).length +
+        (filters.status !== 'getpay' ? 1 : 0);
 
     const companyOptions = useMemo(() => {
         const s = filters.company.toLowerCase();
@@ -225,6 +276,10 @@ const PurCompanyDueRepo = () => {
             if (c && !r.company.toLowerCase().includes(c)) return false;
             if (p && !String(r.phone || '').toLowerCase().includes(p)) return false;
             if (a && !String(r.address || '').toLowerCase().includes(a)) return false;
+            if (filters.status === 'get' && !(r.get > 0)) return false;
+            if (filters.status === 'pay' && !(r.pay > 0)) return false;
+            if (filters.status === 'getpay' && !(r.get > 0 || r.pay > 0)) return false;
+            if (filters.status === 'none' && (r.get > 0 || r.pay > 0)) return false;
             return true;
         });
     }, [allRows, filters]);
@@ -329,6 +384,15 @@ const PurCompanyDueRepo = () => {
                                 onType={(v) => setF({ address: v })}
                                 onPick={(o) => setF({ address: o.value })}
                                 onClear={() => setF({ address: '' })}
+                            />
+                        </div>
+                        <div>
+                            <span className={labelCls}>Status</span>
+                            <SelectBox
+                                value={filters.status}
+                                options={STATUS_OPTIONS}
+                                onChange={(v) => setF({ status: v })}
+                                placeholder="Get & Pay"
                             />
                         </div>
                     </div>

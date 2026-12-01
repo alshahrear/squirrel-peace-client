@@ -229,14 +229,24 @@ const SalesBulkReturn = () => {
     const getPhoneByName = (name) =>
         customers.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
     const rowPhone = (item) => item.phone || getPhoneByName(item.customer);
+    const getCollector = (item) => {
+        if (item.fromSales) {
+            const sale = sales.find((s) => String(s._id) === String(item.saleId));
+            if (sale && sale.deliveredBy) {
+                return { name: sale.deliveredBy, id: sale.deliveredById, role: 'Delivery Man' };
+            }
+        }
+        return { name: item.collectedBy, id: item.collectedById, role: item.collectedByRole };
+    };
     const getCollectorPhone = (item) => {
+        const c = getCollector(item);
         const u =
-            users.find((x) => item.collectedById && String(x._id) === String(item.collectedById)) ||
+            users.find((x) => c.id && String(x._id) === String(c.id)) ||
             users.find(
                 (x) =>
-                    item.collectedBy &&
-                    String(x.name || '').trim().toLowerCase() === String(item.collectedBy).trim().toLowerCase() &&
-                    (!item.collectedByRole || roleKey(x.role) === roleKey(item.collectedByRole))
+                    c.name &&
+                    String(x.name || '').trim().toLowerCase() === String(c.name).trim().toLowerCase() &&
+                    (!c.role || roleKey(x.role) === roleKey(c.role))
             );
         return u?.phone || '';
     };
@@ -419,11 +429,12 @@ const SalesBulkReturn = () => {
         }
         if (filters.invoiceNo && !String(item.invoiceNo || '').toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
         if (filters.collectedRole) {
-            if (roleKey(item.collectedByRole) !== roleKey(filters.collectedRole)) return false;
+            const col = getCollector(item);
+            if (roleKey(col.role) !== roleKey(filters.collectedRole)) return false;
             if (roleKey(filters.collectedRole) !== 'superadmin') {
                 if (filters.collectedUserId) {
-                    if (String(item.collectedById) !== String(filters.collectedUserId)) return false;
-                } else if (filters.collectedUser && !String(item.collectedBy || '').toLowerCase().includes(filters.collectedUser.toLowerCase())) {
+                    if (String(col.id) !== String(filters.collectedUserId)) return false;
+                } else if (filters.collectedUser && !String(col.name || '').toLowerCase().includes(filters.collectedUser.toLowerCase())) {
                     return false;
                 }
             }
@@ -459,7 +470,18 @@ const SalesBulkReturn = () => {
 
     const activeCount = ['startDate', 'endDate', 'customer', 'invoiceNo', 'collectedRole', 'collectedUser'].filter((k) => filters[k]).length;
 
-    const PaymentCell = ({ item }) => {
+    const PaymentCell = ({ item }) => (
+        <>
+            {item.returnCostAmount !== undefined && item.returnCostAmount !== null && (
+                <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 mt-0.5 leading-snug">
+                    Cost ৳{Number(item.returnCostAmount || 0).toFixed(2)} - Sell ৳{Number(item.returnAmount || 0).toFixed(2)}
+                </div>
+            )}
+            <PaymentInner item={item} />
+        </>
+    );
+
+    const PaymentInner = ({ item }) => {
         if (item.payment) {
             return (
                 <div className="text-[11px] font-bold mt-0.5">
@@ -665,8 +687,8 @@ const SalesBulkReturn = () => {
                                                     {phone && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {phone}</p>}
                                                     <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                                         <span className="uppercase text-slate-400 font-bold">Collected By: </span>
-                                                        {item.collectedBy || 'N/A'}
-                                                        {item.collectedByRole && <span className="ml-1 font-semibold text-violet-600">({item.collectedByRole})</span>}
+                                                        {getCollector(item).name || 'N/A'}
+                                                        {getCollector(item).role && <span className="ml-1 font-semibold text-violet-600">({getCollector(item).role})</span>}
                                                     </p>
                                                     {getCollectorPhone(item) && <p className="text-[10.5px] text-slate-500 leading-snug truncate">📞 {getCollectorPhone(item)}</p>}
                                                     {qtyRow('Return', buildLines(item, 'unitQty', 'subQty', 'pcsQty', 'totalQty'), 'text-orange-600', 'text-brand-700')}
@@ -725,8 +747,8 @@ const SalesBulkReturn = () => {
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-semibold text-slate-700">
-                                                            {item.collectedBy || 'N/A'}
-                                                            {item.collectedByRole && <span className="ml-1 font-semibold text-violet-600">({item.collectedByRole})</span>}
+                                                            {getCollector(item).name || 'N/A'}
+                                                            {getCollector(item).role && <span className="ml-1 font-semibold text-violet-600">({getCollector(item).role})</span>}
                                                         </div>
                                                         {getCollectorPhone(item) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {getCollectorPhone(item)}</div>}
                                                     </td>

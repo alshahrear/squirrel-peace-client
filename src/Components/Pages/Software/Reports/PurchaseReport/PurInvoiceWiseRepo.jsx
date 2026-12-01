@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaFileInvoice } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
+import { Pill } from '../../Purchase/PurchaseUi';
 
 const EMPTY_FILTERS = {
     startDate: '',
@@ -96,19 +97,100 @@ const StatusPill = ({ received }) => (
     </span>
 );
 
-const AdjLines = ({ lines, compact = false }) => (
-    <div className={compact ? 'flex flex-col gap-0 items-end' : 'space-y-0.5'}>
-        {lines.map((l, i) => (
-            <div
-                key={i}
-                className={`font-bold whitespace-nowrap ${compact ? 'text-[10px]' : 'text-[11px]'} ${l.value > 0 ? 'text-emerald-600' : 'text-rose-500'}`}
+const EXTRA_OPTIONS = ['Free', 'Others Free', 'Purchase Return', 'Bulk Return', 'Damage', 'Previous Pay', 'Previous Get'];
+
+const EXTRA_TONE = {
+    Free: 'green',
+    'Others Free': 'amber',
+    'Purchase Return': 'orange',
+    'Bulk Return': 'orange',
+    Damage: 'rose',
+    'Previous Pay': 'rose',
+    'Previous Get': 'brand',
+};
+
+const hasReturned = (item) =>
+    (item.returnHistory || []).some(
+        (r) =>
+            (Number(r.totalReturnPcs) || 0) > 0 ||
+            (Number(r.totalReturnFreeQty) || 0) > 0 ||
+            (Number(r.totalReturnFreeItemsQty) || 0) > 0
+    );
+
+const getItemExtras = (item) => {
+    const list = [];
+    if ((item.items || []).some((p) => (Number(p.freeTotalQty ?? p.freeQty) || 0) > 0)) list.push('Free');
+    if ((item.freeItems || []).length > 0) list.push('Others Free');
+    if (hasReturned(item)) list.push('Purchase Return');
+    if ((item.returnItems || []).length > 0) list.push('Bulk Return');
+    if ((item.damageItems || []).length > 0) list.push('Damage');
+    if (Number(item.previousBalanceAmount) > 0 && item.previousBalanceType === 'Due') list.push('Previous Pay');
+    if (Number(item.previousBalanceAmount) > 0 && item.previousBalanceType === 'Get') list.push('Previous Get');
+    return list;
+};
+
+const extraTags = (item) => getItemExtras(item).map((label) => ({ label, tone: EXTRA_TONE[label] }));
+
+const ExtraDropdown = ({ tags, compact = false }) => {
+    const [open, setOpen] = useState(false);
+    const [pos, setPos] = useState({ left: 0, top: 0, bottom: undefined });
+    const ref = useRef(null);
+    useEffect(() => {
+        if (!open) return;
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        const close = () => setOpen(false);
+        document.addEventListener('mousedown', h);
+        document.addEventListener('touchstart', h);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            document.removeEventListener('mousedown', h);
+            document.removeEventListener('touchstart', h);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [open]);
+
+    if (tags.length === 0) return <span className="text-xs text-slate-300">N/A</span>;
+
+    return (
+        <div className="relative inline-block" ref={ref}>
+            <button
+                type="button"
+                onClick={(e) => {
+                    if (!open) {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        const h = tags.length * 34 + 16;
+                        const up = r.bottom + h > window.innerHeight;
+                        setPos({
+                            left: Math.max(8, Math.min(r.left, window.innerWidth - 230)),
+                            top: up ? undefined : r.bottom + 4,
+                            bottom: up ? window.innerHeight - r.top + 4 : undefined,
+                        });
+                    }
+                    setOpen((p) => !p);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer ${compact ? 'px-2 py-0.5 text-[9px]' : 'px-2.5 py-1 text-xs'}`}
             >
-                <span className="text-slate-500 font-semibold">{l.label}: </span>
-                {l.value > 0 ? '+' : '-'}৳{fmt(Math.abs(l.value))}
-            </div>
-        ))}
-    </div>
-);
+                Extra
+                <span className={`rounded-full bg-brand-50 text-brand-700 font-bold ${compact ? 'px-1 text-[8px]' : 'px-1.5 text-[10px]'}`}>{tags.length}</span>
+                <FaChevronDown size={compact ? 7 : 9} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div
+                    style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom }}
+                    className="z-[100] min-w-[150px] max-w-[220px] bg-white rounded-xl border border-slate-200 shadow-lg p-2 flex flex-col gap-1.5"
+                >
+                    {tags.map((t) => (
+                        <Pill key={t.label} tone={t.tone}>{t.label}</Pill>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
 
 const STATUS_OPTIONS = [
     { value: '', label: 'All' },
@@ -171,6 +253,21 @@ const PurInvoiceWiseRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
 
+    const [extraFilter, setExtraFilter] = useState([]);
+    const [isExtraOpen, setIsExtraOpen] = useState(false);
+    const extraRef = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (extraRef.current && !extraRef.current.contains(e.target)) setIsExtraOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const handleToggleExtra = (opt) => {
+        setExtraFilter((prev) => (prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt]));
+        setCurrentPage(1);
+    };
+
     const load = useCallback(async () => {
         try {
             setLoading(true);
@@ -211,6 +308,8 @@ const PurInvoiceWiseRepo = () => {
     const handleFilterChange = (e) => setF({ [e.target.name]: e.target.value });
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setExtraFilter([]);
+        setIsExtraOpen(false);
         setSelectedIds([]);
         setCurrentPage(1);
     };
@@ -220,7 +319,7 @@ const PurInvoiceWiseRepo = () => {
         filters.invoiceNo,
         filters.company,
         filters.status,
-    ].filter(Boolean).length;
+    ].filter(Boolean).length + (extraFilter.length > 0 ? 1 : 0);
 
     const invoiceOptions = useMemo(() => {
         const q = filters.invoiceNo.trim().toLowerCase();
@@ -270,9 +369,13 @@ const PurInvoiceWiseRepo = () => {
             { const ph = item.companyContact || item.phone || ''; if (filters.companyContact && ph && ph !== filters.companyContact) return false; }
             if (filters.status === 'Received' && !isReceived(item)) return false;
             if (filters.status === 'New Order' && isReceived(item)) return false;
+            if (extraFilter.length > 0) {
+                const itemExtras = getItemExtras(item);
+                if (!extraFilter.some((opt) => itemExtras.includes(opt))) return false;
+            }
             return true;
         });
-    }, [purchases, filters]);
+    }, [purchases, filters, extraFilter]);
 
     // ===== Pagination =====
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
@@ -404,6 +507,29 @@ const PurInvoiceWiseRepo = () => {
                                 onClear={() => setF({ company: '', companyContact: '' })}
                             />
                         </div>
+                        <div className="relative" ref={extraRef}>
+                            <span className={labelCls}>Extra</span>
+                            <button
+                                type="button"
+                                onClick={() => setIsExtraOpen((p) => !p)}
+                                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
+                            >
+                                <span className="truncate">
+                                    {extraFilter.length === 0 ? 'All' : extraFilter.join(', ')}
+                                </span>
+                                <FaChevronDown size={10} className={`shrink-0 transition-transform ${isExtraOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isExtraOpen && (
+                                <div className="absolute z-40 left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-lg py-1">
+                                    {EXTRA_OPTIONS.map((opt) => (
+                                        <label key={opt} className="flex items-center gap-2.5 px-3 h-10 hover:bg-brand-50 cursor-pointer text-sm font-medium text-slate-700">
+                                            <input type="checkbox" checked={extraFilter.includes(opt)} onChange={() => handleToggleExtra(opt)} className="w-4 h-4 accent-brand-600 cursor-pointer" />
+                                            {opt}
+                                        </label>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
 
@@ -534,27 +660,13 @@ const PurInvoiceWiseRepo = () => {
                                                     </div>
                                                     <div className="flex items-center justify-end gap-1.5 mt-0.5 leading-tight">
                                                         <StatusPill received={received} />
-                                                        <span className="text-[9.5px] text-slate-400 font-semibold whitespace-nowrap">By Admin</span>
                                                     </div>
                                                 </div>
                                             </div>
 
-                                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                                                {adj.length === 0 ? (
-                                                    <div className="flex w-full items-center justify-between leading-tight">
-                                                        <span className="text-[8.5px] font-bold text-slate-400 uppercase">Adjustment</span>
-                                                        <span className="text-[10px] text-slate-300 font-semibold">N/A</span>
-                                                    </div>
-                                                ) : (
-                                                    adj.map((l, i) => (
-                                                        <span key={i} className="text-[10px] leading-tight whitespace-nowrap">
-                                                            <span className="text-slate-500 font-semibold">{l.label}: </span>
-                                                            <span className={`font-bold ${l.value > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
-                                                                {l.value > 0 ? '+' : '-'}৳{fmt(Math.abs(l.value))}
-                                                            </span>
-                                                        </span>
-                                                    ))
-                                                )}
+                                            <div className="mt-1 flex items-center justify-between leading-tight">
+                                                <span className="text-[8.5px] font-bold text-slate-400 uppercase">Extra</span>
+                                                <ExtraDropdown tags={extraTags(item)} compact />
                                             </div>
                                         </div>
                                     );
@@ -581,10 +693,9 @@ const PurInvoiceWiseRepo = () => {
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3 text-right">Subtotal</th>
                                             <th className="px-3 py-3 text-right">Discount</th>
-                                            <th className="px-3 py-3">Adjustment</th>
+                                            <th className="px-3 py-3">Extra</th>
                                             <th className="px-3 py-3 text-right">Grand Total</th>
                                             <th className="px-3 py-3">Status</th>
-                                            <th className="px-3 py-3">Created By</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -624,13 +735,12 @@ const PurInvoiceWiseRepo = () => {
                                                     <td className="px-3 py-3 text-right font-semibold text-slate-700 whitespace-nowrap">৳{fmt(getSubTotal(item))}</td>
                                                     <td className="px-3 py-3 text-right font-semibold text-rose-600 whitespace-nowrap">৳{fmt(getTotalDiscount(item))}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        {adj.length === 0 ? <span className="text-slate-300 font-semibold">N/A</span> : <AdjLines lines={adj} />}
+                                                        <ExtraDropdown tags={extraTags(item)} />
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-extrabold text-indigo-700 whitespace-nowrap">৳{fmt(getTotal(item))}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <StatusPill received={isReceived(item)} />
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-medium">Admin</td>
                                                 </tr>
                                             );
                                         })}

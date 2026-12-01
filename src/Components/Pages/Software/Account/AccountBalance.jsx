@@ -21,7 +21,7 @@ import {
 } from 'react-icons/fi';
 import { FaRoute, FaSyncAlt } from 'react-icons/fa';
 import { IoWalletOutline } from 'react-icons/io5';
-import { getBatchCostPerPcs } from '../Inventory/Stock/StockPurchase';
+import { getBatchCostPerPcs } from '../Inventory/Stock/StockBatch';
 
 // প্রতি কত সেকেন্ড পর পর ডাটা অটো-রিফ্রেশ হবে (পেজ রিলোড ছাড়াই)
 const POLL_INTERVAL = 5000;
@@ -607,6 +607,7 @@ const AccountBalance = () => {
     });
     const [showNotifications, setShowNotifications] = useState(false);
     const [notifVisible, setNotifVisible] = useState(false);
+    const [notifPage, setNotifPage] = useState(1);
 
     // Investment + Adjustment + Income + Expense + Route Expense ডাটা fetch করা (silent background refresh সাপোর্ট করে)
     const fetchAllData = useCallback(async (manual = false) => {
@@ -1427,12 +1428,17 @@ const AccountBalance = () => {
             time: getTs(item),
         })),
     ]
-        .sort((a, b) => b.time - a.time)
-        .slice(0, 30);
+        .filter((n) => n.time >= Date.now() - 30 * 24 * 60 * 60 * 1000)
+        .sort((a, b) => b.time - a.time);
 
     const unreadCount = notifications.filter((n) => n.time > seenTime).length;
 
+    const notifTotalPages = Math.ceil(notifications.length / 30) || 1;
+    const notifSafePage = Math.min(notifPage, notifTotalPages);
+    const notifPageItems = notifications.slice((notifSafePage - 1) * 30, notifSafePage * 30);
+
     const openNotifications = () => {
+        setNotifPage(1);
         setShowNotifications(true);
         setTimeout(() => setNotifVisible(true), 10);
         const latest = Math.max(0, ...notifications.map((n) => n.time));
@@ -1508,7 +1514,7 @@ const AccountBalance = () => {
                         <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-slate-200 bg-brand-50/60">
                             <div className="min-w-0">
                                 <h3 className="text-base font-bold text-slate-800">Notifications</h3>
-                                <p className="text-xs text-slate-500">সাম্প্রতিক সব transaction ও update এর তালিকা</p>
+                                <p className="text-xs text-slate-500">শেষ ৩০ দিনের transaction ও update ({notifications.length}টি)</p>
                             </div>
                             <button
                                 type="button"
@@ -1524,7 +1530,7 @@ const AccountBalance = () => {
                             {notifications.length === 0 ? (
                                 <div className="text-center py-10 text-slate-400 font-medium text-sm">No notifications yet!</div>
                             ) : (
-                                notifications.map((n) => (
+                                notifPageItems.map((n) => (
                                     <div key={n.id} className="flex items-start gap-3 p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-100">
                                         <div className="w-[84px] sm:w-28 shrink-0">
                                             <p className="text-[10px] font-bold text-brand-700 uppercase tracking-wide leading-tight">{n.tab}</p>
@@ -1538,7 +1544,18 @@ const AccountBalance = () => {
                                             </div>
                                         ) : (
                                             <div className="min-w-0 flex-1">
-                                                <p className="font-bold text-slate-800 text-[13px] break-words leading-tight">{n.accountName}</p>
+                                                {(() => {
+                                                    // "Name (phone) - Account" কে ভেঙে: Name - Account, নিচে (phone)
+                                                    const m = String(n.accountName || '').match(/^(.*?)\s*\(([^()]*)\)\s*(?:-\s*(.*))?$/);
+                                                    const title = m ? `${m[1]}${m[3] ? ` - ${m[3]}` : ''}` : n.accountName;
+                                                    const phone = m ? m[2] : '';
+                                                    return (
+                                                        <>
+                                                            <p className="font-bold text-slate-800 text-[13px] break-words leading-tight">{title}</p>
+                                                            {phone && <p className="text-[11px] text-slate-500 mt-0.5 leading-tight">({phone})</p>}
+                                                        </>
+                                                    );
+                                                })()}
                                                 {n.accountNumber && (
                                                     <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 truncate">
                                                         <FiHash className="w-3 h-3 shrink-0" /> {n.accountNumber}
@@ -1559,6 +1576,31 @@ const AccountBalance = () => {
                                 ))
                             )}
                         </div>
+                        {notifications.length > 0 && (
+                            <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between gap-3">
+                                <span className="text-xs text-slate-500">
+                                    Page <b className="text-slate-700">{notifSafePage}</b> of <b className="text-slate-700">{notifTotalPages}</b>
+                                </span>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setNotifPage(notifSafePage - 1)}
+                                        disabled={notifSafePage === 1}
+                                        className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 cursor-pointer"
+                                    >
+                                        Previous
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setNotifPage(notifSafePage + 1)}
+                                        disabled={notifSafePage === notifTotalPages}
+                                        className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 cursor-pointer"
+                                    >
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
