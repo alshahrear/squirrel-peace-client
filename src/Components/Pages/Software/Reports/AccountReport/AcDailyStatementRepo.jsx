@@ -105,7 +105,7 @@ const matchOpts = (list, q) => {
 // Desktop amount box
 const AmtBox = ({ value, tone = 'gray', strong = false }) => (
     <div
-        className={`inline-block min-w-[96px] px-2.5 py-1.5 rounded-lg text-right tabular-nums text-xs ${strong ? 'font-extrabold' : 'font-semibold'} ${num(value) === 0 ? TONES.gray : TONES[tone]}`}
+        className={`block w-full px-1 py-1 rounded-md text-right tabular-nums text-[10px] lg:text-[11px] ${strong ? 'font-extrabold' : 'font-semibold'} ${num(value) === 0 ? TONES.gray : TONES[tone]}`}
     >
         {fmt(value)}
     </div>
@@ -277,9 +277,7 @@ const AcDailyStatementRepo = () => {
         const payable = num(o.payableAmount ?? o.grandTotal);
         const prevAmt = num(o.previousBalanceAmount);
         const prevSigned = o.previousBalanceType === 'Due' ? prevAmt : o.previousBalanceType === 'Get' ? -prevAmt : 0;
-        const damageAdj = num(o.damageAdjustmentAmount);
-        const returnAdj = num(o.returnAdjustmentAmount);
-        return Math.round((payable - prevSigned + damageAdj + returnAdj) * 100) / 100;
+        return Math.round((payable - prevSigned) * 100) / 100;
     };
 
     // Invoice Collection = delivery'r somoy customer ke joto tk dise (paidAmount)
@@ -391,8 +389,7 @@ const AcDailyStatementRepo = () => {
         g.invoicePayColl += getInvoicePayColl(o);
         g.salesGetColl += getPrevGetColl(o);
         g.salesPayColl += getPrevPayColl(o);
-        g.bulkReturn += getBulkAdjPortion(o);
-        g.damageReturn += getDamageAdjPortion(o);
+        // Bulk / Damage adjustment আগেই invoice এ adjust হয়ে গেছে, তাই Sales Return এ ধরা হবে না
         g.totalReturn = g.invoiceReturn + g.bulkReturn + g.damageReturn;
         g.collTotal = g.invoiceColl + g.salesGetColl - g.invoicePayColl - g.salesPayColl;
     });
@@ -532,7 +529,7 @@ const AcDailyStatementRepo = () => {
     );
     const totalInvoiceDue = r2(totals.sales - totals.invoiceColl);
 
-    const thBase = 'px-3 py-2.5 text-[10.5px] font-bold uppercase tracking-wide text-slate-600 border-r border-slate-200 last:border-r-0';
+    const thBase = 'px-1 py-2 text-[8.5px] lg:text-[9.5px] font-bold uppercase tracking-tight text-slate-600 border-r border-slate-200 last:border-r-0 break-words leading-tight';
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
@@ -717,7 +714,7 @@ const AcDailyStatementRepo = () => {
                                         <p className="text-[9.5px] font-bold uppercase text-slate-400 mt-2 mb-1">Collection</p>
                                         <div className="grid grid-cols-3 gap-1.5">
                                             <Stat label="Inv. Get" value={r.invoiceColl} tone="emerald" />
-                                            <Stat label="Inv. Due" value={r.invoiceDue} tone="amber" />
+                                            <Stat label={r.invoiceDue < 0 ? 'Inv. Pay' : 'Inv. Get'} value={Math.abs(r.invoiceDue)} tone={r.invoiceDue < 0 ? 'rose' : 'amber'} />
                                             <Stat label="Inv. Pay" value={r.invoicePayColl} tone="rose" />
                                             <Stat label="Sales Get" value={r.salesGetColl} tone="emerald" />
                                             <Stat label="Sales Pay" value={r.salesPayColl} tone="rose" />
@@ -745,7 +742,7 @@ const AcDailyStatementRepo = () => {
                                         <Stat label="Net Sales" value={totals.sales} tone="indigo" strong />
                                         <Stat label="Final Collection" value={totals.netCollection} tone="indigo" strong />
                                         <Stat label="Inv. Get" value={totals.invoiceColl} tone="emerald" />
-                                        <Stat label="Inv. Due" value={totalInvoiceDue} tone="amber" />
+                                        <Stat label={totalInvoiceDue < 0 ? 'Inv. Pay' : 'Inv. Get'} value={Math.abs(totalInvoiceDue)} tone={totalInvoiceDue < 0 ? 'rose' : 'amber'} />
                                         <Stat label="Inv. Pay" value={totals.invoicePayColl} tone="rose" />
                                         <Stat label="Sales Get" value={totals.salesGetColl} tone="emerald" />
                                         <Stat label="Sales Pay" value={totals.salesPayColl} tone="rose" />
@@ -760,35 +757,35 @@ const AcDailyStatementRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1500px] text-left text-sm">
-                                    <thead className="bg-slate-50 whitespace-nowrap">
+                            <div className="hidden md:block rounded-xl border border-slate-200 overflow-hidden">
+                                <table className="w-full table-fixed text-left text-[10px] lg:text-[11px]">
+                                    <thead className="bg-slate-50">
                                         <tr className="border-b border-slate-200">
                                             <th rowSpan={2} className={`${thBase} align-middle`}>Collected By</th>
                                             <th rowSpan={2} className={`${thBase} align-middle`}>Route</th>
-                                            <th rowSpan={2} className={`${thBase} align-middle text-right`}>Net Sales</th>
-                                            <th colSpan={6} className={`${thBase} text-center bg-emerald-50/60 text-emerald-700 border-b border-slate-200`}>Collection</th>
+                                            <th rowSpan={2} className={`${thBase} align-middle text-center`}>Net Sales</th>
+                                            <th rowSpan={2} className={`${thBase} align-middle text-center`}>{totalInvoiceDue < 0 ? 'Invoice Pay' : 'Invoice Get'}</th>
+                                            <th colSpan={5} className={`${thBase} text-center bg-emerald-50/60 text-emerald-700 border-b border-slate-200`}>Collection</th>
                                             <th colSpan={4} className={`${thBase} text-center bg-rose-50/60 text-rose-700 border-b border-slate-200`}>Sales Return</th>
-                                            <th rowSpan={2} className={`${thBase} align-middle text-right`}>Route Expense</th>
-                                            <th rowSpan={2} className={`${thBase} align-middle text-right`}>Final Collection</th>
+                                            <th rowSpan={2} className={`${thBase} align-middle text-center`}>Route Expense</th>
+                                            <th rowSpan={2} className={`${thBase} align-middle text-center`}>Final Collection</th>
                                         </tr>
                                         <tr className="border-b border-slate-200">
-                                            <th className={`${thBase} text-right`}>Invoice Get</th>
-                                            <th className={`${thBase} text-right`}>Invoice Due</th>
-                                            <th className={`${thBase} text-right`}>Invoice Pay</th>
-                                            <th className={`${thBase} text-right`}>Sales Get</th>
-                                            <th className={`${thBase} text-right`}>Sales Pay</th>
-                                            <th className={`${thBase} text-right`}>Net Collection</th>
-                                            <th className={`${thBase} text-right`}>Invoice</th>
-                                            <th className={`${thBase} text-right`}>Bulk</th>
-                                            <th className={`${thBase} text-right`}>Damage</th>
-                                            <th className={`${thBase} text-right`}>Total</th>
+                                            <th className={`${thBase} text-center`}>Invoice Get</th>
+                                            <th className={`${thBase} text-center`}>Invoice Pay</th>
+                                            <th className={`${thBase} text-center`}>Sales Get</th>
+                                            <th className={`${thBase} text-center`}>Sales Pay</th>
+                                            <th className={`${thBase} text-center`}>Net Collection</th>
+                                            <th className={`${thBase} text-center`}>Invoice</th>
+                                            <th className={`${thBase} text-center`}>Bulk</th>
+                                            <th className={`${thBase} text-center`}>Damage</th>
+                                            <th className={`${thBase} text-center`}>Total</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {rows.map((r, i) => (
                                             <tr key={i} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 whitespace-nowrap">
+                                                <td className="px-1.5 py-2 break-words">
                                                     <span className="font-bold text-slate-800">{r.collectedBy}</span>
                                                     {r.role && (
                                                         <span className="ml-1.5 align-middle">
@@ -796,41 +793,41 @@ const AcDailyStatementRepo = () => {
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{r.route}</td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.sales} tone="indigo" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.invoiceColl} tone="emerald" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.invoiceDue} tone="amber" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.invoicePayColl} tone="rose" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.salesGetColl} tone="emerald" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.salesPayColl} tone="rose" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.collTotal} tone="emerald" strong /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.invoiceReturn} tone="rose" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.bulkReturn} tone="rose" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.damageReturn} tone="rose" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.totalReturn} tone="rose" strong /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.routeExpense} tone="amber" /></td>
-                                                <td className="px-2 py-3 text-right"><AmtBox value={r.netCollection} tone="indigo" strong /></td>
+                                                <td className="px-1.5 py-2 break-words text-[10px] font-medium text-slate-600">{r.route}</td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.sales} tone="indigo" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={Math.abs(r.invoiceDue)} tone={r.invoiceDue < 0 ? 'rose' : 'amber'} /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.invoiceColl} tone="emerald" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.invoicePayColl} tone="rose" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.salesGetColl} tone="emerald" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.salesPayColl} tone="rose" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.collTotal} tone="emerald" strong /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.invoiceReturn} tone="rose" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.bulkReturn} tone="rose" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.damageReturn} tone="rose" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.totalReturn} tone="rose" strong /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.routeExpense} tone="amber" /></td>
+                                                <td className="px-0.5 py-2 text-right"><AmtBox value={r.netCollection} tone="indigo" strong /></td>
                                             </tr>
                                         ))}
                                     </tbody>
                                     <tfoot>
-                                        <tr className="bg-indigo-50/60 border-t-2 border-indigo-200 whitespace-nowrap">
-                                            <td className="px-3 py-3 font-extrabold text-slate-800 text-right text-xs uppercase" colSpan={2}>
+                                        <tr className="bg-indigo-50/60 border-t-2 border-indigo-200">
+                                            <td className="px-1.5 py-2 font-extrabold text-slate-800 text-right text-[10px] uppercase" colSpan={2}>
                                                 Totals
                                             </td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.sales} tone="indigo" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.invoiceColl} tone="emerald" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totalInvoiceDue} tone="amber" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.invoicePayColl} tone="rose" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.salesGetColl} tone="emerald" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.salesPayColl} tone="rose" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.collTotal} tone="emerald" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.invoiceReturn} tone="rose" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.bulkReturn} tone="rose" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.damageReturn} tone="rose" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.totalReturn} tone="rose" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.routeExpense} tone="amber" strong /></td>
-                                            <td className="px-2 py-3 text-right"><AmtBox value={totals.netCollection} tone="indigo" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.sales} tone="indigo" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={Math.abs(totalInvoiceDue)} tone={totalInvoiceDue < 0 ? 'rose' : 'amber'} strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.invoiceColl} tone="emerald" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.invoicePayColl} tone="rose" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.salesGetColl} tone="emerald" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.salesPayColl} tone="rose" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.collTotal} tone="emerald" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.invoiceReturn} tone="rose" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.bulkReturn} tone="rose" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.damageReturn} tone="rose" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.totalReturn} tone="rose" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.routeExpense} tone="amber" strong /></td>
+                                            <td className="px-0.5 py-2 text-right"><AmtBox value={totals.netCollection} tone="indigo" strong /></td>
                                         </tr>
                                     </tfoot>
                                 </table>

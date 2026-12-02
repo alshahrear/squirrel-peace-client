@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FaMoneyCheckAlt } from 'react-icons/fa';
 import AccountWholesaleMon from './AccountWholesaleMon';
 import SalesReturnAcMon from './SalesReturnAcMon';
@@ -25,8 +26,11 @@ const TAB_MODULE = {
     salescustomerdueacmon: 'account_sales_due',
 };
 
+const MODULE_TAB = Object.fromEntries(Object.entries(TAB_MODULE).map(([t, m]) => [m, t]));
+
 const AccountSalesAll = () => {
     const { clientUser } = useClientAuth();
+    const [params, setParams] = useSearchParams();
     const visibleTabs = TABS.filter(
         (t) => !clientUser?.isStaff || hasAction(clientUser.permissions, TAB_MODULE[t.key], 'get')
     );
@@ -37,6 +41,15 @@ const AccountSalesAll = () => {
             return 'accountwholesalemon';
         }
     });
+
+    useEffect(() => {
+        const q = MODULE_TAB[params.get('tab')];
+        if (q) {
+            setActiveTab(q);
+            setParams({}, { replace: true });
+        }
+        // eslint-disable-next-line
+    }, [params]);
 
     const activeTab = visibleTabs.some((t) => t.key === savedTab) ? savedTab : visibleTabs[0]?.key;
 

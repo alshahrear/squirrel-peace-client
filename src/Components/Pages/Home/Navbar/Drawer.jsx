@@ -3,7 +3,6 @@ import { NavLink, useLocation } from "react-router-dom";
 import {
   FaTimes,
   FaChevronDown,
-  FaHome,
   FaShoppingCart,
   FaTruck,
   FaBoxOpen,
@@ -16,11 +15,13 @@ import {
   FaCoins,
   FaCog,
 } from "react-icons/fa";
+import { TbLayoutDashboardFilled } from "react-icons/tb";
 import fav from "../../../../assets/squirrelpeacelogo.png";
 import { canAccessPath } from "../../../../hooks/permissionConfig";
+import SearchMenu from "./SearchMenu";
 
 const ICONS = {
-  home: FaHome,
+  home: TbLayoutDashboardFilled,
   sale: FaShoppingCart,
   purchase: FaTruck,
   products: FaBoxOpen,
@@ -129,8 +130,8 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
     {
       type: "dropdown", key: "settings", label: "Settings",
       children: [
+        { to: "/support", label: "Support", match: ["/support"] },
         { to: "/features", label: "Features", match: ["/features"] },
-        { to: "/payment-billing", label: "Payment & Billing", match: ["/payment-billing"] },
       ],
     },
   ]
@@ -179,6 +180,15 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
 
         {/* Links */}
         <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-2 sm:space-y-1.5">
+          {clientUser && (
+            <div className="lg:hidden">
+              <SearchMenu
+                clientUser={clientUser}
+                variant="drawer"
+                onSelect={() => setDrawerOpen(false)}
+              />
+            </div>
+          )}
           {menuItems.map((item) => {
             const Icon = ICONS[item.key] || FaCog;
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes, FaFilter, FaRedo, FaBell } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
 import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
 import { labelCls } from '../../Purchase/PurchaseUi';
@@ -546,6 +546,7 @@ const StockBatch = () => {
     const [historyOpen, setHistoryOpen] = useState(false);
     const [historyShow, setHistoryShow] = useState(false);
     const [historyPage, setHistoryPage] = useState(1);
+    const [historySince, setHistorySince] = useState(0);
     const [lastSeen, setLastSeen] = useState(() => {
         try {
             const v = localStorage.getItem('stockHistorySeen');
@@ -1099,6 +1100,7 @@ const StockBatch = () => {
     const historyPageItems = historyEvents.slice((historySafePage - 1) * 30, historySafePage * 30);
     const openHistory = () => {
         setHistoryPage(1);
+        setHistorySince(lastSeen);
         setHistoryOpen(true);
         setTimeout(() => setHistoryShow(true), 10);
         const now = Date.now();
@@ -1291,7 +1293,23 @@ const StockBatch = () => {
 
                         {/* Header + totals */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
-                            <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Batch</h2>
+                            <div className="flex items-center justify-between gap-3">
+                                <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Batch</h2>
+                                <button
+                                    type="button"
+                                    onClick={openHistory}
+                                    aria-label="Notifications"
+                                    title="Notifications"
+                                    className="relative w-10 h-10 inline-flex items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700 cursor-pointer transition"
+                                >
+                                    <FaBell size={16} />
+                                    {newCount > 0 && (
+                                        <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
+                                            {newCount > 99 ? '99+' : newCount}
+                                        </span>
+                                    )}
+                                </button>
+                            </div>
                         </div>
 
                         {/* Filter */}
@@ -1414,18 +1432,6 @@ const StockBatch = () => {
                                                 {orders.length} orders / {orders.reduce((s, o) => s + o.rows.length, 0)} batches
                                             </span>
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={openHistory}
-                                            className="relative h-9 px-4 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold sm:hidden"
-                                        >
-                                            History
-                                            {newCount > 0 && (
-                                                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
-                                                    {newCount > 99 ? '99+' : newCount}
-                                                </span>
-                                            )}
-                                        </button>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                                         <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-[11px] sm:text-xs font-bold">
@@ -1449,18 +1455,6 @@ const StockBatch = () => {
                                             <span className="px-1.5 rounded-full bg-white/80 text-[10px] sm:text-[11px] font-extrabold">৳{fmt(grandValue)}</span>
                                         </span>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={openHistory}
-                                        className="relative hidden sm:inline-flex items-center h-9 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
-                                    >
-                                        History
-                                        {newCount > 0 && (
-                                            <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
-                                                {newCount > 99 ? '99+' : newCount}
-                                            </span>
-                                        )}
-                                    </button>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <button
@@ -1696,7 +1690,7 @@ const StockBatch = () => {
                             <div className={`relative w-full max-w-3xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden transition-all duration-300 ease-out ${historyShow ? 'scale-100 translate-y-0' : 'scale-95 translate-y-4'}`}>
                                 <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                                     <div>
-                                        <h3 className="text-base font-extrabold">🔔 Overall History</h3>
+                                        <h3 className="text-base font-extrabold flex items-center gap-2"><FaBell size={14} /> Notifications</h3>
                                         <p className="text-[11px] text-white/80 mt-0.5">Last 30 days · {historyEvents.length} activities</p>
                                     </div>
                                     <button
@@ -1714,10 +1708,15 @@ const StockBatch = () => {
                                             <div className="py-14 text-center text-sm text-slate-400">Kono history nai</div>
                                         ) : (
                                             historyPageItems.map((e) => (
-                                                <div key={e.key} className="rounded-2xl border border-slate-200 p-3">
+                                                <div key={e.key} className={`rounded-2xl border p-3 ${e.time > historySince ? 'bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200' : 'bg-white border-slate-200'}`}>
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${HISTORY_STYLE[e.type].cls}`}>
-                                                            {HISTORY_STYLE[e.type].label}{e.isBulk ? ' (Bulk)' : ''}
+                                                        <span className="flex items-center gap-1.5">
+                                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${HISTORY_STYLE[e.type].cls}`}>
+                                                                {HISTORY_STYLE[e.type].label}{e.isBulk ? ' (Bulk)' : ''}
+                                                            </span>
+                                                            {e.time > historySince && (
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                                            )}
                                                         </span>
                                                         <span className="text-[11px] text-slate-500 whitespace-nowrap">{e.date || 'N/A'}</span>
                                                     </div>
@@ -1758,8 +1757,11 @@ const StockBatch = () => {
                                                 </tr>
                                             ) : (
                                                 historyPageItems.map((e) => (
-                                                    <tr key={e.key} className="hover:bg-emerald-50/40 transition">
+                                                    <tr key={e.key} className={`transition ${e.time > historySince ? 'bg-amber-100/70 hover:bg-amber-100 shadow-[inset_4px_0_0_0_#f59e0b]' : 'hover:bg-emerald-50/40'}`}>
                                                         <td className="py-2.5 px-3">
+                                                            {e.time > historySince && (
+                                                                <span className="inline-block mb-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                                            )}
                                                             <div className="flex flex-col items-start gap-1">
                                                                 {e.batchNos.map((n, i) => (
                                                                     <span key={i} className="px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-[11px] font-bold text-gray-700 whitespace-nowrap">

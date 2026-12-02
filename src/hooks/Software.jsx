@@ -1,10 +1,11 @@
 import { NavLink } from "react-router-dom";
 import { Helmet } from "react-helmet";
-import { LuUsers, LuArrowRight } from "react-icons/lu";
+import { LuUsers, LuArrowRight, LuHeadset } from "react-icons/lu";
 
 const Software = () => {
     const cards = [
         { to: "/client", title: "Client", sub: "Dealers and their users", icon: LuUsers },
+        { to: "/client-support", title: "Support", sub: "Client support requests", icon: LuHeadset },
     ];
 
     return (

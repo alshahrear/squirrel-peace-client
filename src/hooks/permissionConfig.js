@@ -26,7 +26,7 @@ export const PERMISSION_GROUPS = [
   {
     key: "purchase", label: "Purchase",
     modules: [
-      { key: "purchase_all", label: "All Purchase", routes: ["/purchase", "/purchase-details"] },
+      { key: "purchase_all", label: "Purchase", routes: ["/purchase", "/purchase-details"] },
       { key: "purchase_add", label: "Add Purchase", routes: ["/add-purchase"] },
       { key: "purchase_receive", label: "Purchase Receive", routes: ["/add-purchase"] },
       { key: "purchase_return", label: "Purchase Return", routes: ["/purchase-return", "/purchase-return-details", "/purchase-return-view"] },
@@ -83,16 +83,16 @@ export const PERMISSION_GROUPS = [
       { key: "account_expense", label: "Account Expense", routes: ["/expense"] },
       { key: "account_route_expense", label: "Account Route Expense", routes: ["/route-expense"] },
       { key: "account_transfer", label: "Account Transfer", routes: ["/transfer"] },
-      { key: "account_purchase", label: "Purchase Account", routes: ["/account-purchase"] },
+      { key: "account_purchase", label: "Purchase", routes: ["/account-purchase"] },
       { key: "account_purchase_return", label: "Purchase Return", routes: ["/account-purchase"] },
-      { key: "account_purchase_bulk_return", label: "Bulk Return", routes: ["/account-purchase"] },
-      { key: "account_purchase_damage_return", label: "Damage Return", routes: ["/account-purchase"] },
-      { key: "account_purchase_due", label: "Due Payment", routes: ["/account-purchase"] },
-      { key: "account_sales", label: "Wholesale Account", routes: ["/account-sales"] },
+      { key: "account_purchase_bulk_return", label: "Purchase Bulk Return", routes: ["/account-purchase"] },
+      { key: "account_purchase_damage_return", label: "Purchase Damage Return", routes: ["/account-purchase"] },
+      { key: "account_purchase_due", label: "Purchase Due Payment", routes: ["/account-purchase"] },
+      { key: "account_sales", label: "Wholesale", routes: ["/account-sales"] },
       { key: "account_sales_return", label: "Sales Return", routes: ["/account-sales"] },
       { key: "account_sales_bulk_return", label: "Sales Bulk Return", routes: ["/account-sales"] },
       { key: "account_sales_damage_return", label: "Sales Damage Return", routes: ["/account-sales"] },
-      { key: "account_sales_due", label: "Due Payment", routes: ["/account-sales"] },
+      { key: "account_sales_due", label: "Sales Due Payment", routes: ["/account-sales"] },
     ],
   },
   {
@@ -158,14 +158,17 @@ export const PERMISSION_GROUPS = [
   {
     key: "users", label: "Users",
     modules: [
-      { key: "user_list", label: "All User", routes: ["/user"] },
+      { key: "user_list", label: "User", routes: ["/user"] },
       { key: "user_assign", label: "User Assign", routes: ["/user-assign"] },
-      { key: "user_role", label: "All Role", routes: ["/user-role"] },
+      { key: "user_role", label: "User Role", routes: ["/user-role"] },
     ],
   },
   {
     key: "settings", label: "Settings",
-    modules: [{ key: "features", label: "Features", routes: ["/features"] }],
+    modules: [
+      { key: "support", label: "Support", routes: ["/support"] },
+      { key: "features", label: "Features", routes: ["/features"] },
+    ],
   },
 ];
 

@@ -1,5 +1,6 @@
 // StockReportAll.jsx
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FaBoxes, FaExclamationTriangle } from 'react-icons/fa';
 import StockCurrentRepo from './StockCurrentRepo';
 import StockDamageDailyRepo from './StockDamageDailyRepo';
@@ -26,8 +27,11 @@ const TAB_MODULE = {
     damreturnsummery: 'stock_report_dam_return_summery',
 };
 
+const MODULE_TAB = Object.fromEntries(Object.entries(TAB_MODULE).map(([t, m]) => [m, t]));
+
 const StockReportAll = () => {
     const { clientUser } = useClientAuth();
+    const [params, setParams] = useSearchParams();
     const TABS = ALL_TABS.filter(
         (t) => !clientUser?.isStaff || hasAction(clientUser.permissions, TAB_MODULE[t.key], 'get')
     );
@@ -48,6 +52,15 @@ const StockReportAll = () => {
             // ignore
         }
     }, [activeTab]);
+
+    useEffect(() => {
+        const q = MODULE_TAB[params.get('tab')];
+        if (q) {
+            if (TABS.some((t) => t.key === q)) setActiveTab(q);
+            setParams({}, { replace: true });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [params]);
 
     const tabs = TABS.map((t) => ({
         key: t.key,

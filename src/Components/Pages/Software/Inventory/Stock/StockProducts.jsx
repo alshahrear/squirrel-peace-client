@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaChevronDown } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaChevronDown, FaBell } from 'react-icons/fa';
 import { ComboBox, PopStyle } from '../../Product/ProductUi';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -190,6 +190,7 @@ const StockProducts = () => {
     const [historyOpen, setHistoryOpen] = useState(false);
     const [historyShow, setHistoryShow] = useState(false);
     const [historyPage, setHistoryPage] = useState(1);
+    const [historySince, setHistorySince] = useState(0);
     const [lastSeen, setLastSeen] = useState(() => {
         try {
             const v = localStorage.getItem('stockHistorySeen');
@@ -713,6 +714,7 @@ const StockProducts = () => {
     const historyPageItems = historyEvents.slice((historySafePage - 1) * 30, historySafePage * 30);
     const openHistory = () => {
         setHistoryPage(1);
+        setHistorySince(lastSeen);
         setHistoryOpen(true);
         setTimeout(() => setHistoryShow(true), 10);
         const now = Date.now();
@@ -821,7 +823,7 @@ const StockProducts = () => {
                     <div className={`relative w-full sm:max-w-4xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden transition-all duration-300 ease-out ${historyShow ? 'translate-y-0 sm:scale-100' : 'translate-y-8 sm:scale-95'}`}>
                         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                             <div>
-                                <h3 className="text-base font-bold">Overall History</h3>
+                                <h3 className="text-base font-bold flex items-center gap-2"><FaBell size={14} /> Notifications</h3>
                                 <p className="text-xs text-white/80 mt-0.5">Last 30 days · {historyEvents.length} activities</p>
                             </div>
                             <button
@@ -844,10 +846,15 @@ const StockProducts = () => {
                                         {historyPageItems.map((e) => {
                                             const st = HISTORY_STYLE[e.type];
                                             return (
-                                                <div key={e.key} className="rounded-2xl border border-slate-200 p-3">
+                                                <div key={e.key} className={`rounded-2xl border p-3 ${e.time > historySince ? 'bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200' : 'bg-white border-slate-200'}`}>
                                                     <div className="flex items-start justify-between gap-2">
                                                         <div className="min-w-0">
-                                                            <div className="font-bold text-slate-800 text-sm break-words">{e.productName}</div>
+                                                            <div className="font-bold text-slate-800 text-sm break-words flex items-center gap-1.5">
+                                                                {e.productName}
+                                                                {e.time > historySince && (
+                                                                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                                                )}
+                                                            </div>
                                                             <div className="text-xs text-slate-400">{e.company}{e.companyContact ? ` | ${e.companyContact}` : ''}</div>
                                                         </div>
                                                         <span className="text-[11px] text-slate-500 whitespace-nowrap">{e.date || 'N/A'}</span>
@@ -888,8 +895,13 @@ const StockProducts = () => {
                                             {historyPageItems.map((e) => {
                                                 const st = HISTORY_STYLE[e.type];
                                                 return (
-                                                    <tr key={e.key} className="hover:bg-slate-50/70 transition-colors">
-                                                        <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{e.date || 'N/A'}</td>
+                                                    <tr key={e.key} className={`transition-colors ${e.time > historySince ? 'bg-amber-100/70 hover:bg-amber-100 shadow-[inset_4px_0_0_0_#f59e0b]' : 'hover:bg-slate-50/70'}`}>
+                                                        <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
+                                                            <div>{e.date || 'N/A'}</div>
+                                                            {e.time > historySince && (
+                                                                <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                                            )}
+                                                        </td>
                                                         <td className="py-2.5 px-3 whitespace-nowrap">
                                                             <div className="font-semibold text-slate-800">{e.productName}</div>
                                                             <div className="text-xs text-slate-400">{e.company}{e.companyContact ? ` | ${e.companyContact}` : ''}</div>
@@ -935,9 +947,11 @@ const StockProducts = () => {
                         <button
                             type="button"
                             onClick={openHistory}
-                            className="relative h-10 px-4 rounded-full bg-brand-600 text-white text-sm font-semibold"
+                            aria-label="Notifications"
+                            title="Notifications"
+                            className="relative w-10 h-10 inline-flex items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700 cursor-pointer transition"
                         >
-                            History
+                            <FaBell size={16} />
                             {newCount > 0 && (
                                 <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
                                     {newCount > 99 ? '99+' : newCount}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FaBook, FaMoneyBillWave, FaMobileAlt, FaUniversity, FaHandHoldingUsd, FaFileInvoiceDollar, FaRoute, FaExchangeAlt, FaTrophy, FaChartLine, FaCoins, FaBalanceScale, FaClipboardList, FaFileAlt } from 'react-icons/fa';
 import AcDayBookRepo from './AcDayBookRepo';
 import AcCashBookRepo from './AcCashBookRepo';
@@ -51,8 +52,11 @@ const TAB_MODULE = {
     incomestatement: 'account_report_income_statement',
 };
 
+const MODULE_TAB = Object.fromEntries(Object.entries(TAB_MODULE).map(([t, m]) => [m, t]));
+
 const AccountReportAll = () => {
     const { clientUser } = useClientAuth();
+    const [params, setParams] = useSearchParams();
     const TABS = ALL_TABS.filter(
         (t) => !clientUser?.isStaff || hasAction(clientUser.permissions, TAB_MODULE[t.key], 'get')
     );
@@ -72,6 +76,15 @@ const AccountReportAll = () => {
             // ignore
         }
     }, [activeTab]);
+
+    useEffect(() => {
+        const q = MODULE_TAB[params.get('tab')];
+        if (q) {
+            if (TABS.some((t) => t.key === q)) setActiveTab(q);
+            setParams({}, { replace: true });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [params]);
 
     return (
         <div>

@@ -608,6 +608,7 @@ const AccountBalance = () => {
     const [showNotifications, setShowNotifications] = useState(false);
     const [notifVisible, setNotifVisible] = useState(false);
     const [notifPage, setNotifPage] = useState(1);
+    const [notifSince, setNotifSince] = useState(0);
 
     // Investment + Adjustment + Income + Expense + Route Expense ডাটা fetch করা (silent background refresh সাপোর্ট করে)
     const fetchAllData = useCallback(async (manual = false) => {
@@ -1439,6 +1440,7 @@ const AccountBalance = () => {
 
     const openNotifications = () => {
         setNotifPage(1);
+        setNotifSince(seenTime);
         setShowNotifications(true);
         setTimeout(() => setNotifVisible(true), 10);
         const latest = Math.max(0, ...notifications.map((n) => n.time));
@@ -1531,8 +1533,11 @@ const AccountBalance = () => {
                                 <div className="text-center py-10 text-slate-400 font-medium text-sm">No notifications yet!</div>
                             ) : (
                                 notifPageItems.map((n) => (
-                                    <div key={n.id} className="flex items-start gap-3 p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-100">
+                                    <div key={n.id} className={`flex items-start gap-3 p-2.5 sm:p-3 rounded-xl border ${n.time > notifSince ? 'bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200' : 'bg-slate-50 border-slate-100'}`}>
                                         <div className="w-[84px] sm:w-28 shrink-0">
+                                            {n.time > notifSince && (
+                                                <span className="inline-block mb-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                            )}
                                             <p className="text-[10px] font-bold text-brand-700 uppercase tracking-wide leading-tight">{n.tab}</p>
                                             <p className="text-[10px] text-slate-400 mt-0.5">{formatNotifTime(n.time)}</p>
                                         </div>

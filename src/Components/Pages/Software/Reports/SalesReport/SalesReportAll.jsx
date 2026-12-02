@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FaFileInvoice, FaBoxes, FaChartBar, FaListOl, FaBookOpen, FaUndoAlt, FaUserTag, FaTruck, FaMoneyBillWave, FaUserTie, FaCalendarDay } from 'react-icons/fa';
 import WholesalesRepo from './WholesalesRepo';
 import SaleProductWiseRepo from './SaleProductWiseRepo';
@@ -42,8 +43,11 @@ const TAB_MODULE = {
     salesreturn: 'sales_report_return',
 };
 
+const MODULE_TAB = Object.fromEntries(Object.entries(TAB_MODULE).map(([t, m]) => [m, t]));
+
 const SalesReportAll = () => {
     const { clientUser } = useClientAuth();
+    const [params, setParams] = useSearchParams();
     const TABS = ALL_TABS.filter(
         (t) => !clientUser?.isStaff || hasAction(clientUser.permissions, TAB_MODULE[t.key], 'get')
     );
@@ -63,6 +67,15 @@ const SalesReportAll = () => {
             // ignore
         }
     }, [activeTab]);
+
+    useEffect(() => {
+        const q = MODULE_TAB[params.get('tab')];
+        if (q) {
+            if (TABS.some((t) => t.key === q)) setActiveTab(q);
+            setParams({}, { replace: true });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [params]);
 
     return (
         <div>

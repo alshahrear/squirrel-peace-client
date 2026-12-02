@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
-import { FaHome, FaBars, FaTimes, FaPlus, FaUser } from "react-icons/fa";
+import { FaPlus, FaUser } from "react-icons/fa";
+import { TbLayoutDashboardFilled } from "react-icons/tb";
 import { canAccessPath } from "../../../../hooks/permissionConfig";
 
 const MobileBottomNav = ({ clientUser, drawerOpen, setDrawerOpen }) => {
@@ -33,9 +34,9 @@ const MobileBottomNav = ({ clientUser, drawerOpen, setDrawerOpen }) => {
               {({ isActive }) => (
                 <>
                   <span className={iconWrap(isActive && !drawerOpen)}>
-                    <FaHome className="text-[17px]" />
+                    <TbLayoutDashboardFilled className="text-[19px]" />
                   </span>
-                  Home
+                  Dashboard
                 </>
               )}
             </NavLink>
@@ -50,7 +51,11 @@ const MobileBottomNav = ({ clientUser, drawerOpen, setDrawerOpen }) => {
             style={{ background: "transparent", boxShadow: "none" }}
           >
             <span className={iconWrap(drawerOpen)}>
-              {drawerOpen ? <FaTimes className="text-[17px]" /> : <FaBars className="text-[17px]" />}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
+                <rect x="3" y="4" width="18" height="16" rx="3" />
+                <path d="M9 4v16" />
+                {drawerOpen ? <path d="M15 9l-3 3 3 3" /> : <path d="M13 9l3 3-3 3" />}
+              </svg>
             </span>
             Menu
           </button>

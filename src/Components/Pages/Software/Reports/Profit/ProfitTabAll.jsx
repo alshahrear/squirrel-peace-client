@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FaChartLine } from 'react-icons/fa';
 import ProfitSalesWise from './ProfitSalesWise';
 import ProfitIncome from './ProfitIncome';
@@ -19,6 +20,8 @@ const TAB_MODULE = {
     profitdamagereturn: 'profit_damage_return',
     profitothers: 'profit_others',
 };
+
+const MODULE_TAB = Object.fromEntries(Object.entries(TAB_MODULE).map(([t, m]) => [m, t]));
 
 // ===== Net Profit helpers =====
 const num = (v) => Number(v) || 0;
@@ -77,6 +80,7 @@ const TABS = [
 
 const ProfitTabAll = () => {
     const { clientUser } = useClientAuth();
+    const [params, setParams] = useSearchParams();
     const canView = (tabKey) => !clientUser?.isStaff || hasAction(clientUser?.permissions, TAB_MODULE[tabKey], 'get');
     const visibleTabs = TABS.filter((t) => canView(t.key));
     const canSeeSummary = canView('profitsaleswise');
@@ -95,6 +99,15 @@ const ProfitTabAll = () => {
             // ignore
         }
     }, [activeTab]);
+
+    useEffect(() => {
+        const q = MODULE_TAB[params.get('tab')];
+        if (q) {
+            setActiveTab(q);
+            setParams({}, { replace: true });
+        }
+        // eslint-disable-next-line
+    }, [params]);
 
     const currentTab = visibleTabs.some((t) => t.key === activeTab) ? activeTab : (visibleTabs[0]?.key || '');
 

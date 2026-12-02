@@ -43,11 +43,11 @@ const DamageAll = () => {
     }, [location.pathname]);
 
     const SHORT_LABEL = {
-        invoice: 'Stock Invoice',
-        singleInvoice: 'Single Invoice',
-        products: 'Stock Products',
-        returnInvoice: 'Return Invoice',
-        returnProducts: 'Return Products',
+        invoice: 'Damage Stock Invoice',
+        singleInvoice: 'Damage Single Invoice',
+        products: 'Damage Stock Products',
+        returnInvoice: 'Damage Return Invoice',
+        returnProducts: 'Damage Return Products',
     };
 
     const toItem = (t, tone) => ({
@@ -77,7 +77,7 @@ const DamageAll = () => {
                         + New Damage
                     </button>
 
-                    <div className="order-1 lg:order-2 col-span-2 lg:col-span-1 w-full lg:w-auto lg:flex-1 min-w-0">
+                    <div className="order-1 lg:order-2 col-span-2 lg:col-span-1 w-full lg:w-auto lg:flex-1 min-w-0 [&_button]:!px-2 [&_button]:!gap-1 [&_button]:!text-[11px] [&_button]:!min-h-[32px] [&_button_svg]:!w-3 [&_button_svg]:!h-3">
                         <TabBar tabs={tabs} bare align="center" />
                     </div>
 

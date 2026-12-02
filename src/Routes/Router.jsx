@@ -96,6 +96,8 @@ import SalesAll from "../Components/Pages/Software/Sales/SalesAll";
 import AccountAll from "../Components/Pages/Software/Account/AccountAll";
 import ImpersonateLogin from "../hooks/ImpersonateLogin";
 import StockBatch from "../Components/Pages/Software/Inventory/Stock/StockBatch";
+import Support from "../Components/Pages/Software/Settings/Support";
+import ClientSupport from "../Components/Pages/Software/Client/ClientSupport";
 
 export const router = createBrowserRouter([
   {
@@ -381,6 +383,10 @@ export const router = createBrowserRouter([
             element: <AdminRoute><Client></Client></AdminRoute>
           },
           {
+            path: "/client-support",
+            element: <AdminRoute><ClientSupport></ClientSupport></AdminRoute>
+          },
+          {
             path: "/client-details/:id",
             element: <AdminRoute><ClientDetails></ClientDetails></AdminRoute>
           },
@@ -444,6 +450,10 @@ export const router = createBrowserRouter([
           {
             path: "/routes",
             element: <ClientRoute><ContactAll><Route></Route></ContactAll></ClientRoute>
+          },
+          {
+            path: "/support",
+            element: <ClientRoute><Support></Support></ClientRoute>
           },
           {
             path: "/features",

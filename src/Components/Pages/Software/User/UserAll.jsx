@@ -5,9 +5,9 @@ import { useClientAuth } from '../../../../hooks/ClientAuthContext';
 import { hasAction } from '../../../../hooks/permissionConfig';
 
 const TABS = [
-    { key: 'user', path: '/user', label: 'All User', icon: FaUsers, module: 'user_list' },
+    { key: 'user', path: '/user', label: 'User', icon: FaUsers, module: 'user_list' },
     { key: 'assign', path: '/user-assign', label: 'User Assign', icon: FaUserShield, module: 'user_assign' },
-    { key: 'role', path: '/user-role', label: 'All Role', icon: FaShieldAlt, module: 'user_role' },
+    { key: 'role', path: '/user-role', label: 'User Role', icon: FaShieldAlt, module: 'user_role' },
 ];
 
 const UserAll = ({ children }) => {
