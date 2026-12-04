@@ -33,13 +33,10 @@ import useCan from "../../../../hooks/useCan";
 import { ComboBox, DateInput, labelCls, inputCls as filterInputCls } from "../Product/ProductUi";
 
 // ===== আসল তথ্য এখানে বসাবেন =====
-const SUPPORT_PHONE = "+8801700000000";
+const SUPPORT_PHONE = "+8801612002913";
 const SUPPORT_EMAIL = "support@bashaybazar.com";
-const SUPPORT_WHATSAPP = "8801700000000"; // + ছাড়া, country code সহ
+const SUPPORT_WHATSAPP = "8801570226241"; // + ছাড়া, country code সহ
 const WHATSAPP_TEXT = "Hello, I need support.";
-
-// admin থেকে meet link এলে এখানে বসবে (ফাঁকা = inactive)
-const MEET_LINK = "";
 
 const PAGE_SIZE = 5;
 
@@ -348,6 +345,9 @@ const Support = () => {
     const [page, setPage] = useState(1);
     const [viewMsg, setViewMsg] = useState(null);
     const [viewReply, setViewReply] = useState(null);
+    const [meetLink, setMeetLink] = useState("");
+    const [meetAt, setMeetAt] = useState(0);
+    const [meetShake, setMeetShake] = useState(false);
 
     // ===== Reply Notification =====
     const NOTIF_PER_PAGE = 10;
@@ -369,7 +369,10 @@ const Support = () => {
     const replyTs = (h) => new Date(h.reply?.editedAt || h.reply?.repliedAt).getTime() || 0;
     const notifList = history.filter((h) => h.reply).sort((a, b) => replyTs(b) - replyTs(a));
     void notifSince;
-    const newCount = notifList.filter((h) => replyTs(h) > lastSeen).length;
+    const hasMeetNotif = !!(meetLink && meetLink.trim());
+    const meetAtTs = new Date(meetAt).getTime() || 0;
+    const meetNewInModal = hasMeetNotif && meetAtTs > notifSince;
+    const newCount = notifList.filter((h) => replyTs(h) > lastSeen).length + (hasMeetNotif && meetAtTs > lastSeen ? 1 : 0);
     const notifTotalPages = Math.ceil(notifList.length / NOTIF_PER_PAGE) || 1;
     const notifSafePage = Math.min(notifPage, notifTotalPages);
     const notifItems = notifList.slice((notifSafePage - 1) * NOTIF_PER_PAGE, notifSafePage * NOTIF_PER_PAGE);
@@ -388,6 +391,16 @@ const Support = () => {
     const closeNotif = () => {
         setNotifShow(false);
         setTimeout(() => setNotifOpen(false), 300);
+    };
+    const openMeetNotif = () => {
+        closeNotif();
+        setMeetShake(false);
+        setTimeout(() => {
+            const el = document.getElementById("meet-join-btn");
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 350);
+        setTimeout(() => setMeetShake(true), 950);
+        setTimeout(() => setMeetShake(false), 2800);
     };
     const openNotifItem = (h) => {
         setFilters(emptyFilters);
@@ -424,7 +437,7 @@ const Support = () => {
     const [form, setForm] = useState({ name: "", role: "", email: "", phone: "", message: "" });
     const [attachments, setAttachments] = useState([]);
 
-    const meetActive = Boolean(MEET_LINK && MEET_LINK.trim());
+    const meetActive = Boolean(meetLink && meetLink.trim());
     const canSubmit = form.message.trim().length > 0 && !sending;
 
     const dateKey = (v) => {
@@ -536,11 +549,28 @@ const Support = () => {
         }
     };
 
+    const fetchMeet = async () => {
+        try {
+            const res = await axiosClient.get("/meet/my");
+            setMeetLink(res.data?.active ? res.data.link || "" : "");
+            setMeetAt(res.data?.active ? res.data.createdAt || 0 : 0);
+        } catch (e) {
+            setMeetLink("");
+        }
+    };
+
     useEffect(() => {
         fetchHistory();
-        const onFocus = () => fetchHistory(true);
+        fetchMeet();
+        const onFocus = () => {
+            fetchHistory(true);
+            fetchMeet();
+        };
         window.addEventListener("focus", onFocus);
-        const iv = setInterval(() => fetchHistory(true), 20000);
+        const iv = setInterval(() => {
+            fetchHistory(true);
+            fetchMeet();
+        }, 20000);
         return () => {
             window.removeEventListener("focus", onFocus);
             clearInterval(iv);
@@ -626,7 +656,7 @@ const Support = () => {
 
     const handleMeet = () => {
         if (!meetActive) return;
-        window.open(MEET_LINK, "_blank", "noopener,noreferrer");
+        window.open(meetLink, "_blank", "noopener,noreferrer");
     };
 
     return (
@@ -741,6 +771,8 @@ const Support = () => {
                         <button
                             type="button"
                             onClick={handleMeet}
+                            id="meet-join-btn"
+                            style={meetShake ? { animation: "joinWiggle 1s ease-in-out 2" } : undefined}
                             disabled={!meetActive}
                             className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-6 rounded-xl text-sm font-semibold transition ${meetActive
                                 ? "bg-brand-600 hover:bg-brand-700 text-white cursor-pointer active:scale-95"
@@ -1126,7 +1158,7 @@ const Support = () => {
                 </div>
             </div>
 
-            <style>{`@keyframes replyShake{0%,100%{transform:translateX(0)}15%{transform:translateX(-7px)}30%{transform:translateX(7px)}45%{transform:translateX(-7px)}60%{transform:translateX(7px)}75%{transform:translateX(-3px)}90%{transform:translateX(3px)}}.reply-shake{animation:replyShake .55s ease-in-out 2}`}</style>
+            <style>{`@keyframes replyShake{0%,100%{transform:translateX(0)}15%{transform:translateX(-7px)}30%{transform:translateX(7px)}45%{transform:translateX(-7px)}60%{transform:translateX(7px)}75%{transform:translateX(-3px)}90%{transform:translateX(3px)}}.reply-shake{animation:replyShake .55s ease-in-out 2}@keyframes joinWiggle{0%,100%{transform:scale(1) rotate(0);box-shadow:0 0 0 0 rgba(99,102,241,0)}20%{transform:scale(1.1) rotate(-3deg);box-shadow:0 0 0 8px rgba(99,102,241,.3)}40%{transform:scale(1.1) rotate(3deg);box-shadow:0 0 0 10px rgba(99,102,241,.2)}60%{transform:scale(1.1) rotate(-3deg);box-shadow:0 0 0 8px rgba(99,102,241,.3)}80%{transform:scale(1.05) rotate(2deg);box-shadow:0 0 0 4px rgba(99,102,241,.15)}}`}</style>
 
             {/* Notification modal */}
             {notifOpen && (
@@ -1136,7 +1168,7 @@ const Support = () => {
                         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                             <div>
                                 <h3 className="text-base font-bold flex items-center gap-2"><FaBell size={14} /> Notifications</h3>
-                                <p className="text-xs text-white/80 mt-0.5">{notifList.length} replies</p>
+                                <p className="text-xs text-white/80 mt-0.5">{notifList.length + (hasMeetNotif ? 1 : 0)} notifications</p>
                             </div>
                             <button
                                 type="button"
@@ -1149,12 +1181,39 @@ const Support = () => {
                         </div>
 
                         <div className="max-h-[75vh] overflow-y-auto">
-                            {notifList.length === 0 ? (
+                            {notifList.length === 0 && !hasMeetNotif ? (
                                 <div className="py-14 text-center text-sm text-slate-400">No notifications</div>
                             ) : (
                                 <>
                                     {/* Mobile */}
                                     <div className="md:hidden p-3 space-y-2">
+                                        {hasMeetNotif && (
+                                            <div className={`rounded-2xl border p-3 ${meetNewInModal ? "bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200" : "bg-white border-slate-200"}`}>
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                                                            {fmtDate(meetAt)}
+                                                            {meetNewInModal && (
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                                            )}
+                                                        </p>
+                                                        <p className="text-[10px] text-slate-400">{fmtTime(meetAt)}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="mt-2 flex items-center justify-between gap-2">
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-xs font-semibold">
+                                                        <FaVideo size={9} /> Meet
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={openMeetNotif}
+                                                        className="h-10 px-4 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold hover:bg-brand-100 cursor-pointer"
+                                                    >
+                                                        Open
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
                                         {notifItems.map((h) => (
                                             <div key={h._id} className={`rounded-2xl border p-3 ${replyTs(h) > notifSince ? "bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200" : "bg-white border-slate-200"}`}>
                                                 <div className="flex items-start justify-between gap-2">
@@ -1204,6 +1263,35 @@ const Support = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                                            {hasMeetNotif && (
+                                                <tr className={`transition-colors ${meetNewInModal ? "bg-amber-100/70 hover:bg-amber-100 shadow-[inset_4px_0_0_0_#f59e0b]" : "hover:bg-slate-50/70"}`}>
+                                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                                        <p className="font-semibold text-slate-800 flex items-center gap-1.5">
+                                                            {fmtDate(meetAt)}
+                                                            {meetNewInModal && (
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                                            )}
+                                                        </p>
+                                                        <p className="text-xs text-slate-400">{fmtTime(meetAt)}</p>
+                                                    </td>
+                                                    <td className="py-2.5 px-3"></td>
+                                                    <td className="py-2.5 px-3"></td>
+                                                    <td className="py-2.5 px-3 text-center">
+                                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-xs font-semibold">
+                                                            <FaVideo size={9} /> Meet
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2.5 px-3 text-center">
+                                                        <button
+                                                            type="button"
+                                                            onClick={openMeetNotif}
+                                                            className="h-9 px-4 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold hover:bg-brand-100 cursor-pointer"
+                                                        >
+                                                            Open
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            )}
                                             {notifItems.map((h) => (
                                                 <tr key={h._id} className={`transition-colors ${replyTs(h) > notifSince ? "bg-amber-100/70 hover:bg-amber-100 shadow-[inset_4px_0_0_0_#f59e0b]" : "hover:bg-slate-50/70"}`}>
                                                     <td className="py-2.5 px-3 whitespace-nowrap">

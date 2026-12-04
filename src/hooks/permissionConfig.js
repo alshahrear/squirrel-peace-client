@@ -166,6 +166,7 @@ export const PERMISSION_GROUPS = [
   {
     key: "settings", label: "Settings",
     modules: [
+      { key: "subscription", label: "Subscription", routes: ["/subscription"] },
       { key: "support", label: "Support", routes: ["/support"] },
       { key: "features", label: "Features", routes: ["/features"] },
     ],

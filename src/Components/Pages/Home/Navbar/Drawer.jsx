@@ -130,6 +130,7 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
     {
       type: "dropdown", key: "settings", label: "Settings",
       children: [
+        { to: "/subscription", label: "Subscription", match: ["/subscription"] },
         { to: "/support", label: "Support", match: ["/support"] },
         { to: "/features", label: "Features", match: ["/features"] },
       ],

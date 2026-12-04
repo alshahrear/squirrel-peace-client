@@ -98,6 +98,7 @@ import ImpersonateLogin from "../hooks/ImpersonateLogin";
 import StockBatch from "../Components/Pages/Software/Inventory/Stock/StockBatch";
 import Support from "../Components/Pages/Software/Settings/Support";
 import ClientSupport from "../Components/Pages/Software/Client/ClientSupport";
+import Subscription from "../Components/Pages/Software/Settings/Subscription";
 
 export const router = createBrowserRouter([
   {
@@ -454,6 +455,10 @@ export const router = createBrowserRouter([
           {
             path: "/support",
             element: <ClientRoute><Support></Support></ClientRoute>
+          },
+          {
+            path: "/subscription",
+            element: <ClientRoute><Subscription></Subscription></ClientRoute>
           },
           {
             path: "/features",
