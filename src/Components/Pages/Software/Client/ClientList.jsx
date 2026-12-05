@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaEye, FaEdit, FaTrash, FaUsers, FaFilter, FaRedo, FaChevronDown, FaChevronLeft, FaChevronRight, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
+import { FaEye, FaEdit, FaTrash, FaUsers, FaFilter, FaRedo, FaChevronDown, FaChevronLeft, FaChevronRight, FaMapMarkerAlt, FaTimes, FaPhoneAlt, FaEnvelope } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import useAxiosSecure from '../../../../hooks/useAxiosSecure';
 import { RowMenu, ComboBox, inputCls, labelCls } from '../Product/ProductUi';
@@ -508,7 +508,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                             {client.name} <span className="text-slate-500 font-semibold">({(client.staffCount || 0) + 1})</span>
                                         </p>
                                         <p className="text-[10.5px] text-slate-600 font-semibold leading-snug truncate">
-                                            📞 {client.phone || 'N/A'}
+                                            📞 {client.phone ? <a href={`tel:${client.phone}`} className="hover:text-brand-700">{client.phone}</a> : 'N/A'}
                                         </p>
                                         <p className="text-[10.5px] text-slate-500 leading-snug truncate">
                                             ✉️ {client.email || 'N/A'}
@@ -541,15 +541,12 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
 
                     {/* md+: table */}
                     <div className="hidden md:block overflow-x-auto">
-                        <table className="w-full min-w-[960px] text-left">
+                        <table className="w-full min-w-[760px] text-left">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                                     <th className="px-4 py-3 w-12">#</th>
                                     <th className="px-4 py-3">Name</th>
-                                    <th className="px-4 py-3">Phone</th>
-                                    <th className="px-4 py-3">Email</th>
-                                    <th className="px-4 py-3">Address</th>
-                                    <th className="px-4 py-3">Created At</th>
+                                    <th className="px-4 py-3">Info</th>
                                     <th className="px-4 py-3 text-center">Status</th>
                                     <th className="px-4 py-3 text-center">Login</th>
                                     <th className="px-4 py-3 text-center">Action</th>
@@ -562,13 +559,28 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                         <td className="px-4 py-3 whitespace-nowrap font-bold text-slate-800">
                                             {client.name} <span className="text-brand-600 font-semibold">({(client.staffCount || 0) + 1})</span>
                                         </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-slate-600">{client.phone}</td>
-                                        <td className="px-4 py-3 text-slate-600 break-all">{client.email}</td>
-                                        <td className="px-4 py-3 text-slate-600 max-w-[240px]">
-                                            <AddressCell name={client.name} address={client.address} limit={24} onView={setAddressModal} />
+                                        <td className="px-4 py-3 text-slate-600 max-w-[260px]">
+                                            <div className="space-y-1 text-[13px]">
+                                                {client.phone ? (
+                                                    <a href={`tel:${client.phone}`} className="flex items-center gap-1.5 font-semibold text-slate-700 hover:text-brand-700 whitespace-nowrap">
+                                                        <FaPhoneAlt size={10} className="text-slate-400" /> {client.phone}
+                                                    </a>
+                                                ) : (
+                                                    <p className="flex items-center gap-1.5"><FaPhoneAlt size={10} className="text-slate-400" /> N/A</p>
+                                                )}
+                                                <p className="flex items-center gap-1.5 break-all text-xs text-slate-500">
+                                                    <FaEnvelope size={10} className="text-slate-400 shrink-0" /> {client.email || 'N/A'}
+                                                </p>
+                                                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                                                    <FaMapMarkerAlt size={10} className="text-slate-400 shrink-0" />
+                                                    <AddressCell name={client.name} address={client.address} limit={24} onView={setAddressModal} />
+                                                </div>
+                                            </div>
                                         </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-slate-600">{formatDate(client)}</td>
-                                        <td className="px-4 py-3 text-center"><StatusBadge active={client.isActive} /></td>
+                                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                                            <StatusBadge active={client.isActive} />
+                                            <p className="text-[11px] text-slate-400 mt-1">{formatDate(client)}</p>
+                                        </td>
                                         <td className="px-4 py-3 text-center"><LoginBadge client={client} /></td>
                                         <td className="px-4 py-3 text-center">
                                             <div className="relative inline-block action-dropdown-container">

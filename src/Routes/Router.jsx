@@ -12,7 +12,6 @@ import Users from "../hooks/Users";
 import AdminPages from "../hooks/AdminPages";
 import AdminRoute from "../hooks/AdminRoute";
 import Software from "../hooks/Software";
-import Client from "../Components/Pages/Software/Client/Client";
 import ClientDetails from "../Components/Pages/Software/Client/ClientDetails";
 import LoginClient from "../Components/Pages/Software/Client/LoginClient";
 import Dashboard from "../Components/Pages/Software/Dashboard/Dashboard";
@@ -97,8 +96,8 @@ import AccountAll from "../Components/Pages/Software/Account/AccountAll";
 import ImpersonateLogin from "../hooks/ImpersonateLogin";
 import StockBatch from "../Components/Pages/Software/Inventory/Stock/StockBatch";
 import Support from "../Components/Pages/Software/Settings/Support";
-import ClientSupport from "../Components/Pages/Software/Client/ClientSupport";
 import Subscription from "../Components/Pages/Software/Settings/Subscription";
+import ClientPanel, { ClientSupportRedirect } from "../Components/Pages/Software/Client/ClientPanel";
 
 export const router = createBrowserRouter([
   {
@@ -381,17 +380,21 @@ export const router = createBrowserRouter([
           },
           {
             path: "/client",
-            element: <AdminRoute><Client></Client></AdminRoute>
+            element: <Navigate to="/client-panel?tab=client" replace></Navigate>
+          },
+          {
+            path: "/client-panel",
+            element: <AdminRoute><ClientPanel></ClientPanel></AdminRoute>
           },
           {
             path: "/client-support",
-            element: <AdminRoute><ClientSupport></ClientSupport></AdminRoute>
+            element: <ClientSupportRedirect></ClientSupportRedirect>
           },
           {
             path: "/client-details/:id",
             element: <AdminRoute><ClientDetails></ClientDetails></AdminRoute>
           },
-                   {
+          {
             path: "/login-client",
             element: <LoginClient></LoginClient>
           },
