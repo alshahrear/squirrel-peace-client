@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { FaBars, FaTimes, FaSignOutAlt, FaUserCircle, FaPlus, FaPhoneAlt } from "react-icons/fa";
+import { FaBars, FaTimes, FaSignOutAlt, FaUserCircle, FaPlus, FaPhoneAlt, FaExclamationTriangle, FaGift } from "react-icons/fa";
 import { RiAdminFill } from "react-icons/ri";
 import Swal from "sweetalert2";
 import useAuth from "../../../../hooks/useAuth";
 import useAdmin from "../../../../hooks/useAdmin";
 import { isDraftEnabled, setDraftEnabled } from "../../../../hooks/useDraftState";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
+import useAxiosClient from "../../../../hooks/useAxiosClient";
 import log from "../../../../assets/squirrel-peace-logo.png";
 import fav from "../../../../assets/squirrelpeacelogo.png";
 import Drawer from "./Drawer";
@@ -31,10 +32,10 @@ const DraftToggle = ({ compact = false }) => {
       title={on ? "Draft Save ON (৩ ঘণ্টা)" : "Draft Save OFF"}
       className="flex items-center gap-2 cursor-pointer focus:outline-none"
     >
-      <span className={`relative inline-block w-9 h-5 rounded-full transition-colors duration-200 ${on ? "bg-brand-600" : "bg-slate-300"}`}>
-        <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${on ? "translate-x-4" : ""}`} />
+      <span className={`relative inline-block w-8 h-[18px] rounded-full transition-colors duration-200 ${on ? "bg-brand-600" : "bg-slate-300"}`}>
+        <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 bg-white rounded-full shadow transition-transform duration-200 ${on ? "translate-x-3.5" : ""}`} />
       </span>
-      {!compact && <span className="text-xs font-medium text-slate-600">Save Draft</span>}
+      {!compact && <span className="text-[11px] font-medium text-slate-600">Save Draft</span>}
     </button>
   );
 };
@@ -97,6 +98,204 @@ const ProfileCard = ({ clientUser, handleLogout }) => {
   );
 };
 
+// প্যাকেজের End Date শেষ, কিন্তু Expire Date (End + Grace) এখনো আসেনি — তখন দেখাবে
+const RenewNotice = ({ mobile = false }) => {
+  const axiosClient = useAxiosClient();
+  const navigate = useNavigate();
+  const [info, setInfo] = useState(null);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const load = () =>
+      axiosClient
+        .get("/client/me")
+        .then((r) => setInfo(r.data))
+        .catch(() => { });
+    load();
+    window.addEventListener("focus", load);
+    const tick = setInterval(() => setNow(Date.now()), 60000);
+    const refetch = setInterval(load, 5 * 60000);
+    return () => {
+      window.removeEventListener("focus", load);
+      clearInterval(tick);
+      clearInterval(refetch);
+    };
+    // eslint-disable-next-line
+  }, []);
+
+  const { planId, startDate, endDate } = info || {};
+  if (!planId || !startDate || !/^\d{4}-\d{2}-\d{2}$/.test(endDate || "")) return null;
+
+  const g = Number.isInteger(info.graceDays) && info.graceDays >= 0 ? info.graceDays : 7;
+  const endAt = new Date(`${endDate}T23:59:59+06:00`).getTime();
+  const expireAt = new Date(`${endDate}T00:00:00+06:00`).getTime() + (1 + g) * 86400000;
+  if (now <= endAt || now >= expireAt) return null;
+
+  const expireLabel = new Date(expireAt - 1).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "Asia/Dhaka",
+  });
+
+  return (
+    <button
+      type="button"
+      onClick={() => navigate("/subscription")}
+      className={
+        mobile
+          ? "xl:hidden w-full flex items-center gap-2.5 px-3 py-2 bg-gradient-to-r from-amber-50 to-rose-50 border-b border-amber-200 text-left cursor-pointer"
+          : "hidden xl:flex ml-1 items-center gap-2.5 max-w-[380px] pl-1.5 pr-2 py-1 rounded-2xl bg-gradient-to-r from-amber-50 to-rose-50 border border-amber-200 hover:border-rose-300 hover:shadow-sm transition text-left cursor-pointer"
+      }
+    >
+      <span className="relative shrink-0 w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 text-white flex items-center justify-center shadow-sm">
+        <FaExclamationTriangle size={13} />
+        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white animate-pulse" />
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span className={`block text-[12px] font-bold text-rose-700 ${mobile ? "" : "truncate"}`}>
+          স্যার, আপনার প্যাকেজের মেয়াদ শেষ হয়েছে
+        </span>
+        <span className={`block text-[11px] font-medium text-slate-600 ${mobile ? "" : "truncate"}`}>
+          অনুগ্রহ করে {expireLabel} এর মধ্যে রিনিউ করুন
+        </span>
+      </span>
+      <span className="shrink-0 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-bold">
+        রিনিউ
+      </span>
+    </button>
+  );
+};
+
+// রিনিউ নোটিশ + অফার কার্ড (রিনিউ থাকলে তার ডানে, না থাকলে সার্চের পাশে অফার)
+// data একবারই আনা হয়, সব notice একই data ব্যবহার করে
+const useNoticeData = (enabled) => {
+  const axiosClient = useAxiosClient();
+  const [info, setInfo] = useState(null);
+  const [offers, setOffers] = useState([]);
+  const [offset, setOffset] = useState(0);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (!enabled) return;
+    const load = () => {
+      axiosClient.get("/client/me").then((r) => setInfo(r.data)).catch(() => { });
+      axiosClient.get("/offer/my").then((r) => setOffers(Array.isArray(r.data) ? r.data : [])).catch(() => { });
+      const t0 = Date.now();
+      axiosClient
+        .get("/server-time")
+        .then((r) => {
+          if (r.data?.now) setOffset(r.data.now - (t0 + Date.now()) / 2);
+        })
+        .catch(() => { });
+    };
+    load();
+    window.addEventListener("focus", load);
+    const tick = setInterval(() => setNow(Date.now()), 60000);
+    const refetch = setInterval(load, 5 * 60000);
+    return () => {
+      window.removeEventListener("focus", load);
+      clearInterval(tick);
+      clearInterval(refetch);
+    };
+    // eslint-disable-next-line
+  }, [enabled]);
+
+  return { info, offers, now: now + offset };
+};
+
+const ClientNotice = ({ mobile = false, offerOnly = false, info = null, offers = [], now = Date.now() }) => {
+  const navigate = useNavigate();
+
+  const bnDate = (ms) =>
+    new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Dhaka" });
+
+  // ---- renew ----
+  let renewLabel = null;
+  const { planId, startDate, endDate } = info || {};
+  if (planId && startDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate || "")) {
+    const g = Number.isInteger(info.graceDays) && info.graceDays >= 0 ? info.graceDays : 7;
+    const endAt = new Date(`${endDate}T23:59:59+06:00`).getTime();
+    const expireAt = new Date(`${endDate}T00:00:00+06:00`).getTime() + (1 + g) * 86400000;
+    if (now > endAt && now < expireAt) renewLabel = bnDate(expireAt - 1);
+  }
+
+  // ---- offer ----
+  const liveOffers = offers.filter(
+    (o) =>
+      new Date(`${o.startDate}T00:00:00+06:00`).getTime() <= now &&
+      new Date(`${o.endDate}T23:59:59+06:00`).getTime() >= now
+  );
+  const offer = liveOffers[0];
+  const offerText = offer ? `${offer.discountType === "percent" ? `${offer.discountValue}%` : `৳${offer.discountValue}`} ছাড়` : "";
+  const offerEnd = offer ? bnDate(new Date(`${offer.endDate}T12:00:00+06:00`).getTime()) : "";
+  const more = liveOffers.length > 1 ? ` +${liveOffers.length - 1}` : "";
+
+  const renewBtn = renewLabel && (
+    <button
+      type="button"
+      onClick={() => navigate("/subscription")}
+      className={
+        mobile
+          ? "xl:hidden w-full flex items-center gap-2 px-3 py-1.5 bg-rose-50 border-b border-rose-200 text-left cursor-pointer"
+          : "hidden xl:flex ml-1 items-center gap-2 max-w-[290px] pl-1 pr-1.5 py-0.5 rounded-xl bg-gradient-to-r from-amber-50 to-rose-50 border border-amber-200 hover:border-rose-300 transition text-left cursor-pointer"
+      }
+    >
+      <span className="relative shrink-0 w-7 h-7 rounded-lg bg-rose-500 text-white flex items-center justify-center">
+        <FaExclamationTriangle size={11} />
+        <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 border border-white animate-pulse" />
+      </span>
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className={`block text-[11.5px] font-bold text-rose-700 ${mobile ? "" : "truncate"}`}>
+          স্যার, প্যাকেজের মেয়াদ শেষ হয়েছে
+        </span>
+        <span className={`block text-[10px] font-medium text-slate-600 ${mobile ? "" : "truncate"}`}>
+          অনুগ্রহ করে {renewLabel} এর মধ্যে রিনিউ করুন
+        </span>
+      </span>
+      <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">রিনিউ</span>
+    </button>
+  );
+
+  const offerBtn = offer && (
+    <button
+      type="button"
+      onClick={() => navigate("/subscription")}
+      title={offer.name}
+      className={
+        mobile
+          ? "xl:hidden flex w-full min-w-0 items-center gap-1.5 pl-1 pr-1.5 py-0.5 rounded-xl bg-violet-600 text-white text-left cursor-pointer"
+          : "hidden xl:flex ml-1 shrink-0 items-center gap-2 pl-1 pr-2.5 py-0.5 rounded-xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-rose-500 text-white shadow-sm hover:shadow-md hover:brightness-105 transition text-left cursor-pointer"
+      }
+    >
+      <span className="shrink-0 w-7 h-7 rounded-lg bg-white/25 flex items-center justify-center">
+        <FaGift size={12} />
+      </span>
+      {mobile ? (
+        <span className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
+          <span className="min-w-0 leading-tight">
+            <span className="block text-[10.5px] font-bold truncate">অফার চলছে</span>
+            <span className="block text-[9.5px] font-medium text-white/85 truncate">শেষ: {offerEnd}</span>
+          </span>
+          <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[11px] font-extrabold">{offerText}{more}</span>
+        </span>
+      ) : (
+        <span className="leading-tight">
+          <span className="block text-[12px] font-extrabold whitespace-nowrap">অফার · {offerText}{more}</span>
+          <span className="block text-[10px] font-medium text-white/90 whitespace-nowrap">শেষ: {offerEnd}</span>
+        </span>
+      )}
+    </button>
+  );
+
+  if (mobile) return (offerOnly ? offerBtn : renewBtn) || null;
+  return (
+    <>
+      {renewBtn}
+      {offerBtn}
+    </>
+  );
+};
+
 const Navbar = () => {
   const { user } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -125,6 +324,7 @@ const Navbar = () => {
   const { clientUser, clientLogout } = useClientAuth();
   const canCreateOrder = !clientUser?.isStaff || canAccessPath(clientUser?.permissions, "/create-order");
   const onLoginPage = location.pathname === "/login-client";
+  const noticeData = useNoticeData(!!clientUser && !clientUser.isStaff && !onLoginPage);
 
   const handleLogout = async () => {
     if (document.activeElement) document.activeElement.blur();
@@ -186,7 +386,7 @@ const Navbar = () => {
                 onClick={() => setDrawerOpen(!drawerOpen)}
                 aria-label={drawerOpen ? "Close Menu" : "Open Menu"}
                 aria-expanded={drawerOpen}
-                className={`drawer-toggle-btn hidden lg:flex h-10 w-10 items-center justify-center rounded-full transition-all duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 cursor-pointer ${drawerOpen
+                className={`drawer-toggle-btn hidden lg:flex h-9 w-9 items-center justify-center rounded-full transition-all duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 cursor-pointer ${drawerOpen
                   ? "bg-brand-100 text-brand-700 shadow-inner"
                   : "bg-brand-50 text-brand-700 hover:bg-brand-100 shadow-sm"
                   }`}
@@ -202,15 +402,24 @@ const Navbar = () => {
             )}
 
             {clientUser && !onLoginPage && (
-              <div className="hidden lg:block">
+              <div className="hidden lg:block w-[230px] shrink-0 [&>*]:!w-full [&_input]:!h-9 [&_input]:!text-[13px]">
                 <SearchMenu clientUser={clientUser} />
               </div>
             )}
+
+            {clientUser && !clientUser.isStaff && !onLoginPage && <ClientNotice {...noticeData} />}
 
             <nav className="hidden lg:flex items-center gap-1 ml-2">
               {!clientUser && <NavLink to="/" className={navLinkStyle}>Home</NavLink>}
             </nav>
           </div>
+
+          {/* Mobile offer (navbar এর ফাঁকা জায়গায়) */}
+          {clientUser && !clientUser.isStaff && !onLoginPage && (
+            <div className="flex-1 min-w-0 flex xl:hidden">
+              <ClientNotice mobile offerOnly {...noticeData} />
+            </div>
+          )}
 
           {/* Right */}
           <div className="flex items-center gap-2 sm:gap-3">
@@ -224,7 +433,7 @@ const Navbar = () => {
             {clientUser && !onLoginPage && (
               <NavLink
                 to="/create-order"
-                className={`h-9 px-3 sm:px-4 items-center gap-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition ${canCreateOrder ? "hidden lg:inline-flex" : "hidden"}`}
+                className={`h-8 px-3 items-center gap-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold transition ${canCreateOrder ? "hidden lg:inline-flex" : "hidden"}`}
               >
                 <FaPlus className="text-xs" />
                 <span className="hidden sm:inline">Create Order</span>
@@ -262,6 +471,8 @@ const Navbar = () => {
           </div>
         </div>
       </div>
+
+      {clientUser && !clientUser.isStaff && !onLoginPage && <ClientNotice mobile {...noticeData} />}
 
       {clientUser && !onLoginPage && (
         <MobileBottomNav

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { FaUsers, FaCrown, FaCommentDots, FaVideo, FaHourglassHalf } from "react-icons/fa"; import ClientSubscriptionMessage from "./ClientSubscriptionMessage";
+import { FaUsers, FaCrown, FaCommentDots, FaVideo, FaHourglassHalf, FaGift } from "react-icons/fa";
+import ClientSubscriptionMessage from "./ClientSubscriptionMessage";
+import ClientOffer from "./ClientOffer";
 import TabBar from "../../../../hooks/TabBar";
 import useAxiosSecure from "../../../../hooks/useAxiosSecure";
 import Client from "./Client";
@@ -14,6 +16,7 @@ const TABS = [
     { key: "process", label: "Subscription Process", icon: FaHourglassHalf },
     { key: "message", label: "Support Message", icon: FaCommentDots },
     { key: "meet", label: "Support Meet", icon: FaVideo },
+    { key: "offer", label: "Offer", icon: FaGift },
 ];
 
 // পুরনো /client-support link থেকে সঠিক tab এ পাঠানো
@@ -94,6 +97,7 @@ const ClientPanel = () => {
                         {tab === "process" && <ClientSubscriptionProcess />}
                         {tab === "message" && <ClientSupportMessage />}
                         {tab === "meet" && <ClientSupportMeet />}
+                        {tab === "offer" && <ClientOffer />}
                     </div>
                 </div>
             )}

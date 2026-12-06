@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { FaEye, FaEdit, FaTrash, FaUsers, FaFilter, FaRedo, FaChevronDown, FaChevronLeft, FaChevronRight, FaMapMarkerAlt, FaTimes, FaPhoneAlt, FaEnvelope } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import useAxiosSecure from '../../../../hooks/useAxiosSecure';
-import { RowMenu, ComboBox, inputCls, labelCls } from '../Product/ProductUi';
+import { RowMenu, ComboBox, DateInput, inputCls, labelCls } from '../Product/ProductUi';
 
 const matchOpts = (list, q) => {
     const s = String(q || '').toLowerCase();
@@ -24,6 +24,19 @@ const LOGIN_OPTIONS = [
     { value: '', label: 'All' },
     { value: 'yes', label: 'Logged In' },
     { value: 'no', label: 'Logged Out' },
+];
+
+const PLAN_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'smart', label: 'Smart Start' },
+    { value: 'growth', label: 'Growth Pro' },
+    { value: 'visionary', label: 'Visionary' },
+];
+
+const SUB_STATUS_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'continue', label: 'Continue' },
+    { value: 'over', label: 'Over' },
 ];
 
 const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
@@ -88,6 +101,45 @@ const AddressCell = ({ name, address, limit = 22, onView }) => {
     );
 };
 
+const SUB_PLAN_NAMES = { smart: 'Smart Start', growth: 'Growth Pro', visionary: 'Visionary' };
+
+const fmtSubDate = (v) => {
+    if (!v) return '-';
+    const d = new Date(`${v}T00:00:00`);
+    return isNaN(d) ? '-' : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const getSubInfo = (c) => {
+    const name = SUB_PLAN_NAMES[c.planId];
+    if (!name || !c.startDate || !c.endDate) return { has: false };
+    const expired = new Date(`${c.endDate}T23:59:59+06:00`) < new Date();
+    const g = Number.isInteger(c.graceDays) && c.graceDays >= 0 ? c.graceDays : 7;
+    const ed = new Date(`${c.endDate}T00:00:00`);
+    ed.setDate(ed.getDate() + g);
+    const exp = ed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    return { has: true, name, start: fmtSubDate(c.startDate), end: fmtSubDate(c.endDate), exp, expired };
+};
+
+const SubCell = ({ c }) => {
+    const s = getSubInfo(c);
+    if (!s.has) return <span className="text-xs text-slate-400">No package</span>;
+    return (
+        <div className="space-y-1">
+            <div className="flex items-center justify-center gap-1.5">
+                <span className="text-[13px] font-bold text-slate-800">{s.name}</span>
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${s.expired ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                    {s.expired ? 'Over' : 'Continue'}
+                </span>
+            </div>
+            <p className={`text-[11px] font-semibold whitespace-nowrap ${s.expired ? 'text-rose-600' : 'text-slate-500'}`}>
+                {s.start} → {s.end}
+                <span className="block text-[10px] font-medium text-slate-400">Expire: {s.exp}</span>
+            </p>
+        </div>
+    );
+};
+
 const StatusBadge = ({ active }) => (
     <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
         {active ? 'Active' : 'Non-Active'}
@@ -104,7 +156,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
     const [filterOpen, setFilterOpen] = useState(false);
     const [addressModal, setAddressModal] = useState(null);
 
-    const emptyFilters = { name: '', phone: '', email: '', address: '', status: '', login: '' };
+    const emptyFilters = { name: '', phone: '', email: '', address: '', status: '', login: '', subFrom: '', subTo: '', plan: '', subStatus: '' };
     const [filters, setFilters] = useState(emptyFilters);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
@@ -193,6 +245,25 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
         return out;
     }, [clients]);
 
+    const summary = (() => {
+        const t = { total: clients.length, staff: 0, withPkg: 0, active: 0, loggedIn: 0, continueCnt: 0, overCnt: 0, inactive: 0, loggedOut: 0, plans: { smart: 0, growth: 0, visionary: 0 } };
+        clients.forEach((c) => {
+            t.staff += Number(c.staffCount) || 0;
+            if (c.isActive) t.active += 1;
+            else t.inactive += 1;
+            if (c.login === 'yes') t.loggedIn += 1;
+            else t.loggedOut += 1;
+            const si = getSubInfo(c);
+            if (si.has) {
+                t.withPkg += 1;
+                if (t.plans[c.planId] !== undefined) t.plans[c.planId] += 1;
+                if (si.expired) t.overCnt += 1;
+                else t.continueCnt += 1;
+            }
+        });
+        return t;
+    })();
+
     const filteredClients = [...clients].reverse().filter((c) => {
         const has = (v, s) => String(v || '').toLowerCase().includes(s.toLowerCase());
         if (filters.name && !has(c.name, filters.name)) return false;
@@ -201,6 +272,17 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
         if (filters.address && !has(c.address, filters.address)) return false;
         if (filters.status !== '' && String(!!c.isActive) !== filters.status) return false;
         if (filters.login !== '' && (c.login === 'yes' ? 'yes' : 'no') !== filters.login) return false;
+        if (filters.plan && c.planId !== filters.plan) return false;
+        if (filters.subStatus) {
+            const si = getSubInfo(c);
+            if (!si.has) return false;
+            if ((si.expired ? 'over' : 'continue') !== filters.subStatus) return false;
+        }
+        if (filters.subFrom || filters.subTo) {
+            if (!c.startDate || !c.endDate) return false;
+            if (filters.subFrom && c.endDate < filters.subFrom) return false;
+            if (filters.subTo && c.startDate > filters.subTo) return false;
+        }
         return true;
     });
     const totalPages = Math.ceil(filteredClients.length / itemsPerPage) || 1;
@@ -402,6 +484,40 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                 </div>
             </div>
 
+            {/* Summary */}
+            <div className="px-3 sm:px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="bg-brand-50 text-brand-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Total Client: {summary.total} <span className="text-brand-500">(Staff: {summary.staff})</span>
+                </span>
+                <span className="bg-sky-50 text-sky-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Smart Start: {summary.plans.smart}
+                </span>
+                <span className="bg-lime-50 text-lime-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Growth Pro: {summary.plans.growth}
+                </span>
+                <span className="bg-violet-50 text-violet-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Visionary: {summary.plans.visionary}
+                </span>
+                <span className="bg-emerald-50 text-emerald-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Continue: {summary.continueCnt}
+                </span>
+                <span className="bg-rose-50 text-rose-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Over: {summary.overCnt}
+                </span>
+                <span className="bg-teal-50 text-teal-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Active: {summary.active}
+                </span>
+                <span className="bg-slate-100 text-slate-600 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Inactive: {summary.inactive}
+                </span>
+                <span className="bg-orange-50 text-orange-700 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Logged In: {summary.loggedIn}
+                </span>
+                <span className="bg-zinc-100 text-zinc-600 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                    Logged Out: {summary.loggedOut}
+                </span>
+            </div>
+
             {/* Filters */}
             <div className="p-3 sm:p-4 border-b border-slate-100">
                 <div className="flex items-center justify-between gap-2">
@@ -484,6 +600,22 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                         <span className={labelCls}>Login</span>
                         <SelectBox value={filters.login} options={LOGIN_OPTIONS} onChange={(v) => setF({ login: v })} placeholder="All" />
                     </div>
+                    <div>
+                        <span className={labelCls}>Package</span>
+                        <SelectBox value={filters.plan} options={PLAN_OPTIONS} onChange={(v) => setF({ plan: v })} placeholder="All" />
+                    </div>
+                    <div>
+                        <span className={labelCls}>Subscription</span>
+                        <SelectBox value={filters.subStatus} options={SUB_STATUS_OPTIONS} onChange={(v) => setF({ subStatus: v })} placeholder="All" />
+                    </div>
+                    <div>
+                        <span className={labelCls}>Package Start Date</span>
+                        <DateInput name="subFrom" value={filters.subFrom} onChange={(e) => setF({ subFrom: e.target.value })} placeholder="Start date" />
+                    </div>
+                    <div>
+                        <span className={labelCls}>Package End Date</span>
+                        <DateInput name="subTo" value={filters.subTo} onChange={(e) => setF({ subTo: e.target.value })} placeholder="End date" />
+                    </div>
                 </div>
             </div>
 
@@ -541,12 +673,13 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
 
                     {/* md+: table */}
                     <div className="hidden md:block overflow-x-auto">
-                        <table className="w-full min-w-[760px] text-left">
+                        <table className="w-full min-w-[900px] text-left">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                                     <th className="px-4 py-3 w-12">#</th>
                                     <th className="px-4 py-3">Name</th>
                                     <th className="px-4 py-3">Info</th>
+                                    <th className="px-4 py-3 text-center">Subscription</th>
                                     <th className="px-4 py-3 text-center">Status</th>
                                     <th className="px-4 py-3 text-center">Login</th>
                                     <th className="px-4 py-3 text-center">Action</th>
@@ -554,7 +687,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-sm">
                                 {currentClients.map((client, index) => (
-                                    <tr key={client._id || index} className="hover:bg-slate-50/70 transition-colors">
+                                    <tr key={client._id || index} className={`transition-colors ${getSubInfo(client).expired ? 'bg-rose-50 hover:bg-rose-100/70' : 'hover:bg-slate-50/70'}`}>
                                         <td className="px-4 py-3 font-semibold text-slate-400">{indexOfFirstItem + index + 1}</td>
                                         <td className="px-4 py-3 whitespace-nowrap font-bold text-slate-800">
                                             {client.name} <span className="text-brand-600 font-semibold">({(client.staffCount || 0) + 1})</span>
@@ -576,6 +709,9 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                                     <AddressCell name={client.name} address={client.address} limit={24} onView={setAddressModal} />
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                                            <SubCell c={client} />
                                         </td>
                                         <td className="px-4 py-3 text-center whitespace-nowrap">
                                             <StatusBadge active={client.isActive} />

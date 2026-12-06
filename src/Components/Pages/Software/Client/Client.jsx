@@ -1,7 +1,8 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { FaEye, FaEyeSlash, FaUserPlus, FaTimes } from 'react-icons/fa';
+import { FaEye, FaEyeSlash, FaUserPlus, FaTimes, FaChevronDown } from 'react-icons/fa';
 import ClientList from './ClientList';
+import { DateInput } from '../Product/ProductUi';
 import useAxiosSecure from '../../../../hooks/useAxiosSecure';
 
 const inputCls =
@@ -10,7 +11,59 @@ const okCls = 'border-slate-300 focus:border-brand-500 focus:ring-brand-100';
 const errCls = 'border-rose-400 bg-rose-50 focus:border-rose-500 focus:ring-rose-100';
 const labelCls = 'block mb-1.5 text-xs font-medium text-slate-600';
 
+const PLAN_FORM_OPTIONS = [
+    { value: '', label: 'Select package' },
+    { value: 'smart', label: 'Smart Start (1 month)' },
+    { value: 'growth', label: 'Growth Pro (3 months)' },
+    { value: 'visionary', label: 'Visionary (6 months)' },
+];
+
+const SelectBox = ({ value, options, onChange, placeholder = 'Select' }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener('mousedown', h);
+        return () => document.removeEventListener('mousedown', h);
+    }, []);
+    const cur = options.find((o) => o.value === value);
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} ${okCls} flex items-center justify-between text-left cursor-pointer`}
+            >
+                <span className={value === '' ? 'text-slate-500' : 'text-slate-800'}>{cur ? cur.label : placeholder}</span>
+                <FaChevronDown size={11} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+                    {options.map((o) => (
+                        <div
+                            key={o.value}
+                            onClick={() => {
+                                onChange(o.value);
+                                setOpen(false);
+                            }}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                        >
+                            {o.label}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const emptyForm = {
+    planId: '',
+    startDate: '',
+    endDate: '',
+    graceDays: 7,
     whatsapp: '',
     userLimit: 10,
     name: '',
@@ -20,6 +73,19 @@ const emptyForm = {
     password: '',
     address: '',
     isActive: false,
+};
+
+const calcExpire = (endDate, graceDays) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate || '')) return null;
+    const g = Number(graceDays);
+    const days = Number.isInteger(g) && g >= 0 ? g : 0;
+    const [y, m, d] = endDate.split('-').map(Number);
+    const last = new Date(Date.UTC(y, m - 1, d + days));
+    const iso = `${last.getUTCFullYear()}-${String(last.getUTCMonth() + 1).padStart(2, '0')}-${String(last.getUTCDate()).padStart(2, '0')}`;
+    return {
+        expired: new Date(`${iso}T23:59:59+06:00`) < new Date(),
+        label: last.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+    };
 };
 
 const Client = () => {
@@ -33,6 +99,7 @@ const Client = () => {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [saving, setSaving] = useState(false);
     const formRef = useRef(null);
+    const exp = calcExpire(formData.endDate, formData.graceDays);
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
@@ -58,6 +125,10 @@ const Client = () => {
             isActive: client.isActive || false,
             whatsapp: client.whatsapp || '',
             userLimit: client.userLimit ?? 10,
+            planId: client.planId || '',
+            startDate: client.startDate || '',
+            endDate: client.endDate || '',
+            graceDays: Number.isInteger(client.graceDays) ? client.graceDays : 7,
         });
         setIsFormOpen(true);
         setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -79,9 +150,9 @@ const Client = () => {
         setSaving(true);
         try {
             if (editingId) {
-                await axiosSecure.put(`/client/${editingId}`, formData);
+                await axiosSecure.put(`/client/${editingId}`, { ...formData, isActive: exp && exp.expired ? false : formData.isActive });
             } else {
-                await axiosSecure.post('/client', formData);
+                await axiosSecure.post('/client', { ...formData, isActive: exp && exp.expired ? false : formData.isActive });
             }
             toast.success(editingId ? 'Client updated successfully!' : 'Client added successfully!');
             resetForm();
@@ -226,12 +297,48 @@ const Client = () => {
                                         required className={`${inputCls} ${okCls}`} placeholder="10" />
                                 </div>
 
+                                <div>
+                                    <span className={labelCls}>Package</span>
+                                    <SelectBox
+                                        value={formData.planId}
+                                        options={PLAN_FORM_OPTIONS}
+                                        onChange={(v) => setFormData((prev) => ({ ...prev, planId: v }))}
+                                        placeholder="Select package"
+                                    />
+                                </div>
+
+                                <div>
+                                    <span className={labelCls}>Start Date</span>
+                                    <DateInput name="startDate" value={formData.startDate}
+                                        onChange={(e) => setFormData((prev) => ({ ...prev, startDate: e.target.value }))}
+                                        placeholder="Start date" />
+                                </div>
+
+                                <div>
+                                    <span className={labelCls}>End Date</span>
+                                    <DateInput name="endDate" value={formData.endDate}
+                                        onChange={(e) => setFormData((prev) => ({ ...prev, endDate: e.target.value }))}
+                                        placeholder="End date" />
+                                    <div className="mt-2 flex items-center gap-2">
+                                        <label htmlFor="c-grace" className="text-xs font-medium text-slate-600 whitespace-nowrap">Grace days</label>
+                                        <input id="c-grace" type="text" inputMode="numeric" value={formData.graceDays}
+                                            onChange={(e) => setFormData((prev) => ({ ...prev, graceDays: e.target.value.replace(/\D/g, '').slice(0, 2) }))}
+                                            className={`${inputCls} ${okCls} !w-20`} placeholder="7" />
+                                    </div>
+                                    {exp && (
+                                        <p className={`mt-1 text-xs font-semibold ${exp.expired ? 'text-rose-600' : 'text-slate-500'}`}>
+                                            Expire date: {exp.label}{exp.expired ? ' (expired)' : ''}
+                                        </p>
+                                    )}
+                                </div>
+
                                 <div className="flex items-end">
                                     <label className="flex items-center gap-3 min-h-[44px] cursor-pointer select-none">
-                                        <input type="checkbox" name="isActive" checked={formData.isActive} onChange={handleChange} className="sr-only peer" />
+                                        <input type="checkbox" name="isActive" checked={formData.isActive && !(exp && exp.expired)} disabled={!!(exp && exp.expired)} onChange={handleChange} className="sr-only peer" />
                                         <span className="relative w-11 h-6 shrink-0 rounded-full bg-slate-300 peer-checked:bg-emerald-600 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"></span>
                                         <span className="text-sm font-medium text-slate-700">
-                                            {formData.isActive ? 'Active' : 'Non-Active'}
+                                            {formData.isActive && !(exp && exp.expired) ? 'Active' : 'Non-Active'}
+                                            {exp && exp.expired && <span className="block text-[11px] text-rose-600">Expired — extend end date to activate</span>}
                                         </span>
                                     </label>
                                 </div>

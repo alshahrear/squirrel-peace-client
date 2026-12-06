@@ -112,10 +112,21 @@ const PAY_METHODS = [
 ];
 
 // Running month theke package er month gulo
-const getPackageMonths = (count) => {
-    const now = new Date();
+const getPackageMonths = (count, endDate) => {
+    let y;
+    let m;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(endDate || "")) {
+        // বর্তমান প্যাকেজের End Date যে মাসে, তার পরের মাস থেকে শুরু
+        const [ey, em] = endDate.split("-").map(Number);
+        y = ey;
+        m = em; // JS month index এ em মানে পরের মাস
+    } else {
+        const now = new Date();
+        y = now.getFullYear();
+        m = now.getMonth();
+    }
     return Array.from({ length: count }, (_, i) =>
-        new Date(now.getFullYear(), now.getMonth() + i, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+        new Date(y, m + i, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
     );
 };
 const fmtDate = (d) =>
@@ -276,6 +287,62 @@ const Subscription = () => {
     const navigate = useNavigate();
     const axiosClient = useAxiosClient();
     const [sending, setSending] = useState(false);
+    const [clientInfo, setClientInfo] = useState(null);
+    const offsetRef = useRef(0);
+    const [nowTs, setNowTs] = useState(Date.now());
+    useEffect(() => {
+        const sync = () => {
+            const t0 = Date.now();
+            axiosClient
+                .get("/server-time")
+                .then((r) => {
+                    if (r.data?.now) offsetRef.current = r.data.now - (t0 + Date.now()) / 2;
+                })
+                .catch(() => { });
+        };
+        sync();
+        window.addEventListener("focus", sync);
+        const t = setInterval(() => setNowTs(Date.now() + offsetRef.current), 1000);
+        const s = setInterval(sync, 5 * 60000);
+        return () => {
+            window.removeEventListener("focus", sync);
+            clearInterval(t);
+            clearInterval(s);
+        };
+        // eslint-disable-next-line
+    }, []);
+
+    useEffect(() => {
+        const load = () =>
+            axiosClient
+                .get("/client/me")
+                .then((r) => setClientInfo(r.data))
+                .catch(() => { });
+        load();
+        window.addEventListener("focus", load);
+        return () => window.removeEventListener("focus", load);
+        // eslint-disable-next-line
+    }, []);
+
+    const CURRENT = useMemo(() => {
+        const p = PLANS.find((x) => x.id === clientInfo?.planId);
+        const start = clientInfo?.startDate || "";
+        const expiry = clientInfo?.endDate || "";
+        const has = !!(p && start && expiry);
+        const expired = has && new Date(`${expiry}T23:59:59+06:00`).getTime() < nowTs;
+        const g = Number.isInteger(clientInfo?.graceDays) && clientInfo.graceDays >= 0 ? clientInfo.graceDays : 7;
+        const expireAt = has ? new Date(`${expiry}T00:00:00+06:00`).getTime() + (1 + g) * 86400000 : 0;
+        return {
+            planId: p ? p.id : "",
+            planName: p ? p.name : "কোনো প্যাকেজ নেই",
+            start,
+            expiry,
+            has,
+            expireAt,
+            graceDays: g,
+            status: !has ? "নেই" : expired ? "মেয়াদ শেষ" : "সক্রিয়",
+        };
+    }, [clientInfo, nowTs]);
     const attemptRef = useRef("");
 
     // step 1/2/3 complete হলে admin এর Subscription Process এ track হবে
@@ -461,13 +528,14 @@ const Subscription = () => {
     };
 
     const { daysLeft, totalDays, percent } = useMemo(() => {
+        if (!CURRENT.has) return { daysLeft: 0, totalDays: 0, percent: 0 };
         const now = new Date();
-        const start = new Date(CURRENT.start);
-        const end = new Date(CURRENT.expiry);
+        const start = new Date(`${CURRENT.start}T00:00:00+06:00`);
+        const end = new Date(`${CURRENT.expiry}T23:59:59+06:00`);
         const total = Math.max(Math.round((end - start) / 86400000), 1);
-        const left = Math.max(Math.ceil((end - now) / 86400000), 0);
+        const left = Math.max(Math.ceil((end - nowTs) / 86400000), 0);
         return { daysLeft: left, totalDays: total, percent: Math.min(Math.max(((total - left) / total) * 100, 0), 100) };
-    }, []);
+    }, [CURRENT]);
 
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
@@ -582,7 +650,7 @@ const Subscription = () => {
                                         <div>
                                             <p className="text-xs font-bold text-slate-500">Package Months</p>
                                             <div className="mt-1 grid grid-cols-3 gap-1.5">
-                                                {getPackageMonths(payPlan.months).map((month) => (
+                                                {getPackageMonths(payPlan.months, clientInfo?.endDate).map((month) => (
                                                     <span key={month} className="rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold text-center px-1 py-1.5">
                                                         {month}
                                                     </span>
@@ -591,6 +659,9 @@ const Subscription = () => {
                                         </div>
 
                                         <div>
+                                            <p className="bn-font mb-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11.5px] font-semibold text-amber-800 leading-snug">
+                                                💡 আগে সেন্ড মানি করুন, তারপর নিচের ফর্মটি পূরণ করুন।
+                                            </p>
                                             <label htmlFor="senderNumber" className="text-xs font-bold text-slate-500">
                                                 যে নম্বর থেকে সেন্ড মানি করেছেন <span className="text-rose-500">*</span>
                                             </label>
@@ -796,7 +867,24 @@ const Subscription = () => {
 
                 {/* Current plan */}
                 <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
-                    <SectionTitle icon={<FaCalendarCheck className="text-brand-600" size={14} />}>আপনার বর্তমান প্যাকেজ</SectionTitle>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-4">
+                        <div className="[&>h2]:mb-0">
+                            <SectionTitle icon={<FaCalendarCheck className="text-brand-600" size={14} />}>আপনার বর্তমান প্যাকেজ</SectionTitle>
+                        </div>
+                        {(() => {
+                            let d = null;
+                            if (clientInfo?.createdAt) d = new Date(clientInfo.createdAt);
+                            if ((!d || isNaN(d)) && clientInfo?._id && /^[0-9a-fA-F]{24}$/.test(clientInfo._id)) {
+                                d = new Date(parseInt(clientInfo._id.substring(0, 8), 16) * 1000);
+                            }
+                            if (!d || isNaN(d)) return null;
+                            return (
+                                <span className="bn-font inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-50 border border-brand-100 text-brand-700 text-xs font-semibold">
+                                    🚀 আমাদের সাথে আপনার যাত্রা শুরু: <b className="font-bold">{fmtDate(d)}</b>
+                                </span>
+                            );
+                        })()}
+                    </div>
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -809,27 +897,57 @@ const Subscription = () => {
                                         <p className="text-lg font-extrabold text-slate-800">{CURRENT.planName}</p>
                                     </div>
                                 </div>
-                                <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                <span className={`inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full text-xs font-bold ${CURRENT.status === "সক্রিয়" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full bg-current ${CURRENT.status === "সক্রিয়" ? "animate-pulse" : ""}`} />
                                     {CURRENT.status}
                                 </span>
                             </div>
 
+                            {CURRENT.status === "মেয়াদ শেষ" && CURRENT.expireAt > nowTs && (() => {
+                                const left = Math.floor((CURRENT.expireAt - nowTs) / 1000);
+                                const parts = [
+                                    ["দিন", Math.floor(left / 86400)],
+                                    ["ঘণ্টা", Math.floor((left % 86400) / 3600)],
+                                    ["মিনিট", Math.floor((left % 3600) / 60)],
+                                    ["সেকেন্ড", left % 60],
+                                ];
+                                return (
+                                    <div className="mt-4 rounded-2xl bg-rose-50 border border-rose-200 p-3">
+                                        <p className="bn-font text-xs font-bold text-rose-700 text-center">
+                                            স্যার, আপনার প্যাকেজের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে নিচের সময়ের মধ্যে রিনিউ করুন। 🙏
+                                        </p>
+                                        <div className="grid grid-cols-4 gap-2 mt-2">
+                                            {parts.map(([l, v]) => (
+                                                <div key={l} className="rounded-xl bg-white border border-rose-100 py-2 text-center">
+                                                    <p className="text-lg font-extrabold text-rose-600 tabular-nums">{String(v).padStart(2, "0")}</p>
+                                                    <p className="bn-font text-[10px] font-semibold text-slate-500">{l}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                             <div className="grid grid-cols-2 gap-3 mt-4">
                                 <div className="rounded-xl bg-slate-50 border border-slate-100 px-3.5 py-3">
                                     <p className="text-[11px] font-bold text-slate-400">শুরু হয়েছে</p>
-                                    <p className="text-sm font-bold text-slate-800 mt-0.5">{fmtDate(CURRENT.start)}</p>
+                                    <p className="text-sm font-bold text-slate-800 mt-0.5">{CURRENT.start ? fmtDate(CURRENT.start) : "-"}</p>
                                 </div>
                                 <div className="rounded-xl bg-brand-50 border border-brand-100 px-3.5 py-3">
                                     <p className="text-[11px] font-bold text-brand-400">মেয়াদ শেষ</p>
-                                    <p className="text-sm font-bold text-brand-700 mt-0.5">{fmtDate(CURRENT.expiry)}</p>
+                                    <p className="text-sm font-bold text-brand-700 mt-0.5">{CURRENT.expiry ? fmtDate(CURRENT.expiry) : "-"}</p>
                                 </div>
                             </div>
 
                             <div className="mt-4">
                                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1.5">
                                     <span>প্যাকেজ ব্যবহার</span>
-                                    <span className="text-brand-700">{totalDays} দিনের মধ্যে {daysLeft} দিন বাকি</span>
+                                    {CURRENT.status === "মেয়াদ শেষ" ? (
+                                        <span className="text-rose-600 font-bold">প্যাকেজের মেয়াদ শেষ হয়েছে, অনুগ্রহ করে রিনিউ করুন</span>
+                                    ) : CURRENT.has ? (
+                                        <span className="text-brand-700">{totalDays} দিনের মধ্যে {daysLeft} দিন বাকি</span>
+                                    ) : (
+                                        <span className="text-slate-400">-</span>
+                                    )}
                                 </div>
                                 <div className="h-3 rounded-full bg-slate-100 overflow-hidden">
                                     <div

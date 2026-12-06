@@ -681,10 +681,10 @@ const Support = () => {
                         </div>
                         <div className="flex-1 min-w-0">
                             <h1 className="text-xl sm:text-3xl font-extrabold text-white leading-tight">
-                                How can we help you?
+                                আমরা আপনাকে কীভাবে সাহায্য করতে পারি?
                             </h1>
                             <p className="text-brand-100 text-sm mt-1">
-                                Call, email or message us anytime. We are always here to help.
+                                যেকোনো সময় আমাদের কল করুন, ইমেইল করুন বা মেসেজ দিন। আমরা সবসময় আপনার পাশে আছি।
                             </p>
                         </div>
                         <button
@@ -764,7 +764,7 @@ const Support = () => {
                                 <p className="text-xs text-slate-500 mt-0.5">
                                     {meetActive
                                         ? "Meeting is ready. Click the button to join."
-                                        : "No meeting is available right now. Please check back later."}
+                                        : "এই মুহূর্তে কোনো মিটিং নেই। অনুগ্রহ করে পরে আবার দেখুন।"}
                                 </p>
                             </div>
                         </div>
@@ -787,7 +787,7 @@ const Support = () => {
                 {/* FAQ + Form */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
                     {/* History */}
-                    <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5 flex flex-col">
+                    <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5 flex flex-col order-2 lg:order-1">
                         <SectionTitle icon={<FaHistory className="text-brand-600" size={14} />}>
                             Message History (Last 30 Days)
                         </SectionTitle>
@@ -1003,7 +1003,7 @@ const Support = () => {
                     </div>
 
                     {/* Form */}
-                    <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
+                    <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5 order-1 lg:order-2">
                         <SectionTitle icon={<FaCommentDots className="text-brand-600" size={14} />}>
                             Send a Message
                         </SectionTitle>
