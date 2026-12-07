@@ -28,6 +28,9 @@ import {
     FaStar,
     FaGem,
     FaSmile,
+    FaGift,
+    FaPercent,
+    FaBell,
 } from "react-icons/fa";
 import fav from "../../../../assets/squirrelpeacelogo.png";
 
@@ -103,6 +106,11 @@ const FAQ = [
 ];
 
 const fmtMoney = (n) => `৳${Number(n).toLocaleString("en-IN")}`;
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const fmtDay = (v) => {
+    const d = new Date(`${v}T00:00:00`);
+    return isNaN(d) ? "-" : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+};
 
 // Demo number (dynamic korar somoy change korben)
 const PAY_METHODS = [
@@ -148,6 +156,27 @@ const PayBadge = ({ paid, rejected }) =>
             <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-bold">Pending</span>
         );
 
+const OfferTimer = ({ endDate, now }) => {
+    const left = Math.floor((new Date(`${endDate}T23:59:59+06:00`).getTime() - now) / 1000);
+    if (left <= 0) return null;
+    const parts = [
+        ["দিন", Math.floor(left / 86400)],
+        ["ঘণ্টা", Math.floor((left % 86400) / 3600)],
+        ["মিনিট", Math.floor((left % 3600) / 60)],
+        ["সেকেন্ড", left % 60],
+    ];
+    return (
+        <div className="flex items-center gap-1">
+            {parts.map(([l, v]) => (
+                <div key={l} className="min-w-[40px] rounded-lg bg-white border border-brand-100 px-1.5 py-0.5 text-center">
+                    <p className="text-xs font-extrabold text-brand-700 tabular-nums leading-tight">{String(v).padStart(2, "0")}</p>
+                    <p className="bn-font text-[9px] font-semibold text-slate-400 leading-none">{l}</p>
+                </div>
+            ))}
+        </div>
+    );
+};
+
 const SectionTitle = ({ icon, children }) => (
     <h2 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
         <span className="w-1.5 h-5 bg-brand-600 rounded-full inline-block"></span>
@@ -174,6 +203,7 @@ td:last-child{text-align:right;font-weight:700}.total td{font-size:17px;border-b
 <tr><td>Date</td><td>${fmtDate(p.date)}</td></tr>
 <tr><td>Package</td><td>${p.plan} (${p.months} month${p.months > 1 ? "s" : ""})</td></tr>
 <tr><td>Payment Method</td><td>${p.method}</td></tr>
+${p.coupon ? `<tr><td>Package Price</td><td>${fmtMoney(p.originalAmount)}</td></tr><tr><td>Coupon (${p.coupon})</td><td>- ${fmtMoney(p.discount)}</td></tr>` : ""}
 <tr><td>Transaction ID</td><td>${p.trx}</td></tr>
 <tr class="total"><td>Total Paid</td><td>${fmtMoney(p.amount)}</td></tr>
 </table>
@@ -283,11 +313,40 @@ const HandshakeArt = () => (
     </div>
 );
 
+const NotifPager = ({ page, total, onChange }) => (
+    <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white">
+        <span className="text-xs text-slate-500">
+            Page <b className="text-slate-700">{page}</b> of <b className="text-slate-700">{total}</b>
+        </span>
+        <div className="flex items-center gap-2">
+            <button
+                type="button"
+                onClick={() => onChange(page - 1)}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="h-10 px-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+                <FaChevronLeft size={10} /> <span className="hidden sm:inline">Previous</span>
+            </button>
+            <button
+                type="button"
+                onClick={() => onChange(page + 1)}
+                disabled={page === total}
+                aria-label="Next page"
+                className="h-10 px-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+                <span className="hidden sm:inline">Next</span> <FaChevronRight size={10} />
+            </button>
+        </div>
+    </div>
+);
+
 const Subscription = () => {
     const navigate = useNavigate();
     const axiosClient = useAxiosClient();
     const [sending, setSending] = useState(false);
     const [clientInfo, setClientInfo] = useState(null);
+    const [offers, setOffers] = useState([]);
     const offsetRef = useRef(0);
     const [nowTs, setNowTs] = useState(Date.now());
     useEffect(() => {
@@ -321,6 +380,22 @@ const Subscription = () => {
         load();
         window.addEventListener("focus", load);
         return () => window.removeEventListener("focus", load);
+        // eslint-disable-next-line
+    }, []);
+
+    useEffect(() => {
+        const loadOffers = () =>
+            axiosClient
+                .get("/offer/my")
+                .then((r) => setOffers(Array.isArray(r.data) ? r.data : []))
+                .catch(() => { });
+        loadOffers();
+        window.addEventListener("focus", loadOffers);
+        const iv = setInterval(loadOffers, 60000);
+        return () => {
+            window.removeEventListener("focus", loadOffers);
+            clearInterval(iv);
+        };
         // eslint-disable-next-line
     }, []);
 
@@ -363,6 +438,10 @@ const Subscription = () => {
     const [trxId, setTrxId] = useState("");
     const [trxError, setTrxError] = useState("");
     const [note, setNote] = useState("");
+    const [couponInput, setCouponInput] = useState("");
+    const [appliedCoupon, setAppliedCoupon] = useState(null);
+    const [couponError, setCouponError] = useState("");
+    const [couponLoading, setCouponLoading] = useState(false);
     const [history, setHistory] = useState([]);
     const [historyLoading, setHistoryLoading] = useState(true);
     const [receiptModal, setReceiptModal] = useState(null);
@@ -379,12 +458,16 @@ const Subscription = () => {
                         _id: x._id,
                         id: x.invoiceNo || "N/A",
                         date: x.createdAt,
+                        approvedAt: x.approvedAt || x.createdAt,
                         plan: x.planName,
                         months: x.monthCount,
                         amount: x.amount,
                         method: x.method,
                         sender: x.senderNumber,
                         trx: x.trxId || "N/A",
+                        coupon: x.couponCode || "",
+                        originalAmount: x.originalAmount || x.amount,
+                        discount: x.discountAmount || 0,
                         paid,
                         rejected,
                         status: paid ? "Paid" : rejected ? "Rejected" : "Pending",
@@ -419,6 +502,9 @@ const Subscription = () => {
         setTrxId("");
         setTrxError("");
         setNote("");
+        setCouponInput("");
+        setAppliedCoupon(null);
+        setCouponError("");
     };
 
     const handleSelectPlan = (plan) => {
@@ -440,11 +526,40 @@ const Subscription = () => {
             setTrxId("");
             setTrxError("");
             setNote("");
+            setCouponInput("");
+            setAppliedCoupon(null);
+            setCouponError("");
         }, 30 * 60 * 1000);
         return () => clearTimeout(timer);
     }, [isPayOpen]);
 
     const paySave = payPlan ? PLANS.find((x) => x.months === 1).price * payPlan.months - payPlan.price : 0;
+    const eligibleOffers = payPlan ? offers.filter((o) => (o.plans || []).includes(payPlan.id)) : [];
+    const couponMatch = eligibleOffers.find((o) => String(o.coupon || "") === couponInput);
+    const couponDisc = appliedCoupon ? appliedCoupon.discount : 0;
+    const payFinal = payPlan ? payPlan.price - couponDisc : 0;
+    const totalSave = paySave + couponDisc;
+
+    const handleApplyCoupon = async () => {
+        if (!couponMatch || couponLoading || !payPlan) return;
+        setCouponLoading(true);
+        setCouponError("");
+        try {
+            const res = await axiosClient.post("/subscription/coupon", { coupon: couponInput, planId: payPlan.id });
+            setAppliedCoupon(res.data);
+            toast.success("কুপন অ্যাপ্লাই হয়েছে!");
+        } catch (error) {
+            setCouponError(error.response?.data?.message || "কুপন অ্যাপ্লাই করা যায়নি।");
+        } finally {
+            setCouponLoading(false);
+        }
+    };
+
+    const removeCoupon = () => {
+        setAppliedCoupon(null);
+        setCouponInput("");
+        setCouponError("");
+    };
 
     const handleConfirmPackage = () => {
         if (!attemptRef.current) {
@@ -507,6 +622,7 @@ const Subscription = () => {
                 planId: payPlan.id,
                 method: payMethod.id,
                 attemptId: attemptRef.current,
+                coupon: appliedCoupon ? appliedCoupon.coupon : "",
                 senderNumber,
                 trxId,
                 note: note.trim(),
@@ -525,6 +641,165 @@ const Subscription = () => {
     const currentHistory = history.slice((safePage - 1) * HISTORY_PER_PAGE, safePage * HISTORY_PER_PAGE);
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setHistoryPage(n);
+    };
+
+    // ===== Notification =====
+    const [notifOpen, setNotifOpen] = useState(false);
+    const [notifShow, setNotifShow] = useState(false);
+    const [newKeys, setNewKeys] = useState([]);
+    const [notifPage, setNotifPage] = useState(1);
+    const [highlight, setHighlight] = useState(null);
+    const hlKey = highlight?.key;
+    const [seenKeys, setSeenKeys] = useState(() => {
+        try {
+            const v = JSON.parse(localStorage.getItem("subscriptionNotifSeen") || "[]");
+            return Array.isArray(v) ? v : [];
+        } catch {
+            return [];
+        }
+    });
+
+    const DAY = 86400000;
+    const todayStr = new Date(nowTs + 6 * 3600000).toISOString().slice(0, 10); // Dhaka date
+    const todayStart = Date.parse(`${todayStr}T00:00:00+06:00`);
+    const daysTo = (d) => Math.round((Date.parse(`${d}T00:00:00+06:00`) - todayStart) / DAY);
+
+    const notifications = [];
+
+    // প্যাকেজের মেয়াদ
+    if (CURRENT.has) {
+        const left = daysTo(CURRENT.expiry);
+        const base = { type: "plan", target: "plan", at: todayStart, showTime: false };
+        const who = clientInfo?._id || "";
+
+        if (left >= 0 && left <= 7) {
+            notifications.push({
+                ...base,
+                key: left <= 3 ? `end-${who}-${CURRENT.expiry}-${left}` : `end-week-${who}-${CURRENT.expiry}`,
+                title: left === 0 ? "আজ আপনার প্যাকেজের শেষ দিন ⏰" : `প্যাকেজ শেষ হতে আর ${left} দিন বাকি ⏳`,
+                message: `স্যার, আপনার ${CURRENT.planName} প্যাকেজের মেয়াদ ${fmtDay(CURRENT.expiry)} তারিখে শেষ হবে। নিরবচ্ছিন্নভাবে ব্যবসা চালাতে আগেই রিনিউ করে রাখুন।`,
+            });
+        } else if (left < 0) {
+            const grace = Math.ceil((CURRENT.expireAt - nowTs) / DAY);
+            if (grace > 0 && grace <= 3) {
+                notifications.push({
+                    ...base,
+                    key: `grace-${who}-${CURRENT.expiry}-${grace}`,
+                    title: grace === 1 ? "রিনিউ করার আজই শেষ সুযোগ 🚨" : `রিনিউ করার আর মাত্র ${grace} দিন বাকি 🚨`,
+                    message: `স্যার, আপনার ${CURRENT.planName} প্যাকেজের মেয়াদ শেষ হয়ে গেছে। সার্ভিস বন্ধ হওয়ার আগেই অনুগ্রহ করে রিনিউ করুন।`,
+                });
+            } else {
+                notifications.push({
+                    ...base,
+                    key: `expired-${who}-${CURRENT.expiry}`,
+                    at: Date.parse(`${CURRENT.expiry}T00:00:00+06:00`) + DAY,
+                    title: "আপনার প্যাকেজের মেয়াদ শেষ হয়েছে ⚠️",
+                    message: `স্যার, ${fmtDay(CURRENT.expiry)} তারিখে আপনার ${CURRENT.planName} প্যাকেজের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে রিনিউ করুন।`,
+                });
+            }
+        }
+    }
+
+    // অফার
+    offers.forEach((o) => {
+        const left = daysTo(o.endDate);
+        if (left < 0) return;
+        const off = o.discountType === "percent" ? `${o.discountValue}%` : fmtMoney(o.discountValue);
+
+        if (left <= 3) {
+            notifications.push({
+                key: `offer-end-${o._id}-${left}`,
+                type: "offerEnd",
+                target: `offer-${o._id}`,
+                at: todayStart,
+                showTime: false,
+                title: left === 0 ? "অফারটির আজই শেষ দিন 🔥" : `অফার শেষ হতে আর ${left} দিন বাকি 🔥`,
+                message: `"${o.name}" অফারে ${off} ছাড় পাওয়ার সুযোগ হাতছাড়া করবেন না স্যার।${o.coupon ? ` কুপন কোড: ${o.coupon}` : ""}`,
+            });
+        }
+
+        notifications.push({
+            key: `offer-${o._id}`,
+            type: "offer",
+            target: `offer-${o._id}`,
+            at: Date.parse(`${o.startDate}T00:00:00+06:00`) || todayStart,
+            showTime: false,
+            title: "আপনার জন্য নতুন অফার এসেছে 🎁",
+            message: `"${o.name}" — ${off} ছাড়!${o.coupon ? ` কুপন কোড: ${o.coupon}।` : ""} অফারটি চলবে ${fmtDay(o.endDate)} পর্যন্ত।`,
+        });
+    });
+
+    // পেমেন্ট অ্যাপ্রুভ (শেষ ৩০ দিনের)
+    history.forEach((h) => {
+        const at = new Date(h.approvedAt).getTime();
+        if (!h.paid || !at || nowTs - at > 30 * DAY) return;
+        notifications.push({
+            key: `pay-${h._id}`,
+            type: "payment",
+            target: `pay-${h._id}`,
+            payId: h._id,
+            at,
+            showTime: true,
+            title: "অভিনন্দন! পেমেন্ট অ্যাপ্রুভ হয়েছে 🎉",
+            message: `স্যার, আপনার ${h.plan} প্যাকেজের (${h.months} মাস) ${fmtMoney(h.amount)} পেমেন্ট সফলভাবে অ্যাপ্রুভ হয়েছে। আমাদের সাথে থাকার জন্য ধন্যবাদ। 💚`,
+        });
+    });
+
+    // শুধু শেষ ৩০ দিনের নোটিফিকেশন
+    const NOTIF_PER_PAGE = 10;
+    const notifList = notifications.filter((n) => n.at >= todayStart - 30 * DAY).sort((a, b) => b.at - a.at);
+    const notifTotalPages = Math.ceil(notifList.length / NOTIF_PER_PAGE) || 1;
+    const notifSafePage = Math.min(notifPage, notifTotalPages);
+    const notifItems = notifList.slice((notifSafePage - 1) * NOTIF_PER_PAGE, notifSafePage * NOTIF_PER_PAGE);
+    const unreadCount = notifList.filter((n) => !seenKeys.includes(n.key)).length;
+
+    const openNotif = () => {
+        const keys = notifications.map((n) => n.key);
+        setNewKeys(keys.filter((k) => !seenKeys.includes(k)));
+        setNotifPage(1);
+        const next = [...new Set([...seenKeys, ...keys])].slice(-300);
+        setSeenKeys(next);
+        try {
+            localStorage.setItem("subscriptionNotifSeen", JSON.stringify(next));
+        } catch {
+            // storage বন্ধ থাকলে কিছু করার নেই
+        }
+        setNotifOpen(true);
+        setTimeout(() => setNotifShow(true), 10);
+    };
+
+    const closeNotif = () => {
+        setNotifShow(false);
+        setTimeout(() => setNotifOpen(false), 300);
+    };
+
+    const openNotifItem = (n) => {
+        if (n.type === "payment") {
+            const idx = history.findIndex((x) => x._id === n.payId);
+            if (idx >= 0) setHistoryPage(Math.floor(idx / HISTORY_PER_PAGE) + 1);
+        }
+        setHighlight({ key: n.target, at: Date.now() });
+        closeNotif();
+    };
+
+    useEffect(() => {
+        if (!highlight) return;
+        const scroll = setTimeout(() => {
+            const el = [...document.querySelectorAll(`[data-sub-target="${highlight.key}"]`)].find((e) => e.offsetParent !== null);
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 350);
+        const clear = setTimeout(() => setHighlight(null), 4500);
+        return () => {
+            clearTimeout(scroll);
+            clearTimeout(clear);
+        };
+    }, [highlight]);
+
+    const NOTIF_STYLE = {
+        plan: { icon: <FaCalendarCheck size={16} />, color: "bg-rose-50 text-rose-600" },
+        offer: { icon: <FaGift size={16} />, color: "bg-brand-50 text-brand-600" },
+        offerEnd: { icon: <FaGift size={16} />, color: "bg-amber-50 text-amber-600" },
+        payment: { icon: <FaCheckCircle size={16} />, color: "bg-emerald-50 text-emerald-600" },
     };
 
     const { daysLeft, totalDays, percent } = useMemo(() => {
@@ -547,18 +822,18 @@ const Subscription = () => {
                 {/* Payment modal */}
                 {payPlan && (
                     <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-2 sm:p-3">
-                        <div role="dialog" aria-modal="true" className="w-full max-w-lg max-h-[100dvh] flex flex-col overflow-hidden bg-white rounded-3xl shadow-2xl">
+                        <div role="dialog" aria-modal="true" className="w-full max-w-lg max-h-[100dvh] flex flex-col overflow-hidden bg-white rounded-2xl shadow-2xl">
                             {/* Header */}
-                            <div className={`relative shrink-0 overflow-hidden bg-gradient-to-br from-brand-500 to-brand-800 px-4 text-center ${payStep === "send" ? "pt-2 pb-2" : "pt-3 pb-3"}`}>
+                            <div className={`relative shrink-0 overflow-hidden bg-gradient-to-br from-brand-500 to-brand-800 px-3 text-center ${payStep === "send" ? "pt-1.5 pb-1.5" : "pt-3 pb-3"}`}>
                                 <div className="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full pointer-events-none"></div>
                                 <div className="absolute -bottom-14 -left-8 w-32 h-32 bg-white/10 rounded-full pointer-events-none"></div>
 
-                                <div className="relative flex items-center justify-between min-h-[36px]">
+                                <div className={`relative flex items-center justify-between ${payStep === "send" ? "min-h-[28px]" : "min-h-[36px]"}`}>
                                     {payStep !== "done" ? (
                                         <button
                                             type="button"
                                             onClick={handleBack}
-                                            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white text-brand-700 text-xs font-bold hover:bg-brand-50 cursor-pointer active:scale-95 transition"
+                                            className={`inline-flex items-center gap-1.5 px-3 rounded-full bg-white text-brand-700 text-xs font-bold hover:bg-brand-50 cursor-pointer active:scale-95 transition ${payStep === "send" ? "h-7" : "h-9"}`}
                                         >
                                             <FaArrowLeft size={10} /> Back
                                         </button>
@@ -568,7 +843,7 @@ const Subscription = () => {
                                     </span>
                                 </div>
 
-                                <h3 className={`relative font-extrabold text-white ${payStep === "send" ? "text-base mt-1" : "text-lg mt-3"}`}>
+                                <h3 className={`relative font-extrabold text-white ${payStep === "send" ? "text-sm mt-0.5" : "text-lg mt-3"}`}>
                                     {{
                                         confirm: "স্যার, আপনি কি এই প্যাকেজটি নিতে চান?",
                                         method: "পেমেন্ট মাধ্যম নির্বাচন করুন",
@@ -577,8 +852,8 @@ const Subscription = () => {
                                         done: "ধন্যবাদ স্যার! 🎉",
                                     }[payStep]}
                                 </h3>
-                                <p className="relative text-xs text-brand-100 mt-1">
-                                    {payPlan.name} · {payPlan.months} মাস · {fmtMoney(payPlan.price)}
+                                <p className={`relative text-brand-100 ${payStep === "send" ? "text-[11px] mt-0" : "text-xs mt-1"}`}>
+                                    {payPlan.name} · {payPlan.months} মাস · {fmtMoney(payFinal)}
                                 </p>
                             </div>
 
@@ -633,77 +908,133 @@ const Subscription = () => {
                                 {/* Step 3 */}
                                 {payStep === "send" && payMethod && (
                                     <form onSubmit={handleSendMoney} noValidate className="space-y-2">
-                                        <div className="rounded-2xl border border-brand-100 bg-brand-50 px-3 py-2 flex items-center justify-between gap-3">
+                                        {/* Number card */}
+                                        <div className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${payMethod.soft}`}>
                                             <div className="min-w-0">
-                                                <p className="text-[11px] font-bold text-brand-400">আমাদের {payMethod.name} নম্বর</p>
-                                                <p className="text-base font-extrabold text-brand-700 break-all">{payMethod.number}</p>
+                                                <p className="text-[10px] font-bold opacity-70 leading-none">{payMethod.name} নম্বর (Send Money)</p>
+                                                <p className="text-base font-extrabold tracking-wide break-all mt-1 leading-none">{payMethod.number}</p>
                                             </div>
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopy(payMethod.number)}
-                                                className="shrink-0 h-9 px-3.5 rounded-xl bg-white border border-brand-200 text-brand-700 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-brand-100 cursor-pointer"
+                                                className="shrink-0 h-8 px-3 rounded-lg bg-white border border-current text-[11px] font-bold inline-flex items-center gap-1 hover:opacity-80 cursor-pointer active:scale-95 transition"
                                             >
                                                 <FaCopy size={11} /> Copy
                                             </button>
                                         </div>
 
-                                        <div>
-                                            <p className="text-xs font-bold text-slate-500">Package Months</p>
-                                            <div className="mt-1 grid grid-cols-3 gap-1.5">
+                                        {/* Months */}
+                                        <div className="rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-1.5">
+                                            <p className="text-[10px] font-bold text-slate-500 leading-none">Package Months</p>
+                                            <div className="mt-1 grid grid-cols-3 gap-1">
                                                 {getPackageMonths(payPlan.months, clientInfo?.endDate).map((month) => (
-                                                    <span key={month} className="rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold text-center px-1 py-1.5">
+                                                    <span key={month} className="rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold text-center px-0.5 py-0.5">
                                                         {month}
                                                     </span>
                                                 ))}
                                             </div>
                                         </div>
 
-                                        <div>
-                                            <p className="bn-font mb-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11.5px] font-semibold text-amber-800 leading-snug">
-                                                💡 আগে সেন্ড মানি করুন, তারপর নিচের ফর্মটি পূরণ করুন।
-                                            </p>
-                                            <label htmlFor="senderNumber" className="text-xs font-bold text-slate-500">
-                                                যে নম্বর থেকে সেন্ড মানি করেছেন <span className="text-rose-500">*</span>
-                                            </label>
-                                            <input
-                                                id="senderNumber"
-                                                type="tel"
-                                                inputMode="numeric"
-                                                required
-                                                maxLength={12}
-                                                placeholder="01XXXXXXXXX"
-                                                value={senderNumber}
-                                                onChange={(e) => {
-                                                    setSenderNumber(e.target.value.replace(/\D/g, ""));
-                                                    setSenderError("");
-                                                }}
-                                                className={`mt-1 w-full h-10 rounded-xl border px-3 text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-100 ${senderError ? "border-rose-400" : "border-slate-200 focus:border-brand-500"}`}
-                                            />
-                                            {senderError && <p className="text-xs font-semibold text-rose-600 mt-1">{senderError}</p>}
+                                        {/* Coupon: শুধু প্রযোজ্য কুপন থাকলেই দেখাবে */}
+                                        {eligibleOffers.length > 0 && (
+                                            <div className="rounded-xl border border-dashed border-brand-300 bg-brand-50/60 px-2.5 py-1.5">
+                                                <p className="bn-font text-[11px] font-bold text-brand-700 leading-tight flex items-center gap-1">
+                                                    <FaGift size={10} /> কুপন থাকলে এখানে অ্যাপ্লাই করুন
+                                                </p>
+                                                <div className="flex items-center gap-2 mt-1">
+                                                    <input
+                                                        type="text"
+                                                        maxLength={20}
+                                                        autoComplete="off"
+                                                        value={couponInput}
+                                                        disabled={!!appliedCoupon}
+                                                        onChange={(e) => {
+                                                            setCouponInput(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase());
+                                                            setCouponError("");
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === "Enter") {
+                                                                e.preventDefault();
+                                                                if (couponMatch && !appliedCoupon) handleApplyCoupon();
+                                                            }
+                                                        }}
+                                                        placeholder="কুপন কোড লিখুন"
+                                                        className="flex-1 min-w-0 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-bold tracking-wider text-slate-800 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-200 disabled:bg-emerald-50 disabled:text-emerald-700"
+                                                    />
+                                                    {appliedCoupon ? (
+                                                        <button type="button" onClick={removeCoupon} className="shrink-0 h-9 px-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold cursor-pointer active:scale-95 transition">
+                                                            বাতিল
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleApplyCoupon}
+                                                            disabled={!couponMatch || couponLoading}
+                                                            className="shrink-0 h-9 px-4 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold cursor-pointer active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                                        >
+                                                            {couponLoading ? "..." : "Apply"}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                {couponError && <p className="bn-font text-[11px] font-semibold text-rose-600 mt-1 leading-tight">{couponError}</p>}
+                                                {appliedCoupon && (
+                                                    <p className="bn-font text-[11px] font-semibold text-emerald-700 mt-1 leading-tight">
+                                                        ✅ কুপন অ্যাপ্লাই হয়েছে! আপনি {fmtMoney(appliedCoupon.discount)} ছাড় পাচ্ছেন।
+                                                    </p>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <p className="bn-font rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-semibold text-amber-800 leading-tight">
+                                            💡 আগে সেন্ড মানি করুন, তারপর নিচের ফর্মটি পূরণ করুন।
+                                        </p>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <div>
+                                                <label htmlFor="senderNumber" className="bn-font text-[11px] font-bold text-slate-600 leading-none">
+                                                    যে নম্বর থেকে পাঠিয়েছেন <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    id="senderNumber"
+                                                    type="tel"
+                                                    inputMode="numeric"
+                                                    required
+                                                    maxLength={12}
+                                                    placeholder="01XXXXXXXXX"
+                                                    value={senderNumber}
+                                                    onChange={(e) => {
+                                                        setSenderNumber(e.target.value.replace(/\D/g, ""));
+                                                        setSenderError("");
+                                                    }}
+                                                    className={`mt-1 w-full h-9 rounded-lg border bg-white px-2.5 text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-200 ${senderError ? "border-rose-500" : "border-slate-300 focus:border-brand-600"}`}
+                                                />
+                                                {senderError && <p className="bn-font text-[11px] font-semibold text-rose-600 mt-0.5 leading-tight">{senderError}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label htmlFor="trxId" className="bn-font text-[11px] font-bold text-slate-600 leading-none">
+                                                    ট্রানজেকশন আইডি <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    id="trxId"
+                                                    type="text"
+                                                    required
+                                                    maxLength={20}
+                                                    autoCapitalize="characters"
+                                                    placeholder="e.g. BK8H2K9X3Q"
+                                                    value={trxId}
+                                                    onChange={(e) => {
+                                                        setTrxId(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase());
+                                                        setTrxError("");
+                                                    }}
+                                                    className={`mt-1 w-full h-9 rounded-lg border bg-white px-2.5 text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-200 ${trxError ? "border-rose-500" : "border-slate-300 focus:border-brand-600"}`}
+                                                />
+                                                {trxError && <p className="bn-font text-[11px] font-semibold text-rose-600 mt-0.5 leading-tight">{trxError}</p>}
+                                            </div>
                                         </div>
 
                                         <div>
-                                            <label htmlFor="trxId" className="text-xs font-bold text-slate-500">
-                                                ট্রানজেকশন আইডি <span className="text-rose-500">*</span>
-                                            </label>
-                                            <input
-                                                id="trxId"
-                                                type="text"
-                                                required
-                                                maxLength={20}
-                                                autoCapitalize="characters"
-                                                placeholder="e.g. BK8H2K9X3Q"
-                                                value={trxId}
-                                                onChange={(e) => {
-                                                    setTrxId(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase());
-                                                    setTrxError("");
-                                                }}
-                                                className={`mt-1 w-full h-10 rounded-xl border px-3 text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-brand-100 ${trxError ? "border-rose-400" : "border-slate-200 focus:border-brand-500"}`}
-                                            />
-                                            {trxError && <p className="text-xs font-semibold text-rose-600 mt-1">{trxError}</p>}
-                                        </div>
-                                        <div>
-                                            <label htmlFor="payNote" className="text-xs font-bold text-slate-500">
+                                            <label htmlFor="payNote" className="text-[11px] font-bold text-slate-600 leading-none">
                                                 Note <span className="text-slate-400 font-medium">(optional)</span>
                                             </label>
                                             <textarea
@@ -713,16 +1044,15 @@ const Subscription = () => {
                                                 value={note}
                                                 onChange={(e) => setNote(e.target.value)}
                                                 placeholder="কোনো কথা থাকলে এখানে লিখুন..."
-                                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none resize-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                                                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none resize-none focus:border-brand-600 focus:ring-2 focus:ring-brand-200"
                                             />
-                                            <p className="text-[10px] text-slate-400 text-right leading-none mt-0.5">{note.length}/500</p>
                                         </div>
 
-                                        <button type="submit" className="w-full min-h-[44px] rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition">
-                                            <FaRocket size={13} /> Send Money {fmtMoney(payPlan.price)}
-                                            {paySave > 0 && (
-                                                <span className="ml-1 px-2 py-0.5 rounded-full bg-white/20 border border-white/40 text-white text-[11px] font-extrabold whitespace-nowrap">
-                                                    ({fmtMoney(paySave)} সাশ্রয়)
+                                        <button type="submit" className="w-full min-h-[44px] rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 cursor-pointer active:scale-95 transition">
+                                            <FaRocket size={13} /> Send Money {couponDisc > 0 && <s className="opacity-70">{fmtMoney(payPlan.price)}</s>} {fmtMoney(payFinal)}
+                                            {totalSave > 0 && (
+                                                <span className="px-2 py-0.5 rounded-full bg-white/20 border border-white/40 text-white text-[11px] font-extrabold whitespace-nowrap">
+                                                    ({fmtMoney(totalSave)} সাশ্রয়)
                                                 </span>
                                             )}
                                         </button>
@@ -740,7 +1070,8 @@ const Subscription = () => {
                                             <p>{payMethod.name}: <b className="text-slate-800">{payMethod.number}</b></p>
                                             <p>আপনার নম্বর: <b className="text-slate-800">{senderNumber}</b></p>
                                             <p>ট্রানজেকশন আইডি: <b className="text-slate-800">{trxId}</b></p>
-                                            <p>পরিমাণ: <b className="text-slate-800">{fmtMoney(payPlan.price)}</b></p>
+                                            {appliedCoupon && <p>কুপন: <b className="text-emerald-700">{appliedCoupon.coupon} (−{fmtMoney(appliedCoupon.discount)})</b></p>}
+                                            <p>পরিমাণ: <b className="text-slate-800">{fmtMoney(payFinal)}</b></p>
                                         </div>
                                         <div className="grid grid-cols-2 gap-3">
                                             <button type="button" onClick={() => setPayStep("send")} className="min-h-[46px] rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 cursor-pointer active:scale-95 transition">
@@ -768,6 +1099,70 @@ const Subscription = () => {
                                     </div>
                                 )}
                             </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Notification modal */}
+                {notifOpen && (
+                    <div className={`fixed inset-0 z-[10000] flex items-end sm:items-center justify-center sm:p-4 transition-opacity duration-300 ${notifShow ? "opacity-100" : "opacity-0"}`}>
+                        <div className="absolute inset-0 bg-slate-900/40" onClick={closeNotif} />
+                        <div className={`relative w-full sm:max-w-xl max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden transition-all duration-300 ease-out ${notifShow ? "translate-y-0 sm:scale-100" : "translate-y-8 sm:scale-95"}`}>
+                            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
+                                <div>
+                                    <h3 className="bn-font text-base font-bold flex items-center gap-2"><FaBell size={14} /> নোটিফিকেশন</h3>
+                                    <p className="bn-font text-xs text-white/80 mt-0.5">শেষ ৩০ দিনে মোট {notifList.length}টি নোটিফিকেশন</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={closeNotif}
+                                    aria-label="Close"
+                                    className="w-10 h-10 flex items-center justify-center rounded-full bg-white/15 hover:bg-white/30 transition cursor-pointer"
+                                >
+                                    <FaTimes size={13} />
+                                </button>
+                            </div>
+
+                            <div key={notifSafePage} className="flex-1 min-h-0 max-h-[70vh] overflow-y-auto overscroll-contain p-3 space-y-2">
+                                {notifList.length === 0 ? (
+                                    <div className="bn-font py-14 text-center text-sm text-slate-400">এখন কোনো নোটিফিকেশন নেই</div>
+                                ) : (
+                                    notifItems.map((n) => {
+                                        const isNew = newKeys.includes(n.key);
+                                        return (
+                                            <div key={n.key} className={`rounded-2xl border p-3 ${isNew ? "bg-amber-50 border-amber-300 border-l-4 border-l-amber-500" : "bg-white border-slate-200"}`}>
+                                                <div className="flex items-start gap-3">
+                                                    <div className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${NOTIF_STYLE[n.type].color}`}>
+                                                        {NOTIF_STYLE[n.type].icon}
+                                                    </div>
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="bn-font text-sm font-bold text-slate-800 leading-snug">
+                                                            {n.title}
+                                                            {isNew && <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold align-middle">নতুন</span>}
+                                                        </p>
+                                                        <p className="bn-font text-[12.5px] text-slate-600 leading-relaxed mt-1 break-words">{n.message}</p>
+                                                        <div className="mt-2 flex items-center justify-between gap-2">
+                                                            <span className="text-[11px] text-slate-400">
+                                                                {fmtDate(n.at)}{n.showTime ? ` · ${fmtTime(n.at)}` : ""}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openNotifItem(n)}
+                                                                className="shrink-0 h-9 px-4 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold hover:bg-brand-100 cursor-pointer"
+                                                            >
+                                                                Open
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                            {notifList.length > 0 && (
+                                <NotifPager page={notifSafePage} total={notifTotalPages} onChange={setNotifPage} />
+                            )}
                         </div>
                     </div>
                 )}
@@ -836,21 +1231,26 @@ const Subscription = () => {
                 <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-500 to-brand-800 px-5 py-8 sm:px-8 sm:py-10">
                     <div className="absolute -top-14 -right-14 w-56 h-56 bg-white/10 rounded-full"></div>
                     <div className="absolute -bottom-20 -left-12 w-60 h-60 bg-white/10 rounded-full"></div>
-                    <div className="absolute top-6 right-8 hidden sm:flex w-14 h-14 rounded-2xl bg-white/15 border border-white/25 items-center justify-center text-white">
-                        <FaChartLine size={24} />
-                    </div>
-                    <div className="absolute bottom-6 right-24 hidden sm:flex w-11 h-11 rounded-xl bg-white/15 border border-white/25 items-center justify-center text-white">
-                        <FaRocket size={18} />
-                    </div>
-                    <div className="absolute top-20 right-28 hidden md:flex w-9 h-9 rounded-full bg-white/15 border border-white/25 items-center justify-center text-white">
-                        <FaBolt size={14} />
-                    </div>
+                    <button
+                        type="button"
+                        onClick={openNotif}
+                        aria-label="Notifications"
+                        title="Notifications"
+                        className="absolute z-10 top-4 right-4 w-11 h-11 inline-flex items-center justify-center rounded-full bg-white/20 border border-white/30 text-white hover:bg-white/30 cursor-pointer transition"
+                    >
+                        <FaBell size={17} />
+                        {unreadCount > 0 && (
+                            <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
+                                {unreadCount > 99 ? "99+" : unreadCount}
+                            </span>
+                        )}
+                    </button>
 
                     <div className="relative flex flex-col sm:flex-row items-center gap-5 sm:gap-7 text-center sm:text-left">
                         <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0 overflow-hidden">
                             <img src={fav} alt="Logo" className="w-16 h-16 sm:w-20 sm:h-20 object-contain" />
                         </div>
-                        <div className="flex-1 min-w-0">
+                        <div className="flex-1 min-w-0 sm:pr-14">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-semibold">
                                 <FaBolt size={11} /> আপনার ব্যবসা চলছে স্মার্ট কন্ট্রোলে
                             </span>
@@ -866,7 +1266,10 @@ const Subscription = () => {
                 </div>
 
                 {/* Current plan */}
-                <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
+                <div
+                    data-sub-target="plan"
+                    className={`rounded-3xl border p-4 sm:p-5 transition-all duration-500 ${hlKey === "plan" ? "bg-amber-50 border-amber-400 ring-4 ring-amber-300" : "bg-white/70 border-slate-200"}`}
+                >
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-4">
                         <div className="[&>h2]:mb-0">
                             <SectionTitle icon={<FaCalendarCheck className="text-brand-600" size={14} />}>আপনার বর্তমান প্যাকেজ</SectionTitle>
@@ -903,6 +1306,87 @@ const Subscription = () => {
                                 </span>
                             </div>
 
+                            {offers.length > 0 && (
+                                <div className="mt-3 space-y-2 max-h-[240px] overflow-y-auto">
+                                    {offers.map((o) => (
+                                        <div
+                                            key={o._id}
+                                            data-sub-target={`offer-${o._id}`}
+                                            className={`rounded-xl border px-3 py-2.5 transition-all duration-500 ${hlKey === `offer-${o._id}` ? "bg-amber-50 border-amber-400 ring-2 ring-inset ring-amber-400" : "bg-brand-50/50 border-brand-100"}`}
+                                        >
+                                            <div className="flex items-start gap-2.5">
+                                                <div className="shrink-0 w-10 h-10 rounded-xl bg-white border border-brand-100 text-brand-600 flex items-center justify-center">
+                                                    <FaGift size={15} />
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                        <p className="bn-font text-sm font-bold text-slate-800 truncate">{o.name}</p>
+                                                        {o.coupon && (
+                                                            <div className="inline-flex items-center gap-1.5 pl-2 pr-0.5 py-0.5 rounded-lg border border-dashed border-brand-300 bg-white">
+                                                                <span className="bn-font text-[10px] font-semibold text-slate-500">কুপন:</span>
+                                                                <span className="text-xs font-extrabold tracking-widest text-brand-700">{o.coupon}</span>
+                                                                <button
+                                                                    type="button"
+                                                                    title="Copy coupon"
+                                                                    aria-label="Copy coupon"
+                                                                    onClick={() =>
+                                                                        navigator.clipboard
+                                                                            .writeText(String(o.coupon))
+                                                                            .then(() => toast.success("কুপন কপি হয়েছে!"))
+                                                                            .catch(() => toast.error("কুপন কপি করা যায়নি।"))
+                                                                    }
+                                                                    className="w-6 h-6 inline-flex items-center justify-center rounded-md bg-brand-50 text-brand-700 hover:bg-brand-100 cursor-pointer active:scale-95 transition"
+                                                                >
+                                                                    <FaCopy size={10} />
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <p className="bn-font text-[11.5px] font-medium text-slate-600 leading-snug mt-1 flex flex-wrap items-center gap-1.5">
+                                                        <span className="inline-flex items-center gap-1 px-2 py-px rounded-md border border-dashed border-emerald-300 bg-emerald-50 text-emerald-700 text-xs font-extrabold">
+                                                            {o.discountType === "percent" ? (
+                                                                <>
+                                                                    {o.discountValue}
+                                                                    <FaPercent size={9} />
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    ৳{o.discountValue}
+                                                                </>
+                                                            )}
+                                                            OFF
+                                                        </span>
+                                                        এই অফারে আপনি সাশ্রয় করতে পারবেন! 🎉
+                                                    </p>
+                                                    {o.limit ? (
+                                                        <p className="bn-font mt-1 text-[11px] font-bold text-amber-700">
+                                                            🔥 শুধু প্রথম {o.limit} জন এই অফার নিতে পারবেন — বাকি আছে মাত্র {Math.max(o.limit - (o.used || 0), 0)} জন!
+                                                        </p>
+                                                    ) : null}
+                                                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                                                        {(o.plans || []).map((id) => {
+                                                            const p = PLANS.find((x) => x.id === id);
+                                                            return p ? (
+                                                                <span key={id} className="px-2 py-px rounded-full bg-white border border-slate-200 text-slate-600 text-[10px] font-bold">
+                                                                    {p.name}
+                                                                </span>
+                                                            ) : null;
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                                <span className="bn-font inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-600">
+                                                    <FaCalendarCheck size={10} /> অফারের শেষ তারিখ: {fmtDay(o.endDate)}
+                                                </span>
+                                                <OfferTimer endDate={o.endDate} now={nowTs} />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
                             {CURRENT.status === "মেয়াদ শেষ" && CURRENT.expireAt > nowTs && (() => {
                                 const left = Math.floor((CURRENT.expireAt - nowTs) / 1000);
                                 const parts = [
@@ -912,33 +1396,33 @@ const Subscription = () => {
                                     ["সেকেন্ড", left % 60],
                                 ];
                                 return (
-                                    <div className="mt-4 rounded-2xl bg-rose-50 border border-rose-200 p-3">
-                                        <p className="bn-font text-xs font-bold text-rose-700 text-center">
+                                    <div className="mt-3 rounded-xl bg-rose-50 border border-rose-200 px-2.5 py-2">
+                                        <p className="bn-font text-[11px] font-bold text-rose-700 text-center leading-tight">
                                             স্যার, আপনার প্যাকেজের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে নিচের সময়ের মধ্যে রিনিউ করুন। 🙏
                                         </p>
-                                        <div className="grid grid-cols-4 gap-2 mt-2">
+                                        <div className="grid grid-cols-4 gap-1.5 mt-1.5">
                                             {parts.map(([l, v]) => (
-                                                <div key={l} className="rounded-xl bg-white border border-rose-100 py-2 text-center">
-                                                    <p className="text-lg font-extrabold text-rose-600 tabular-nums">{String(v).padStart(2, "0")}</p>
-                                                    <p className="bn-font text-[10px] font-semibold text-slate-500">{l}</p>
+                                                <div key={l} className="rounded-lg bg-white border border-rose-100 py-1 text-center">
+                                                    <p className="text-sm font-extrabold text-rose-600 tabular-nums leading-tight">{String(v).padStart(2, "0")}</p>
+                                                    <p className="bn-font text-[9px] font-semibold text-slate-500 leading-none">{l}</p>
                                                 </div>
                                             ))}
                                         </div>
                                     </div>
                                 );
                             })()}
-                            <div className="grid grid-cols-2 gap-3 mt-4">
-                                <div className="rounded-xl bg-slate-50 border border-slate-100 px-3.5 py-3">
+                            <div className={`grid grid-cols-2 ${offers.length > 0 || (CURRENT.status === "মেয়াদ শেষ" && CURRENT.expireAt > nowTs) ? "gap-2 mt-2.5" : "gap-3 mt-4"}`}>
+                                <div className={`rounded-xl bg-slate-50 border border-slate-100 ${offers.length > 0 || (CURRENT.status === "মেয়াদ শেষ" && CURRENT.expireAt > nowTs) ? "px-3 py-1.5" : "px-3.5 py-3"}`}>
                                     <p className="text-[11px] font-bold text-slate-400">শুরু হয়েছে</p>
                                     <p className="text-sm font-bold text-slate-800 mt-0.5">{CURRENT.start ? fmtDate(CURRENT.start) : "-"}</p>
                                 </div>
-                                <div className="rounded-xl bg-brand-50 border border-brand-100 px-3.5 py-3">
+                                <div className={`rounded-xl bg-brand-50 border border-brand-100 ${offers.length > 0 || (CURRENT.status === "মেয়াদ শেষ" && CURRENT.expireAt > nowTs) ? "px-3 py-1.5" : "px-3.5 py-3"}`}>
                                     <p className="text-[11px] font-bold text-brand-400">মেয়াদ শেষ</p>
                                     <p className="text-sm font-bold text-brand-700 mt-0.5">{CURRENT.expiry ? fmtDate(CURRENT.expiry) : "-"}</p>
                                 </div>
                             </div>
 
-                            <div className="mt-4">
+                            <div className={offers.length > 0 || (CURRENT.status === "মেয়াদ শেষ" && CURRENT.expireAt > nowTs) ? "mt-2.5" : "mt-4"}>
                                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1.5">
                                     <span>প্যাকেজ ব্যবহার</span>
                                     {CURRENT.status === "মেয়াদ শেষ" ? (
@@ -1115,7 +1599,11 @@ const Subscription = () => {
                     {/* Mobile: 5 ta card, tarpor scroll */}
                     <div key={`m-${safePage}`} className="md:hidden space-y-2 max-h-[742px] overflow-y-auto">
                         {currentHistory.map((h) => (
-                            <div key={h._id} className="bg-white rounded-xl border border-slate-200 p-3">
+                            <div
+                                key={h._id}
+                                data-sub-target={`pay-${h._id}`}
+                                className={`rounded-xl border p-3 transition-all duration-500 ${hlKey === `pay-${h._id}` ? "bg-amber-50 border-amber-400 ring-2 ring-inset ring-amber-400" : "bg-white border-slate-200"}`}
+                            >
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                         <p className="text-sm font-bold text-slate-800">{h.plan}</p>
@@ -1132,10 +1620,13 @@ const Subscription = () => {
                                 </div>
                                 <div className="mt-2 flex items-end justify-between gap-2 text-xs text-slate-600">
                                     <div>
-                                        <p className="font-semibold">{h.method} · {h.sender}</p>
+                                        <p className="font-semibold">{h.method}{h.sender ? ` · ${h.sender}` : ""}</p>
                                         <p className="text-[11px] text-slate-400">TrxID: {h.trx}</p>
                                     </div>
-                                    <span className="text-sm font-extrabold text-slate-800">{fmtMoney(h.amount)}</span>
+                                    <div className="text-right">
+                                        <span className="text-sm font-extrabold text-slate-800">{fmtMoney(h.amount)}</span>
+                                        {h.coupon && <p className="text-[10px] font-bold text-emerald-600">🎁 Coupon: {h.coupon}</p>}
+                                    </div>
                                 </div>
                                 <button
                                     type="button"
@@ -1165,7 +1656,11 @@ const Subscription = () => {
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
                                 {currentHistory.map((h) => (
-                                    <tr key={h._id} className="h-16 hover:bg-slate-50">
+                                    <tr
+                                        key={h._id}
+                                        data-sub-target={`pay-${h._id}`}
+                                        className={`h-16 transition-colors duration-500 ${hlKey === `pay-${h._id}` ? "bg-amber-100 ring-2 ring-inset ring-amber-400" : "hover:bg-slate-50"}`}
+                                    >
                                         <td className="px-4 py-2 whitespace-nowrap">
                                             <p className="font-semibold">{fmtDate(h.date)}</p>
                                             <p className="text-xs text-slate-400">{fmtTime(h.date)}</p>
@@ -1182,10 +1677,13 @@ const Subscription = () => {
                                             <p className="text-xs text-slate-400">{h.months} month{h.months > 1 ? "s" : ""}</p>
                                         </td>
                                         <td className="px-4 whitespace-nowrap">
-                                            <p>{h.method} · {h.sender}</p>
+                                            <p>{h.method}{h.sender ? ` · ${h.sender}` : ""}</p>
                                             <p className="text-[11px] text-slate-400">TrxID: {h.trx}</p>
                                         </td>
-                                        <td className="px-4 text-right font-extrabold text-slate-800">{fmtMoney(h.amount)}</td>
+                                        <td className="px-4 text-right font-extrabold text-slate-800">
+                                            {fmtMoney(h.amount)}
+                                            {h.coupon && <p className="text-[10px] font-bold text-emerald-600">🎁 Coupon: {h.coupon}</p>}
+                                        </td>
                                         <td className="px-4 text-center">
                                             <PayBadge paid={h.paid} rejected={h.rejected} />
                                         </td>

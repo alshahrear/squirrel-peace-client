@@ -30,12 +30,12 @@ const DraftToggle = ({ compact = false }) => {
       type="button"
       onClick={() => setDraftEnabled(!on)}
       title={on ? "Draft Save ON (৩ ঘণ্টা)" : "Draft Save OFF"}
-      className="flex items-center gap-2 cursor-pointer focus:outline-none"
+      className="flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
     >
       <span className={`relative inline-block w-8 h-[18px] rounded-full transition-colors duration-200 ${on ? "bg-brand-600" : "bg-slate-300"}`}>
         <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 bg-white rounded-full shadow transition-transform duration-200 ${on ? "translate-x-3.5" : ""}`} />
       </span>
-      {!compact && <span className="text-[11px] font-medium text-slate-600">Save Draft</span>}
+      {!compact && <span className="text-[9px] leading-none font-medium text-slate-500 whitespace-nowrap">Save Draft</span>}
     </button>
   );
 };
@@ -200,6 +200,12 @@ const useNoticeData = (enabled) => {
     // eslint-disable-next-line
   }, [enabled]);
 
+  useEffect(() => {
+    if (!enabled || offers.length === 0) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [enabled, offers.length]);
+
   return { info, offers, now: now + offset };
 };
 
@@ -229,6 +235,9 @@ const ClientNotice = ({ mobile = false, offerOnly = false, info = null, offers =
   const offerText = offer ? `${offer.discountType === "percent" ? `${offer.discountValue}%` : `৳${offer.discountValue}`} ছাড়` : "";
   const offerEnd = offer ? bnDate(new Date(`${offer.endDate}T12:00:00+06:00`).getTime()) : "";
   const more = liveOffers.length > 1 ? ` +${liveOffers.length - 1}` : "";
+  const leftSec = offer ? Math.max(Math.floor((new Date(`${offer.endDate}T23:59:59+06:00`).getTime() - now) / 1000), 0) : 0;
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const timerText = `${Math.floor(leftSec / 86400)}d ${pad2(Math.floor((leftSec % 86400) / 3600))}:${pad2(Math.floor((leftSec % 3600) / 60))}:${pad2(leftSec % 60)}`;
 
   const renewBtn = renewLabel && (
     <button
@@ -263,25 +272,27 @@ const ClientNotice = ({ mobile = false, offerOnly = false, info = null, offers =
       title={offer.name}
       className={
         mobile
-          ? "xl:hidden flex w-full min-w-0 items-center gap-1.5 pl-1 pr-1.5 py-0.5 rounded-xl bg-violet-600 text-white text-left cursor-pointer"
-          : "hidden xl:flex ml-1 shrink-0 items-center gap-2 pl-1 pr-2.5 py-0.5 rounded-xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-rose-500 text-white shadow-sm hover:shadow-md hover:brightness-105 transition text-left cursor-pointer"
+          ? "xl:hidden flex w-full min-w-0 items-center gap-1.5 pl-1 pr-1.5 py-0.5 rounded-xl bg-white border border-slate-200 text-left cursor-pointer"
+          : "hidden xl:flex ml-1 shrink-0 items-center gap-2 pl-1 pr-2.5 py-0.5 rounded-xl bg-white border border-slate-200 hover:border-brand-300 hover:bg-brand-50 transition text-left cursor-pointer"
       }
     >
-      <span className="shrink-0 w-7 h-7 rounded-lg bg-white/25 flex items-center justify-center">
+      <span className="shrink-0 w-7 h-7 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center">
         <FaGift size={12} />
       </span>
       {mobile ? (
         <span className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
           <span className="min-w-0 leading-tight">
-            <span className="block text-[10.5px] font-bold truncate">অফার চলছে</span>
-            <span className="block text-[9.5px] font-medium text-white/85 truncate">শেষ: {offerEnd}</span>
+            <span className="block text-[10.5px] font-bold text-slate-800 truncate">অফার চলছে</span>
+            <span className="block text-[9.5px] font-semibold text-rose-600 truncate tabular-nums">শেষ হতে: {timerText}</span>
           </span>
-          <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[11px] font-extrabold">{offerText}{more}</span>
+          <span className="shrink-0 px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-extrabold">{offerText}{more}</span>
         </span>
       ) : (
         <span className="leading-tight">
-          <span className="block text-[12px] font-extrabold whitespace-nowrap">অফার · {offerText}{more}</span>
-          <span className="block text-[10px] font-medium text-white/90 whitespace-nowrap">শেষ: {offerEnd}</span>
+          <span className="block text-[12px] font-extrabold text-brand-700 whitespace-nowrap">অফার · {offerText}{more}</span>
+          <span className="block text-[10px] font-semibold text-slate-500 whitespace-nowrap tabular-nums">
+            শেষ: {offerEnd} · <span className="text-rose-600">{timerText}</span>
+          </span>
         </span>
       )}
     </button>

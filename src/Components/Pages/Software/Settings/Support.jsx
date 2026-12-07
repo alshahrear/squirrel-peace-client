@@ -334,6 +334,34 @@ const ReplyAttachments = ({ id, list, axiosClient }) => {
     );
 };
 
+const NotifPager = ({ page, total, onChange }) => (
+    <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white">
+        <span className="text-xs text-slate-500">
+            Page <b className="text-slate-700">{page}</b> of <b className="text-slate-700">{total}</b>
+        </span>
+        <div className="flex items-center gap-2">
+            <button
+                type="button"
+                onClick={() => onChange(page - 1)}
+                disabled={page === 1}
+                aria-label="Previous page"
+                className="h-10 px-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+                <FaChevronLeft size={10} /> <span className="hidden sm:inline">Previous</span>
+            </button>
+            <button
+                type="button"
+                onClick={() => onChange(page + 1)}
+                disabled={page === total}
+                aria-label="Next page"
+                className="h-10 px-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+                <span className="hidden sm:inline">Next</span> <FaChevronRight size={10} />
+            </button>
+        </div>
+    </div>
+);
+
 const Support = () => {
     const navigate = useNavigate();
     const { clientUser } = useClientAuth();
@@ -1164,7 +1192,7 @@ const Support = () => {
             {notifOpen && (
                 <div className={`fixed inset-0 z-[10000] flex items-end sm:items-center justify-center sm:p-4 transition-opacity duration-300 ${notifShow ? "opacity-100" : "opacity-0"}`}>
                     <div className="absolute inset-0 bg-slate-900/40" onClick={closeNotif} />
-                    <div className={`relative w-full sm:max-w-3xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden transition-all duration-300 ease-out ${notifShow ? "translate-y-0 sm:scale-100" : "translate-y-8 sm:scale-95"}`}>
+                    <div className={`relative w-full sm:max-w-3xl max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden transition-all duration-300 ease-out ${notifShow ? "translate-y-0 sm:scale-100" : "translate-y-8 sm:scale-95"}`}>
                         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                             <div>
                                 <h3 className="text-base font-bold flex items-center gap-2"><FaBell size={14} /> Notifications</h3>
@@ -1180,7 +1208,7 @@ const Support = () => {
                             </button>
                         </div>
 
-                        <div className="max-h-[75vh] overflow-y-auto">
+                        <div key={notifSafePage} className="flex-1 min-h-0 max-h-[70vh] overflow-y-auto overscroll-contain">
                             {notifList.length === 0 && !hasMeetNotif ? (
                                 <div className="py-14 text-center text-sm text-slate-400">No notifications</div>
                             ) : (
@@ -1333,28 +1361,8 @@ const Support = () => {
                             )}
                         </div>
 
-                        {notifList.length > NOTIF_PER_PAGE && (
-                            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-slate-100">
-                                <button
-                                    type="button"
-                                    onClick={() => setNotifPage((p) => Math.max(p - 1, 1))}
-                                    disabled={notifSafePage === 1}
-                                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-brand-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition"
-                                >
-                                    <FaChevronLeft size={10} /> Prev
-                                </button>
-                                <span className="text-xs font-semibold text-slate-500">
-                                    Page {notifSafePage} of {notifTotalPages}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setNotifPage((p) => Math.min(p + 1, notifTotalPages))}
-                                    disabled={notifSafePage === notifTotalPages}
-                                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-brand-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition"
-                                >
-                                    Next <FaChevronRight size={10} />
-                                </button>
-                            </div>
+                        {notifList.length > 0 && (
+                            <NotifPager page={notifSafePage} total={notifTotalPages} onChange={setNotifPage} />
                         )}
                     </div>
                 </div>

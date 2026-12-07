@@ -3,7 +3,7 @@ import Swal from "sweetalert2";
 import toast from "react-hot-toast";
 import {
     FaGift, FaChevronDown, FaSearch, FaUsers, FaTimes, FaTrash, FaEdit, FaFilter, FaRedo,
-    FaPaperPlane, FaInfinity, FaPhoneAlt, FaEnvelope, FaUserShield, FaCopy,
+    FaPaperPlane, FaInfinity, FaPhoneAlt, FaEnvelope, FaUserShield, FaCopy, FaBoxOpen, FaPercent, FaCalendarAlt,
 } from "react-icons/fa";
 import useAxiosSecure from "../../../../hooks/useAxiosSecure";
 import { Pager, RowMenu, ComboBox, DateInput, inputCls, labelCls } from "../Product/ProductUi";
@@ -16,6 +16,14 @@ const PLANS = [
     { id: "visionary", name: "Visionary", months: 6, chip: "bg-violet-50 text-violet-700 border-violet-200" },
 ];
 
+const MONTHS = [
+    { id: 1, name: "January" }, { id: 2, name: "February" }, { id: 3, name: "March" },
+    { id: 4, name: "April" }, { id: 5, name: "May" }, { id: 6, name: "June" },
+    { id: 7, name: "July" }, { id: 8, name: "August" }, { id: 9, name: "September" },
+    { id: 10, name: "October" }, { id: 11, name: "November" }, { id: 12, name: "December" },
+];
+const MONTH_FILTER_OPTIONS = [{ value: "", label: "All" }, ...MONTHS.map((m) => ({ value: String(m.id), label: m.name }))];
+
 const emptyForm = {
     coupon: "",
     name: "",
@@ -25,12 +33,13 @@ const emptyForm = {
     discountType: "amount",
     discountValue: "",
     plans: [],
+    months: [],
     limitType: "unlimited",
     limit: "",
     isActive: true,
 };
 
-const emptyFilters = { from: "", to: "", name: "", coupon: "", client: "", plan: "", type: "", status: "", limit: "" };
+const emptyFilters = { from: "", to: "", name: "", coupon: "", client: "", plan: "", month: "", type: "", status: "", limit: "" };
 
 const STATUS_OPTIONS = [
     { value: "", label: "All" },
@@ -125,6 +134,7 @@ const CouponCell = ({ code }) =>
     );
 
 const isEnded = (o) => !!o.endDate && new Date(`${o.endDate}T23:59:59+06:00`) < new Date();
+const todayKey = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 
 /* ================= small UI parts ================= */
 const SelectBox = ({ value, options, onChange, placeholder = "All" }) => {
@@ -184,31 +194,119 @@ const Segmented = ({ value, options, onChange }) => (
     </div>
 );
 
-// টেবিলে package গুলো একটার নিচে একটা
-const PlanChips = ({ plans }) => (
-    <div className="flex flex-col items-start gap-1">
-        {(plans || []).map((id) => {
-            const p = PLANS.find((x) => x.id === id);
-            if (!p) return null;
-            return (
-                <span key={id} className={`px-2 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap ${p.chip}`}>
-                    {p.name}
-                </span>
-            );
-        })}
-    </div>
+const PlanBtn = ({ o, onClick }) => (
+    <button
+        type="button"
+        onClick={onClick}
+        title="View packages"
+        aria-label="View packages"
+        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-bold cursor-pointer transition"
+    >
+        <FaBoxOpen size={13} />
+        {(o.plans || []).length}
+    </button>
 );
 
+const MonthBtn = ({ o, onClick }) =>
+    (o.months || []).length ? (
+        <button
+            type="button"
+            onClick={onClick}
+            title="View months"
+            aria-label="View months"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-bold cursor-pointer transition"
+        >
+            <FaCalendarAlt size={12} />
+            {o.months.length}
+        </button>
+    ) : (
+        <span className="text-xs text-slate-400">-</span>
+    );
+
+/* ================= Month dropdown (multi select) ================= */
+const MonthSelect = ({ selected, setSelected }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+
+    useEffect(() => {
+        const h = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener("mousedown", h);
+        return () => document.removeEventListener("mousedown", h);
+    }, []);
+
+    const allChecked = MONTHS.every((m) => selected.includes(m.id));
+    const toggle = (id) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id].sort((a, b) => a - b));
+    const toggleAll = () => setSelected(allChecked ? [] : MONTHS.map((m) => m.id));
+    const names = MONTHS.filter((m) => selected.includes(m.id)).map((m) => m.name.slice(0, 3));
+
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className={`${inputCls} ${okCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
+            >
+                <span className={`truncate ${names.length ? "text-slate-800 font-semibold" : "text-slate-500"}`}>
+                    {names.length ? names.join(", ") : "Select months"}
+                </span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+
+            {open && (
+                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden">
+                    <label className="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none">
+                        <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+                            <input type="checkbox" checked={allChecked} onChange={toggleAll} className="w-4 h-4 accent-brand-600 cursor-pointer" />
+                            Select all
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold">{selected.length} selected</span>
+                    </label>
+                    <div className="max-h-64 overflow-y-auto">
+                        {MONTHS.map((m) => (
+                            <label
+                                key={m.id}
+                                className={`flex items-center gap-3 px-3 py-2.5 border-b border-slate-100 last:border-none cursor-pointer select-none ${selected.includes(m.id) ? "bg-brand-50/50" : "hover:bg-slate-50"}`}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={selected.includes(m.id)}
+                                    onChange={() => toggle(m.id)}
+                                    className="w-4 h-4 shrink-0 accent-brand-600 cursor-pointer"
+                                />
+                                <span className="text-sm font-bold text-slate-800">{m.name}</span>
+                            </label>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
 const DiscountCell = ({ o }) => (
-    <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-        <span className="text-base font-extrabold text-slate-800">{o.discountValue}</span>
-        <span className="text-xs font-bold text-brand-600">{o.discountType === "percent" ? "% off" : "Tk off"}</span>
+    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-dashed border-emerald-300 bg-emerald-50 text-emerald-700 text-sm font-extrabold whitespace-nowrap">
+        {o.discountType === "percent" ? (
+            <>
+                {o.discountValue}
+                <FaPercent size={11} />
+            </>
+        ) : (
+            <>
+                <span className="text-base leading-none">৳</span>
+                {o.discountValue}
+            </>
+        )}
     </span>
 );
 
 const LimitCell = ({ o }) =>
     o.limit ? (
-        <span className="inline-flex px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold">{o.limit}</span>
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold">
+            {o.limit}
+            <span className="text-emerald-700">({o.used || 0})</span>
+        </span>
     ) : (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">
             <FaInfinity size={11} /> Unlimited
@@ -317,7 +415,6 @@ const ClientSelect = ({ clients, selected, setSelected, loading }) => {
 
     const toggle = (id) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
-    const chosen = clients.filter((c) => selected.includes(c._id));
 
     return (
         <div ref={ref}>
@@ -386,23 +483,6 @@ const ClientSelect = ({ clients, selected, setSelected, loading }) => {
                 )}
             </div>
 
-            {chosen.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                    {chosen.map((c) => (
-                        <span key={c._id} className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-brand-50 border border-brand-100 text-brand-700 text-[11px] font-bold">
-                            {c.name}
-                            <button
-                                type="button"
-                                aria-label="Remove"
-                                onClick={() => toggle(c._id)}
-                                className="w-4 h-4 rounded-full bg-white/80 hover:bg-rose-100 hover:text-rose-600 flex items-center justify-center cursor-pointer"
-                            >
-                                <FaTimes size={8} />
-                            </button>
-                        </span>
-                    ))}
-                </div>
-            )}
         </div>
     );
 };
@@ -431,6 +511,14 @@ const ClientOffer = () => {
     const [openId, setOpenId] = useState(null);
     const [pos, setPos] = useState({ top: 0, left: 0 });
     const [viewModal, setViewModal] = useState(null);
+    const [planModal, setPlanModal] = useState(null);
+    const [monthModal, setMonthModal] = useState(null);
+
+    // client modal: search + taken filter + pagination
+    const CLIENTS_PER_PAGE = 10;
+    const [cq, setCq] = useState("");
+    const [cStatus, setCStatus] = useState("");
+    const [cPage, setCPage] = useState(1);
 
     const upd = (patch) => setForm((p) => ({ ...p, ...patch }));
 
@@ -448,7 +536,8 @@ const ClientOffer = () => {
     const fetchOffers = async () => {
         try {
             const res = await axiosSecure.get("/offer");
-            setOffers(Array.isArray(res.data) ? res.data : []);
+            const list = Array.isArray(res.data) ? res.data : [];
+            setOffers(list.map((o) => (isEnded(o) ? { ...o, isActive: false } : o)));
         } catch (e) {
             console.error("Error fetching offers", e);
         } finally {
@@ -496,6 +585,7 @@ const ClientOffer = () => {
             discountType: o.discountType === "percent" ? "percent" : "amount",
             discountValue: String(o.discountValue ?? ""),
             plans: o.plans || [],
+            months: Array.isArray(o.months) ? o.months : [],
             limitType: o.limit ? "limited" : "unlimited",
             limit: o.limit ? String(o.limit) : "",
             isActive: o.isActive !== false,
@@ -511,11 +601,13 @@ const ClientOffer = () => {
         if (form.coupon.length < 3) return toast.error("Coupon name কমপক্ষে ৩ অক্ষরের দিন!");
         if (!form.startDate || !form.endDate) return toast.error("Start date ও End date দিন!");
         if (form.endDate < form.startDate) return toast.error("End date, Start date এর আগে হতে পারবে না!");
+        if (form.isActive && form.endDate < todayKey()) return toast.error("Offer এর End date শেষ! Active করতে আগে End date বাড়ান।");
         if (!form.clientIds.length) return toast.error("কমপক্ষে একজন client select করুন!");
         const val = Number(form.discountValue);
         if (!val || val <= 0) return toast.error("Discount এর সংখ্যা দিন!");
         if (form.discountType === "percent" && val > 100) return toast.error("Percent ১০০ এর বেশি হতে পারবে না!");
         if (!form.plans.length) return toast.error("কমপক্ষে একটি package select করুন!");
+        if (!form.months.length) return toast.error("কমপক্ষে একটি month select করুন!");
         if (form.limitType === "limited" && !(Number(form.limit) >= 1)) return toast.error("Limit এর সংখ্যা দিন!");
 
         const payload = {
@@ -527,9 +619,10 @@ const ClientOffer = () => {
             discountType: form.discountType,
             discountValue: val,
             plans: form.plans,
+            months: form.months,
             limitType: form.limitType,
             limit: form.limitType === "limited" ? Number(form.limit) : null,
-            isActive: form.isActive,
+            isActive: form.isActive && !(form.endDate < todayKey()),
         };
 
         setSaving(true);
@@ -621,7 +714,12 @@ const ClientOffer = () => {
                 const v = String(c.name || "").trim();
                 if (!v || seen.has(k)) return;
                 seen.add(k);
-                out.push({ key: `c-${k}`, title: v, sub: c.phone ? `📞 ${c.phone}` : "", raw: v });
+                out.push({
+                    key: `c-${k}`,
+                    title: v,
+                    sub: [c.phone && `📞 ${c.phone}`, c.email && `✉️ ${c.email}`].filter(Boolean).join("  •  "),
+                    raw: v,
+                });
             })
         );
         return out;
@@ -633,12 +731,13 @@ const ClientOffer = () => {
         if (filters.coupon && !has(o.coupon, filters.coupon)) return false;
         if (filters.client && !(o.clients || []).some((c) => has(c.name, filters.client) || has(c.email, filters.client) || has(c.phone, filters.client))) return false;
         if (filters.plan && !(o.plans || []).includes(filters.plan)) return false;
+        if (filters.month && !(o.months || []).includes(Number(filters.month))) return false;
         if (filters.type && o.discountType !== filters.type) return false;
         if (filters.status && (o.isActive ? "active" : "inactive") !== filters.status) return false;
         if (filters.limit && (o.limit ? "limited" : "unlimited") !== filters.limit) return false;
-        const k = dateKey(o.createdAt);
-        if (filters.from && k < filters.from) return false;
-        if (filters.to && k > filters.to) return false;
+        // offer এর (startDate → endDate) সময়ের সাথে search এর (from → to) সময় overlap করলে দেখাবে
+        if (filters.from && (o.endDate || "") < filters.from) return false;
+        if (filters.to && (o.startDate || "") > filters.to) return false;
         return true;
     });
 
@@ -647,10 +746,43 @@ const ClientOffer = () => {
     const start = (safePage - 1) * perPage;
     const rows = filtered.slice(start, start + perPage);
 
+    const CLIENT_STATUS_OPTIONS = [
+        { value: "", label: "All" },
+        { value: "taken", label: "Taken" },
+        { value: "not", label: "Not taken" },
+    ];
+
+    const openClients = (o) => {
+        setCq("");
+        setCStatus("");
+        setCPage(1);
+        setViewModal(o);
+    };
+
+    const modalClientOptions = (viewModal?.clients || []).map((c) => ({
+        key: `mc-${c.clientId}`,
+        title: String(c.name || "").trim(),
+        sub: [c.phone && `📞 ${c.phone}`, c.email && `✉️ ${c.email}`].filter(Boolean).join("  •  "),
+        raw: String(c.name || "").trim(),
+    })).filter((o) => o.title);
+
+    const takenSet = new Set((viewModal?.takenBy || []).map((x) => String(x.clientId)));
+    const modalClients = (viewModal?.clients || []).filter((c) => {
+        const s = cq.trim().toLowerCase();
+        if (s && ![c.name, c.phone, c.email].some((v) => String(v || "").toLowerCase().includes(s))) return false;
+        const taken = takenSet.has(String(c.clientId));
+        if (cStatus === "taken" && !taken) return false;
+        if (cStatus === "not" && taken) return false;
+        return true;
+    });
+    const cTotalPages = Math.ceil(modalClients.length / CLIENTS_PER_PAGE) || 1;
+    const cSafePage = Math.min(cPage, cTotalPages);
+    const cRows = modalClients.slice((cSafePage - 1) * CLIENTS_PER_PAGE, cSafePage * CLIENTS_PER_PAGE);
+
     const ClientsBtn = ({ o }) => (
         <button
             type="button"
-            onClick={() => setViewModal(o)}
+            onClick={() => openClients(o)}
             title="View clients"
             className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-bold cursor-pointer transition"
         >
@@ -739,7 +871,7 @@ const ClientOffer = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <div>
                                 <span className={labelCls}>Clients <span className="text-rose-500">*</span></span>
                                 <ClientSelect
@@ -752,6 +884,10 @@ const ClientOffer = () => {
                             <div>
                                 <span className={labelCls}>Package <span className="text-rose-500">*</span></span>
                                 <PackageSelect selected={form.plans} setSelected={(ids) => upd({ plans: ids })} />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Month <span className="text-rose-500">*</span></span>
+                                <MonthSelect selected={form.months} setSelected={(ids) => upd({ months: ids })} />
                             </div>
                         </div>
 
@@ -785,8 +921,8 @@ const ClientOffer = () => {
                                             placeholder={form.discountType === "percent" ? "e.g. 20" : "e.g. 500"}
                                             className={`${inputCls} ${okCls} pr-14`}
                                         />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-brand-600">
-                                            {form.discountType === "percent" ? "% off" : "Tk off"}
+                                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg bg-emerald-50 border border-dashed border-emerald-300 text-emerald-700 text-sm font-extrabold">
+                                            {form.discountType === "percent" ? <FaPercent size={11} /> : "৳"}
                                         </span>
                                     </div>
                                 </div>
@@ -821,12 +957,17 @@ const ClientOffer = () => {
                             <label className="flex items-center gap-3 min-h-[44px] cursor-pointer select-none">
                                 <input
                                     type="checkbox"
-                                    checked={form.isActive}
+                                    checked={form.isActive && !(form.endDate && form.endDate < todayKey())}
+                                    disabled={!!form.endDate && form.endDate < todayKey()}
                                     onChange={(e) => upd({ isActive: e.target.checked })}
                                     className="sr-only peer"
                                 />
                                 <span className="relative w-11 h-6 shrink-0 rounded-full bg-slate-300 peer-checked:bg-emerald-600 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"></span>
-                                <span className="text-sm font-medium text-slate-700">{form.isActive ? "Active" : "Inactive"}</span>
+                                <span className="text-sm font-medium text-slate-700">
+                                    {form.endDate && form.endDate < todayKey()
+                                        ? "Inactive (Ended)"
+                                        : form.isActive ? "Active" : "Inactive"}
+                                </span>
                             </label>
 
                             <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3">
@@ -926,6 +1067,10 @@ const ClientOffer = () => {
                         <SelectBox value={filters.plan} options={PLAN_FILTER_OPTIONS} onChange={(v) => setF({ plan: v })} placeholder="All" />
                     </div>
                     <div>
+                        <span className={labelCls}>Month</span>
+                        <SelectBox value={filters.month} options={MONTH_FILTER_OPTIONS} onChange={(v) => setF({ month: v })} placeholder="All" />
+                    </div>
+                    <div>
                         <span className={labelCls}>Discount Type</span>
                         <SelectBox value={filters.type} options={TYPE_OPTIONS} onChange={(v) => setF({ type: v })} placeholder="All" />
                     </div>
@@ -1004,7 +1149,11 @@ const ClientOffer = () => {
                                         </div>
                                         <div className="col-span-2">
                                             <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Package</p>
-                                            <PlanChips plans={o.plans} />
+                                            <PlanBtn o={o} onClick={() => setPlanModal(o)} />
+                                        </div>
+                                        <div className="col-span-2">
+                                            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Month</p>
+                                            <MonthBtn o={o} onClick={() => setMonthModal(o)} />
                                         </div>
                                     </div>
                                     <div className="mt-3 flex items-center justify-between gap-2">
@@ -1023,7 +1172,7 @@ const ClientOffer = () => {
 
                         {/* Desktop table */}
                         <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                            <table className="w-full min-w-[1080px] text-left">
+                            <table className="w-full min-w-[1180px] text-left">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                                         <th className="px-4 py-3 w-12">#</th>
@@ -1031,7 +1180,8 @@ const ClientOffer = () => {
                                         <th className="px-4 py-3">Offer Name</th>
                                         <th className="px-4 py-3">Coupon</th>
                                         <th className="px-4 py-3 text-center">Client</th>
-                                        <th className="px-4 py-3">Package</th>
+                                        <th className="px-4 py-3 text-center">Package</th>
+                                        <th className="px-4 py-3 text-center">Month</th>
                                         <th className="px-4 py-3">Discount</th>
                                         <th className="px-4 py-3 text-center">Limit</th>
                                         <th className="px-4 py-3 text-center">Status</th>
@@ -1052,7 +1202,8 @@ const ClientOffer = () => {
                                             </td>
                                             <td className="px-4 py-3"><CouponCell code={o.coupon} /></td>
                                             <td className="px-4 py-3 text-center"><ClientsBtn o={o} /></td>
-                                            <td className="px-4 py-3"><PlanChips plans={o.plans} /></td>
+                                            <td className="px-4 py-3 text-center"><PlanBtn o={o} onClick={() => setPlanModal(o)} /></td>
+                                            <td className="px-4 py-3 text-center"><MonthBtn o={o} onClick={() => setMonthModal(o)} /></td>
                                             <td className="px-4 py-3"><DiscountCell o={o} /></td>
                                             <td className="px-4 py-3 text-center"><LimitCell o={o} /></td>
                                             <td className="px-4 py-3 text-center"><StatusBadge o={o} /></td>
@@ -1112,7 +1263,7 @@ const ClientOffer = () => {
                     onClick={() => setViewModal(null)}
                 >
                     <div
-                        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto"
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-5 sm:p-6 flex flex-col gap-4 max-h-[92vh]"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-start justify-between gap-3">
@@ -1135,23 +1286,213 @@ const ClientOffer = () => {
                             </button>
                         </div>
 
+                        {/* Client search + Taken filter */}
                         <div className="space-y-2">
-                            {(viewModal.clients || []).map((c) => (
-                                <div key={c.clientId} className="rounded-xl border border-slate-200 p-3">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <FaUserShield size={12} className="text-brand-600 shrink-0" />
-                                        <p className="text-sm font-bold text-slate-800">{c.name}</p>
-                                        <span className="px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full text-[10px] font-bold">Super Admin</span>
-                                    </div>
-                                    <p className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-1.5"><FaPhoneAlt size={9} className="text-slate-400" /> {c.phone || "N/A"}</p>
-                                    <p className="flex items-center gap-1.5 text-[11px] text-slate-500 break-all"><FaEnvelope size={9} className="text-slate-400" /> {c.email || "N/A"}</p>
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-semibold text-slate-400">
+                                    Showing {modalClients.length} of {(viewModal.clients || []).length} client
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setCq("");
+                                        setCStatus("");
+                                        setCPage(1);
+                                    }}
+                                    className="h-7 px-2.5 inline-flex items-center gap-1 text-[11px] rounded-lg border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer transition"
+                                >
+                                    <FaRedo size={9} /> Clear filters
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <span className={labelCls}>Client</span>
+                                    <ComboBox
+                                        value={cq}
+                                        placeholder="Search or select client..."
+                                        options={matchOpts(modalClientOptions, cq)}
+                                        emptyText="No client found"
+                                        onType={(v) => {
+                                            setCq(v);
+                                            setCPage(1);
+                                        }}
+                                        onPick={(o) => {
+                                            setCq(o.raw);
+                                            setCPage(1);
+                                        }}
+                                        onClear={() => {
+                                            setCq("");
+                                            setCPage(1);
+                                        }}
+                                    />
                                 </div>
-                            ))}
+                                <div>
+                                    <span className={labelCls}>Taken</span>
+                                    <SelectBox
+                                        value={cStatus}
+                                        options={CLIENT_STATUS_OPTIONS}
+                                        onChange={(v) => {
+                                            setCStatus(v);
+                                            setCPage(1);
+                                        }}
+                                        placeholder="All"
+                                    />
+                                </div>
+                            </div>
                         </div>
+
+                        {/* List */}
+                        <div className="flex-1 min-h-[180px] overflow-y-auto space-y-2">
+                            {cRows.length === 0 ? (
+                                <div className="py-10 text-center text-sm text-slate-400">No client found</div>
+                            ) : (
+                                cRows.map((c) => {
+                                    const t = (viewModal.takenBy || []).find((x) => String(x.clientId) === String(c.clientId));
+                                    return (
+                                        <div key={c.clientId} className="rounded-xl border border-slate-200 p-3">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <FaUserShield size={12} className="text-brand-600 shrink-0" />
+                                                <p className="text-sm font-bold text-slate-800">{c.name}</p>
+                                                <span className="px-2 py-0.5 bg-brand-50 text-brand-700 rounded-full text-[10px] font-bold">Super Admin</span>
+                                                {t ? (
+                                                    <span className="ml-auto px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                                                        Taken{t.discount > 0 ? ` · ৳${t.discount}` : ""}
+                                                    </span>
+                                                ) : (
+                                                    <span className="ml-auto px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">Not taken</span>
+                                                )}
+                                            </div>
+                                            <p className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-1.5"><FaPhoneAlt size={9} className="text-slate-400" /> {c.phone || "N/A"}</p>
+                                            <p className="flex items-center gap-1.5 text-[11px] text-slate-500 break-all"><FaEnvelope size={9} className="text-slate-400" /> {c.email || "N/A"}</p>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+
+                        {modalClients.length > CLIENTS_PER_PAGE && (
+                            <Pager
+                                page={cSafePage}
+                                total={cTotalPages}
+                                onChange={(n) => n >= 1 && n <= cTotalPages && setCPage(n)}
+                            />
+                        )}
 
                         <button
                             type="button"
                             onClick={() => setViewModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* ===== View months modal ===== */}
+            {monthModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
+                    onClick={() => setMonthModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaCalendarAlt size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800 truncate">{monthModal.name}</h3>
+                                    <p className="text-xs text-slate-500">{(monthModal.months || []).length} month</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setMonthModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                            {(monthModal.months || []).map((id) => {
+                                const m = MONTHS.find((x) => x.id === id);
+                                if (!m) return null;
+                                return (
+                                    <div key={id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-brand-50/40 px-3 py-2.5">
+                                        <FaCalendarAlt size={11} className="text-brand-600 shrink-0" />
+                                        <span className="text-sm font-bold text-slate-800">{m.name}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setMonthModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* ===== View packages modal ===== */}
+            {planModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
+                    onClick={() => setPlanModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaBoxOpen size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800 truncate">{planModal.name}</h3>
+                                    <p className="text-xs text-slate-500">{(planModal.plans || []).length} package</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setPlanModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+
+                        <div className="space-y-2">
+                            {(planModal.plans || []).map((id) => {
+                                const p = PLANS.find((x) => x.id === id);
+                                if (!p) return null;
+                                return (
+                                    <div key={id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
+                                        <span className={`px-2.5 py-0.5 rounded-full border text-xs font-bold whitespace-nowrap ${p.chip}`}>
+                                            {p.name}
+                                        </span>
+                                        <span className="text-[11px] font-semibold text-slate-400">
+                                            {p.months} month{p.months > 1 ? "s" : ""}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setPlanModal(null)}
                             className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
                         >
                             Close
