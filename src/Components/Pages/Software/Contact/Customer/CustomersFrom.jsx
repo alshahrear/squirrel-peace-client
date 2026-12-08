@@ -3,6 +3,7 @@ import Swal from 'sweetalert2';
 import { useNavigate } from 'react-router-dom';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { FaPlus, FaUser, FaPhone, FaHashtag, FaWallet, FaMapMarkerAlt, FaStickyNote, FaTimes, FaEnvelope, FaEdit, FaSave, FaRoute, FaCreditCard } from 'react-icons/fa';
 import { inputCls, labelCls, ComboBox } from '../../Product/ProductUi';
 
@@ -117,6 +118,7 @@ const CustomersFrom = ({
         if (isEditing && !canEdit) return showToast('আপনার Edit করার অনুমতি নেই!', 'error');
         if (!isEditing && !canAdd) return showToast('আপনার Add করার অনুমতি নেই!', 'error');
 
+        const form = e.target;
         const contactInput = formData.contactNumber.trim();
         const businessNoInput = formData.businessNumber.trim().toLowerCase();
 
@@ -125,6 +127,7 @@ const CustomersFrom = ({
         );
         if (contactExists) {
             showToast('This contact number already exists!', 'error');
+            highlightField(form.elements.contactNumber);
             return;
         }
 
@@ -135,6 +138,7 @@ const CustomersFrom = ({
             );
             if (emailExists) {
                 showToast('This email already exists!', 'error');
+                highlightField(form.elements.email);
                 return;
             }
         }
@@ -145,6 +149,7 @@ const CustomersFrom = ({
             );
             if (businessNoExists) {
                 showToast('This customer number already exists!', 'error');
+                highlightField(form.elements.businessNumber);
                 return;
             }
         }

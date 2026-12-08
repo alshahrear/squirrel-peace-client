@@ -5,6 +5,8 @@ import toast from 'react-hot-toast';
 import { getBatchCostPerPcs } from '../../../Software/Inventory/Stock/StockBatch';
 import { fetchAccountBalance } from '../../../Software/Account/AccountBalance';
 import useCan from '../../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { DateInput } from '../../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../../Purchase/PurchaseUi';
 import { Card, QtyField } from '../../Purchase/PurchaseFormUi';
@@ -356,19 +358,61 @@ const DamageStockAdd = () => {
     const isEditMode = !!editingDamage;
     const editId = editingDamage?._id || null;
 
-    const [formData, setFormData] = useState({
-        customerId: editingDamage?.customerId || '',
-        customer: editingDamage?.customer || '',
-        customerContact: editingDamage?.phone || '',
-        customerAddress: editingDamage?.address || '',
-        company: editingDamage?.company || '',
-        category: editingDamage?.category || '',
-        date: editingDamage?.damageDate || getFormattedToday(),
-        companyContact: editingDamage?.companyContact || '',
-        collectedById: editingDamage?.collectedById || '',
-        collectedBy: editingDamage?.collectedBy || '',
-        collectedByRole: editingDamage?.collectedByRole || '',
+    const draftKey = editId ? `damageForm:${editId}` : 'damageForm:new';
+    const [draft, setDraft] = useDraftState(draftKey, () => {
+        const pay = editingDamage?.payment || null;
+        const acc = pay?.account || {};
+        return {
+            formData: {
+                customerId: editingDamage?.customerId || '',
+                customer: editingDamage?.customer || '',
+                customerContact: editingDamage?.phone || '',
+                customerAddress: editingDamage?.address || '',
+                company: editingDamage?.company || '',
+                category: editingDamage?.category || '',
+                date: editingDamage?.damageDate || getFormattedToday(),
+                companyContact: editingDamage?.companyContact || '',
+                collectedById: editingDamage?.collectedById || '',
+                collectedBy: editingDamage?.collectedBy || '',
+                collectedByRole: editingDamage?.collectedByRole || '',
+            },
+            search: {
+                customer: editingDamage?.customer || '',
+                company: editingDamage?.company || '',
+                category: editingDamage?.category || '',
+                collectedBy: editingDamage?.collectedBy
+                    ? `${editingDamage.collectedBy}${editingDamage.collectedByRole ? ` (${editingDamage.collectedByRole})` : ''}`
+                    : '',
+                product: '',
+            },
+            items: (editingDamage?.items || []).map(restoreItem),
+            note: editingDamage?.note || '',
+            paymentOpen: !!pay,
+            paymentAmount: pay?.amount ?? '',
+            paymentAmountTouched: !!pay,
+            paymentAccountType: pay?.method || '',
+            selectedAccountKey: !pay ? ''
+                : pay.method === 'Bank' ? `${acc.bankName}-${acc.accountNumber}-${acc.accountBranch}`
+                    : pay.method === 'Mobile Banking' ? `${acc.accountName}-${acc.accountNumber}`
+                        : 'cash',
+            paymentNote: pay?.note || '',
+        };
     });
+    const {
+        formData, search, items, note, paymentOpen, paymentAmount,
+        paymentAmountTouched, paymentAccountType, selectedAccountKey, paymentNote,
+    } = draft;
+    const setField = (key) => (v) => setDraft((d) => ({ ...d, [key]: typeof v === 'function' ? v(d[key]) : v }));
+    const setFormData = setField('formData');
+    const setSearch = setField('search');
+    const setItems = setField('items');
+    const setNote = setField('note');
+    const setPaymentOpen = setField('paymentOpen');
+    const setPaymentAmount = setField('paymentAmount');
+    const setPaymentAmountTouched = setField('paymentAmountTouched');
+    const setPaymentAccountType = setField('paymentAccountType');
+    const setSelectedAccountKey = setField('selectedAccountKey');
+    const setPaymentNote = setField('paymentNote');
 
     const [meUser, setMeUser] = useState(null);
     useEffect(() => {
@@ -389,15 +433,6 @@ const DamageStockAdd = () => {
     const [products, setProducts] = useState([]);
     const [stockMap, setStockMap] = useState(null);
 
-    const [search, setSearch] = useState({
-        customer: editingDamage?.customer || '',
-        company: editingDamage?.company || '',
-        category: editingDamage?.category || '',
-        collectedBy: editingDamage?.collectedBy
-            ? `${editingDamage.collectedBy}${editingDamage.collectedByRole ? ` (${editingDamage.collectedByRole})` : ''}`
-            : '',
-        product: '',
-    });
     const updateSearch = (key, value) => setSearch((p) => ({ ...p, [key]: value }));
     const updateForm = (fields) => setFormData((p) => ({ ...p, ...fields }));
 
@@ -447,27 +482,12 @@ const DamageStockAdd = () => {
             .catch(() => setSaveCollected(!checked));
     };
 
-    const [items, setItems] = useState([]);
-    const [note, setNote] = useState(editingDamage?.note || '');
     const [isSaving, setIsSaving] = useState(false);
 
     const showToast = (message, isError = false) => (isError ? toast.error(message) : toast.success(message));
 
     // ---------- Payment (shudhu customer select thakle, optional, default disabled) ----------
-    const savedPay = editingDamage?.payment || null;
     const [investments, setInvestments] = useState([]);
-    const [paymentOpen, setPaymentOpen] = useState(!!savedPay);
-    const [paymentAmount, setPaymentAmount] = useState(savedPay?.amount ?? '');
-    const [paymentAmountTouched, setPaymentAmountTouched] = useState(!!savedPay);
-    const [paymentAccountType, setPaymentAccountType] = useState(savedPay?.method || '');
-    const [selectedAccountKey, setSelectedAccountKey] = useState(() => {
-        if (!savedPay) return '';
-        const a = savedPay.account || {};
-        if (savedPay.method === 'Bank') return `${a.bankName}-${a.accountNumber}-${a.accountBranch}`;
-        if (savedPay.method === 'Mobile Banking') return `${a.accountName}-${a.accountNumber}`;
-        return 'cash';
-    });
-    const [paymentNote, setPaymentNote] = useState(savedPay?.note || '');
     const [accAvailable, setAccAvailable] = useState(null);
 
     useEffect(() => {
@@ -571,13 +591,6 @@ const DamageStockAdd = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // ---------- Edit prefill ----------
-    useEffect(() => {
-        if (editingDamage) {
-            setItems((editingDamage.items || []).map(restoreItem));
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
 
     // ---------- Customer ----------
     const filteredCustomers = customers.filter((c) =>
@@ -901,18 +914,23 @@ const DamageStockAdd = () => {
             return showToast(isEditMode ? 'আপনার Edit করার অনুমতি নেই!' : 'আপনার Add করার অনুমতি নেই!', true);
         }
 
-        if (!formData.date) return showToast('Date is required!', true);
-        if (formData.customerId && !formData.collectedBy) return showToast('Collected By is required!', true);
-        if (items.length === 0) return showToast('Please add at least one product!', true);
-        if (items.some((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0)) {
-            return showToast('Each product must have a valid quantity!', true);
-        }
+        const mark = (id, selector = 'input') => highlightField(document.getElementById(id)?.querySelector(selector));
+        const jump = (id, message, selector) => {
+            showToast(message, true);
+            mark(id, selector);
+        };
+
+        if (!formData.date) return jump('dmg-date', 'Date is required!', 'input, button');
+        if (formData.customerId && !formData.collectedBy) return jump('dmg-collected', 'Collected By is required!', 'input:not([type="checkbox"])');
+        if (items.length === 0) return jump('dmg-product', 'Please add at least one product!');
+        const noQty = items.find((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0);
+        if (noQty) return jump(`dmg-item-${noQty.uniqueId}`, 'Each product must have a valid quantity!');
 
         if (!formData.customerId && stockMap) {
             for (const i of items) {
                 const st = getStock(i);
                 if (st && (Number(i.totalQty) > st.paid || Number(i.freeQty) > st.free)) {
-                    return showToast(`${i.productName}: stock e Main ${st.paid}, Free ${st.free} pcs ache!`, true);
+                    return jump(`dmg-item-${i.uniqueId}`, `${i.productName}: stock e Main ${st.paid}, Free ${st.free} pcs ache!`);
                 }
             }
         }
@@ -921,13 +939,13 @@ const DamageStockAdd = () => {
         let paymentData = null;
         if (formData.customerId && paymentOpen) {
             if (paymentAmount === '' || paymentAmount === null) {
-                return showToast('Payment amount is required! (or close Payment)', true);
+                return jump('dmg-pay-amount', 'Payment amount is required! (or close Payment)');
             }
             if (!paymentAccountType) {
-                return showToast('Please select a payment method! (or close Payment)', true);
+                return jump('dmg-pay-method', 'Please select a payment method! (or close Payment)', 'button');
             }
             if (!selectedAccountInfo) {
-                return showToast('Please select an account! (or close Payment)', true);
+                return jump('dmg-pay-account', 'Please select an account! (or close Payment)', 'button');
             }
             let accInfo = {};
             if (paymentAccountType === 'Bank') {
@@ -944,7 +962,7 @@ const DamageStockAdd = () => {
             } else {
                 accInfo = { accountName: 'Cash' };
             }
-            if (!(await checkCreditLimit(paymentAmount))) return;
+            if (!(await checkCreditLimit(paymentAmount))) return mark('dmg-pay-amount');
 
             // Account e tk ache kina check (edit hole nijer ager payment bad)
             const sameAcc = (a, b) =>
@@ -956,7 +974,7 @@ const DamageStockAdd = () => {
                 available += Number(oldPay.amount) || 0;
             }
             if (roundTo2(paymentAmount) > available) {
-                return showToast(`Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`, true);
+                return jump('dmg-pay-amount', `Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`);
             }
 
             paymentData = {
@@ -1043,6 +1061,7 @@ const DamageStockAdd = () => {
                 throw new Error('Failed');
             }
             await res.json();
+            clearDraft(draftKey);
             showToast(isEditMode ? 'Damage updated successfully!' : 'Damage added successfully!');
             setTimeout(() => navigate('/damage-stock-invoice', { replace: true }), 1000);
         } catch (error) {
@@ -1116,12 +1135,12 @@ const DamageStockAdd = () => {
                                 onPick={(o) => handleSelectCategory(o.raw)}
                             />
 
-                            <div>
+                            <div id="dmg-date">
                                 <span className={labelCls}>Date *</span>
                                 <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                             </div>
 
-                            <div className="relative min-w-0">
+                            <div id="dmg-collected" className="relative min-w-0">
                                 {!isEditMode && formData.customerId && (
                                     <label
                                         className={`absolute right-0 top-0 z-10 inline-flex items-center gap-1.5 text-[11px] font-semibold select-none ${!saveCollected && !formData.collectedById ? 'text-slate-400 cursor-not-allowed' : 'text-brand-700 cursor-pointer'}`}
@@ -1160,7 +1179,7 @@ const DamageStockAdd = () => {
                             </div>
                         </div>
 
-                        <div className="mt-4">
+                        <div id="dmg-product" className="mt-4">
                             <ComboField
                                 label={`Select Product *${formData.company || formData.category ? `  (Filtered by ${[formData.company, formData.category].filter(Boolean).join(' • ')})` : ''}`}
                                 placeholder="Search or select product..."
@@ -1193,7 +1212,7 @@ const DamageStockAdd = () => {
                             const unitLabel = item.unit || 'Pcs';
                             const id = item.uniqueId;
                             return (
-                                <div key={id} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                                <div key={id} id={`dmg-item-${id}`} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
                                     <div className="flex items-start justify-between gap-3 mb-2">
                                         <div className="min-w-0">
                                             <p className="font-bold text-slate-800 truncate">{item.productName}</p>
@@ -1391,7 +1410,7 @@ const DamageStockAdd = () => {
 
                             {paymentOpen && (
                                 <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    <div>
+                                    <div id="dmg-pay-amount">
                                         <label className={labelCls}>
                                             Payment Amount *
                                             {accAvailable !== null && (
@@ -1418,7 +1437,7 @@ const DamageStockAdd = () => {
                                             className={inputCls}
                                         />
                                     </div>
-                                    <div>
+                                    <div id="dmg-pay-method">
                                         <label className={labelCls}>Payment Method *</label>
                                         <SelectBox
                                             value={paymentAccountType}
@@ -1432,7 +1451,7 @@ const DamageStockAdd = () => {
                                             }}
                                         />
                                     </div>
-                                    <div>
+                                    <div id="dmg-pay-account">
                                         <label className={labelCls}>Account *</label>
                                         <SelectBox
                                             value={selectedAccountKey}

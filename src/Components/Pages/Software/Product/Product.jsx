@@ -125,6 +125,12 @@ const Product = () => {
         note: '', isActive: true,
     });
 
+    // editingId এর draft expire হলেও edit mode ফিরে আসবে
+    useEffect(() => {
+        if (formData.editId && !editingId) setEditingId(formData.editId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
     const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -245,6 +251,7 @@ const Product = () => {
     const handleEdit = (product) => {
         if (!canEdit) return showToast('আপনার Edit করার অনুমতি নেই!', 'error');
         setFormData({
+            editId: product._id,
             productName: product.productName || '',
             company: product.company || '',
             companyContact: product.companyContact || '',

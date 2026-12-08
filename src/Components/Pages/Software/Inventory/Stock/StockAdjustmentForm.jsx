@@ -3,6 +3,8 @@ import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaTimes, FaChevronDown } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { DateInput } from '../../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../../Purchase/PurchaseUi';
 import { Card, QtyField } from '../../Purchase/PurchaseFormUi';
@@ -88,25 +90,35 @@ const StockAdjustmentForm = () => {
     const isEditMode = !!(editingAdj || editParamId);
     const editId = editingAdj?._id || editParamId || null;
 
-    const [formData, setFormData] = useState({
-        company: editingAdj?.company || '',
-        companyContact: editingAdj?.phone || '',
-        companyAddress: editingAdj?.address || '',
-        category: editingAdj?.category || '',
-        date: editingAdj?.adjustmentDate || getFormattedToday(),
-    });
+    const draftKey = editId ? `stockAdjForm:${editId}` : 'stockAdjForm:new';
+    const [draft, setDraft] = useDraftState(draftKey, () => ({
+        formData: {
+            company: editingAdj?.company || '',
+            companyContact: editingAdj?.phone || '',
+            companyAddress: editingAdj?.address || '',
+            category: editingAdj?.category || '',
+            date: editingAdj?.adjustmentDate || getFormattedToday(),
+        },
+        companySearch: editingAdj?.company || '',
+        categorySearch: editingAdj?.category || '',
+        items: [],
+        note: editingAdj?.note || '',
+        loaded: false,
+    }));
+    const { formData, companySearch, categorySearch, items, note } = draft;
+    const setField = (key) => (v) => setDraft((d) => ({ ...d, [key]: typeof v === 'function' ? v(d[key]) : v }));
+    const setFormData = setField('formData');
+    const setCompanySearch = setField('companySearch');
+    const setCategorySearch = setField('categorySearch');
+    const setItems = setField('items');
+    const setNote = setField('note');
 
     const [companies, setCompanies] = useState([]);
     const [categories, setCategories] = useState([]);
     const [products, setProducts] = useState([]);
     const [pools, setPools] = useState(null);
 
-    const [companySearch, setCompanySearch] = useState(editingAdj?.company || '');
-    const [categorySearch, setCategorySearch] = useState(editingAdj?.category || '');
     const [productSearch, setProductSearch] = useState('');
-
-    const [items, setItems] = useState([]);
-    const [note, setNote] = useState(editingAdj?.note || '');
     const [isSaving, setIsSaving] = useState(false);
 
     const showToast = (message, isError = false) => (isError ? toast.error(message) : toast.success(message));
@@ -123,7 +135,8 @@ const StockAdjustmentForm = () => {
     }, []);
 
     useEffect(() => {
-        if (editingAdj) {
+        if (editingAdj && !draft.loaded) {
+            setDraft((d) => ({ ...d, loaded: true }));
             setItems(
                 (editingAdj.items || []).map((it, index) => ({
                     uniqueId: `${it.productId || 'item'}-${index}-${Date.now()}`,
@@ -162,6 +175,8 @@ const StockAdjustmentForm = () => {
             .then((d) => {
                 if (!d || !d._id) return;
                 setEditingAdj(d);
+                if (draft.loaded) return;
+                setDraft((prev) => ({ ...prev, loaded: true }));
                 setFormData({
                     company: d.company || '',
                     companyContact: d.phone || '',
@@ -378,13 +393,18 @@ const StockAdjustmentForm = () => {
         }
         if (isEditMode && !editingAdj) return showToast('Adjustment load hocche, ektu wait korun!', true);
 
-        if (!formData.company) return showToast('Company is required!', true);
-        if (!formData.date) return showToast('Date is required!', true);
-        if (items.length === 0) return showToast('Please add at least one product!', true);
-        if (items.some((i) => !i.batchId)) return showToast('Proti product er Stock Invoice select korun!', true);
-        if (items.some((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0)) {
-            return showToast('Each product must have a valid quantity!', true);
-        }
+        const jump = (id, selector, message) => {
+            showToast(message, true);
+            highlightField(document.getElementById(id)?.querySelector(selector));
+        };
+
+        if (!formData.company) return jump('adj-company', 'input', 'Company is required!');
+        if (!formData.date) return jump('adj-date', 'input, button', 'Date is required!');
+        if (items.length === 0) return jump('adj-product', 'input', 'Please add at least one product!');
+        const noBatch = items.find((i) => !i.batchId);
+        if (noBatch) return jump(`adj-batch-${noBatch.uniqueId}`, 'button', 'Proti product er Stock Invoice select korun!');
+        const noQty = items.find((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0);
+        if (noQty) return jump(`adj-qty-${noQty.uniqueId}`, 'input:not([disabled])', 'Each product must have a valid quantity!');
 
         const itemsPayload = items.map((i) => {
             const b = poolMap.get(String(i.batchId));
@@ -444,6 +464,7 @@ const StockAdjustmentForm = () => {
                 return showToast(err.message || 'Failed to save adjustment.', true);
             }
             await res.json();
+            clearDraft(draftKey);
             showToast(isEditMode ? 'Adjustment updated successfully!' : 'Adjustment added successfully!');
             setTimeout(() => navigate('/stock-adjustment', { replace: true }), 1000);
         } catch (error) {
@@ -494,7 +515,7 @@ const StockAdjustmentForm = () => {
                         subtitle="Select company, product and invoice to adjust stock"
                     >
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            <div className="min-w-0">
+                            <div id="adj-company" className="min-w-0">
                                 {isEditMode ? (
                                     <div>
                                         <span className={labelCls}>Company *</span>
@@ -537,13 +558,13 @@ const StockAdjustmentForm = () => {
                                 />
                             </div>
 
-                            <div className="min-w-0">
+                            <div id="adj-date" className="min-w-0">
                                 <span className={labelCls}>Date *</span>
                                 <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                             </div>
                         </div>
 
-                        <div className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
+                        <div id="adj-product" className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
                             {formData.company ? (
                                 <ComboField
                                     label="Select Product *"
@@ -602,7 +623,7 @@ const StockAdjustmentForm = () => {
                                                 </button>
                                             </div>
 
-                                            <div className="mt-3">
+                                            <div id={`adj-batch-${item.uniqueId}`} className="mt-3">
                                                 <label className={labelCls}>Stock Invoice <span className="text-rose-500">*</span></label>
                                                 <SelectBox
                                                     value={item.batchId}
@@ -618,7 +639,7 @@ const StockAdjustmentForm = () => {
                                                 )}
                                             </div>
 
-                                            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                                            <div id={`adj-qty-${item.uniqueId}`} className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
                                                 {qtyBox(item, 'main')}
                                                 {qtyBox(item, 'free')}
                                             </div>

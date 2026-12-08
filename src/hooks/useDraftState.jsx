@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 
 const ENABLED_KEY = "draftAutoSaveEnabled";
 const DATA_PREFIX = "draftData:";
-const TTL_MS = 3 * 60 * 60 * 1000; // ৩ ঘণ্টা (শেষ change থেকে)
+const TTL_MS = 1 * 60 * 60 * 1000; // ১ ঘণ্টা (শেষ change থেকে)
 const EVENT = "draft-toggle-change";
 
 export const isDraftEnabled = () => localStorage.getItem(ENABLED_KEY) === "true";

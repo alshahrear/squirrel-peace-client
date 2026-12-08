@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { FaTimes, FaUserPlus, FaUserEdit, FaEye, FaEyeSlash, FaPlus } from 'react-icons/fa';
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
 import useCan from '../../../../hooks/useCan';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 
 const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
 
@@ -101,13 +102,17 @@ const UserForm = ({
         const emailExists = users.some(
             (u) => u.email?.trim().toLowerCase() === emailInput && u._id !== editingUser?._id
         );
+        const form = e.target;
+
         if (emailExists) {
             showToast('This email already exists!', 'error');
+            highlightField(form.elements.email);
             return;
         }
 
         if (!phoneInput && needPhone) {
             showToast('একই নামের user আগে থেকেই আছে, তাই Phone number দিতে হবে!', 'error');
+            highlightField(form.elements.phone);
             return;
         }
 
@@ -117,12 +122,14 @@ const UserForm = ({
             );
             if (phoneExists) {
                 showToast('This phone number already exists!', 'error');
+                highlightField(form.elements.phone);
                 return;
             }
         }
 
         if ((!isEditing || password.trim()) && !PASSWORD_RULE.test(password)) {
             showToast('Password must be 8-128 characters and include letters and numbers', 'error');
+            highlightField(form.elements.password);
             return;
         }
 

@@ -6,6 +6,7 @@ import {
     FaBalanceScale, FaGift, FaStickyNote, FaTimes, FaEdit, FaSave, FaPlus,
 } from 'react-icons/fa';
 import useCan from '../../../../hooks/useCan';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import { ComboBox, Switch, inputCls } from './ProductUi';
 
 const EMPTY = {
@@ -96,12 +97,14 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
             return;
         }
 
+        const form = e.target;
         const nameInput = formData.productName.trim().toLowerCase();
         const companyName = formData.company.trim().toLowerCase();
         const contactTyped = (formData.companyContact || '').trim();
         const sameNameCompanies = companies.filter((c) => low(c.businessName).trim() === companyName);
         if (!contactTyped && sameNameCompanies.length > 1) {
             if (showToast) showToast('একই নামের একাধিক company আছে, list থেকে phone সহ select করুন!', 'error');
+            highlightField(form.querySelector('input[placeholder="Select or type company"]'));
             return;
         }
         const contactInput = contactTyped || (sameNameCompanies.length === 1 ? (sameNameCompanies[0].contactNumber || '').trim() : '');
@@ -115,11 +118,19 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
         );
         if (isDuplicate) {
             if (showToast) showToast('This product already exists for this company!', 'error');
+            highlightField(form.elements.productName);
             return;
         }
 
         if (hasParent && (!formData.parentUnit?.trim() || !formData.unit?.trim() || parentQtyNum <= 0 || unitQtyNum <= 0)) {
             if (showToast) showToast('Parent Unit, Unit এবং দুইটা Qty দিন!', 'error');
+            const [parentQtyEl, unitQtyEl] = form.querySelectorAll('input[placeholder="Qty"]');
+            highlightField(
+                !formData.parentUnit?.trim() ? form.querySelector('input[placeholder="Parent unit"]')
+                    : parentQtyNum <= 0 ? parentQtyEl
+                        : !formData.unit?.trim() ? form.querySelector('input[placeholder="Select or type unit"]')
+                            : unitQtyEl
+            );
             return;
         }
 
@@ -196,9 +207,12 @@ const ProductForm = ({ formData, setFormData, editingId, setEditingId, fetchProd
                 setTimeout(() => {
                     document.getElementById('product-table-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 150);
+            } else {
+                if (showToast) showToast(data.message || 'Product save হয়নি!', 'error');
             }
         } catch (error) {
             console.error('Error saving product:', error);
+            if (showToast) showToast('Failed to connect to the server.', 'error');
         } finally {
             savingRef.current = false;
             setSaving(false);
