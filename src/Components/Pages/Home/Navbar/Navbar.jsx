@@ -16,7 +16,7 @@ import MobileBottomNav from "./MobileBottomNav";
 import { canAccessPath } from "../../../../hooks/permissionConfig";
 
 // Draft Save Toggle (ডিফল্ট OFF)
-const DraftToggle = ({ compact = false }) => {
+const DraftToggle = () => {
   const [on, setOn] = useState(isDraftEnabled());
 
   useEffect(() => {
@@ -35,7 +35,7 @@ const DraftToggle = ({ compact = false }) => {
       <span className={`relative inline-block w-8 h-[18px] rounded-full transition-colors duration-200 ${on ? "bg-brand-600" : "bg-slate-300"}`}>
         <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 bg-white rounded-full shadow transition-transform duration-200 ${on ? "translate-x-3.5" : ""}`} />
       </span>
-      {!compact && <span className="text-[9px] leading-none font-medium text-slate-500 whitespace-nowrap">Save Draft</span>}
+      <span className="text-[9px] leading-none font-medium text-slate-500 whitespace-nowrap">Save Draft</span>
     </button>
   );
 };
@@ -434,12 +434,7 @@ const Navbar = () => {
 
           {/* Right */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {draftFeatureOn && clientUser && !onLoginPage && (
-              <>
-                <span className="sm:hidden"><DraftToggle compact /></span>
-                <span className="hidden sm:block"><DraftToggle /></span>
-              </>
-            )}
+            {draftFeatureOn && clientUser && !onLoginPage && <DraftToggle />}
 
             {clientUser && !onLoginPage && (
               <NavLink
@@ -471,14 +466,7 @@ const Navbar = () => {
                   <ProfileCard clientUser={clientUser} handleLogout={handleLogout} />
                 </div>
               )
-              : !onLoginPage && (
-                <NavLink
-                  to="/login-client"
-                  className="h-9 px-4 inline-flex items-center rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition"
-                >
-                  Login
-                </NavLink>
-              )}
+              : null}
           </div>
         </div>
       </div>

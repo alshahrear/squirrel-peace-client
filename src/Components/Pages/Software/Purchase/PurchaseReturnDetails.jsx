@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { getPurchaseItemCostPerPcs } from '../../Software/Inventory/Stock/StockBatch';
 import useCan from '../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import toast from 'react-hot-toast';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls } from './PurchaseUi';
@@ -75,15 +77,42 @@ const PurchaseReturnDetails = () => {
     const [loading, setLoading] = useState(true);
     const [selectedInvoice, setSelectedInvoice] = useState(null);
     const [notFound, setNotFound] = useState(false);
-    const [returnInputs, setReturnInputs] = useState([]); // [{ rtUnitQty, rtPcsQty, rtFreeQty }, ...]
-    const [returnPrices, setReturnPrices] = useState([]); // [buyPrice per item, editable for calc only]
-    const [freeReturnInputs, setFreeReturnInputs] = useState([]); // Others Free Product return: [{ rtUnitQty, rtPcsQty }, ...]
-    const [returnNote, setReturnNote] = useState('');
 
     // Return Date (default: আজকের তারিখ, চাইলে পরিবর্তন করা যাবে)
     const getFormattedToday = () =>
         new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const [returnDate, setReturnDate] = useState(getFormattedToday());
+    const draftKey = `purchaseReturnForm:${id}:${editReturnId || 'new'}`;
+    const [draft, setDraft] = useDraftState(draftKey, () => ({
+        ready: false,
+        returnInputs: [],
+        returnPrices: [],
+        freeReturnInputs: [],
+        returnNote: '',
+        returnDate: getFormattedToday(),
+        paymentOpen: false,
+        paymentAmount: '',
+        paymentAmountTouched: false,
+        paymentAccountType: '',
+        selectedAccountKey: '',
+        paymentNote: '',
+    }));
+    const skipPrefill = useRef(draft.ready);
+    const {
+        returnInputs, returnPrices, freeReturnInputs, returnNote, returnDate,
+        paymentOpen, paymentAmount, paymentAmountTouched, paymentAccountType, selectedAccountKey, paymentNote,
+    } = draft;
+    const setField = (key) => (v) => setDraft((d) => ({ ...d, [key]: typeof v === 'function' ? v(d[key]) : v }));
+    const setReturnInputs = setField('returnInputs');
+    const setReturnPrices = setField('returnPrices');
+    const setFreeReturnInputs = setField('freeReturnInputs');
+    const setReturnNote = setField('returnNote');
+    const setReturnDate = setField('returnDate');
+    const setPaymentOpen = setField('paymentOpen');
+    const setPaymentAmount = setField('paymentAmount');
+    const setPaymentAmountTouched = setField('paymentAmountTouched');
+    const setPaymentAccountType = setField('paymentAccountType');
+    const setSelectedAccountKey = setField('selectedAccountKey');
+    const setPaymentNote = setField('paymentNote');
     const returnDateInputRef = useRef(null);
 
     const handleReturnDateChange = (e) => {
@@ -101,12 +130,6 @@ const PurchaseReturnDetails = () => {
 
     // ---------------- Payment (optional, default collapsed) ----------------
     const [investments, setInvestments] = useState([]);
-    const [paymentOpen, setPaymentOpen] = useState(false);
-    const [paymentAmount, setPaymentAmount] = useState('');
-    const [paymentAmountTouched, setPaymentAmountTouched] = useState(false);
-    const [paymentAccountType, setPaymentAccountType] = useState('');
-    const [selectedAccountKey, setSelectedAccountKey] = useState('');
-    const [paymentNote, setPaymentNote] = useState('');
 
     const [submitting, setSubmitting] = useState(false);
     const [stockBatches, setStockBatches] = useState([]);
@@ -138,87 +161,92 @@ const PurchaseReturnDetails = () => {
                 if (data && data._id) {
                     setSelectedInvoice(data);
 
-                    // Edit Mode hole matching return entry theke value prefill korbe
-                    const editingEntry = editReturnId
-                        ? (data.returnHistory || []).find((ret) => ret.returnId === editReturnId)
-                        : null;
-                    setReturnNote(editingEntry?.returnNote || '');
-                    setReturnDate(editingEntry?.returnDate || getFormattedToday());
+                    if (!skipPrefill.current) {
+                        setDraft((d) => ({ ...d, ready: true }));
 
-                    // Edit mode e age payment thakle prefill + open
-                    const savedPay = editingEntry?.payment;
-                    if (savedPay) {
-                        setPaymentOpen(true);
-                        setPaymentAmount(savedPay.amount ?? '');
-                        setPaymentAmountTouched(true);
-                        setPaymentAccountType(savedPay.method || '');
-                        setPaymentNote(savedPay.note || '');
-                        const spa = savedPay.account || {};
-                        if (savedPay.method === 'Bank') {
-                            setSelectedAccountKey(`${spa.bankName}-${spa.accountNumber}-${spa.accountBranch}`);
-                        } else if (savedPay.method === 'Mobile Banking') {
-                            setSelectedAccountKey(`${spa.accountName}-${spa.accountNumber}`);
+                        // Edit Mode hole matching return entry theke value prefill korbe
+                        const editingEntry = editReturnId
+                            ? (data.returnHistory || []).find((ret) => ret.returnId === editReturnId)
+                            : null;
+                        setReturnNote(editingEntry?.returnNote || '');
+                        setReturnDate(editingEntry?.returnDate || getFormattedToday());
+
+                        // Edit mode e age payment thakle prefill + open
+                        const savedPay = editingEntry?.payment;
+                        if (savedPay) {
+                            setPaymentOpen(true);
+                            setPaymentAmount(savedPay.amount ?? '');
+                            setPaymentAmountTouched(true);
+                            setPaymentAccountType(savedPay.method || '');
+                            setPaymentNote(savedPay.note || '');
+                            const spa = savedPay.account || {};
+                            if (savedPay.method === 'Bank') {
+                                setSelectedAccountKey(`${spa.bankName}-${spa.accountNumber}-${spa.accountBranch}`);
+                            } else if (savedPay.method === 'Mobile Banking') {
+                                setSelectedAccountKey(`${spa.accountName}-${spa.accountNumber}`);
+                            } else {
+                                setSelectedAccountKey('cash');
+                            }
                         } else {
-                            setSelectedAccountKey('cash');
+                            setPaymentOpen(false);
+                            setPaymentAmount('');
+                            setPaymentAmountTouched(false);
+                            setPaymentAccountType('');
+                            setSelectedAccountKey('');
+                            setPaymentNote('');
                         }
-                    } else {
-                        setPaymentOpen(false);
-                        setPaymentAmount('');
-                        setPaymentAmountTouched(false);
-                        setPaymentAccountType('');
-                        setSelectedAccountKey('');
-                        setPaymentNote('');
+
+                        setReturnInputs(
+                            (data.items || []).map((item) => {
+                                if (editingEntry) {
+                                    const found = editingEntry.items?.find((it) => it.productId === item.productId);
+                                    if (found) {
+                                        return {
+                                            rtUnitQty: Number(found.returnUnitQty) || 0,
+                                            rtPcsQty: Number(found.returnPcsQty) || 0,
+                                            rtSubQty: Number(found.returnSubQty) || 0,
+                                            rtFreeSubQty: Number(found.returnFreeSubQty) || 0,
+                                            rtFreeUnitQty: Number(found.returnFreeUnitQty) || 0,
+                                            rtFreePcsQty: Number(found.returnFreePcsQty) || 0,
+                                        };
+                                    }
+                                }
+                                return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0, rtFreeUnitQty: 0, rtFreeSubQty: 0, rtFreePcsQty: 0 };
+                            })
+                        );
+
+                        // Cost StockBatch.jsx er central function theke ashche
+                        setReturnPrices(
+                            (data.items || []).map((item) => {
+                                const found = editingEntry?.items?.find((it) => it.productId === item.productId);
+                                const savedQty = Number(found?.returnTotalQty) || 0;
+                                if (found && savedQty > 0) return roundTo2((Number(found.returnAmount) || 0) / savedQty);
+                                return getPurchaseItemCostPerPcs(data, item);
+                            })
+                        );
+
+                        setFreeReturnInputs(
+                            (data.freeItems || []).map((item) => {
+                                if (editingEntry) {
+                                    const found = editingEntry.freeItems?.find((it) => it.productId === item.productId);
+                                    if (found) {
+                                        return {
+                                            rtUnitQty: Number(found.returnUnitQty) || 0,
+                                            rtSubQty: Number(found.returnSubQty) || 0,
+                                            rtPcsQty: Number(found.returnPcsQty) || 0,
+                                        };
+                                    }
+                                }
+                                return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0 };
+                            })
+                        );
+
+
                     }
-
-                    setReturnInputs(
-                        (data.items || []).map((item) => {
-                            if (editingEntry) {
-                                const found = editingEntry.items?.find((it) => it.productId === item.productId);
-                                if (found) {
-                                    return {
-                                        rtUnitQty: Number(found.returnUnitQty) || 0,
-                                        rtPcsQty: Number(found.returnPcsQty) || 0,
-                                        rtSubQty: Number(found.returnSubQty) || 0,
-                                        rtFreeSubQty: Number(found.returnFreeSubQty) || 0,
-                                        rtFreeUnitQty: Number(found.returnFreeUnitQty) || 0,
-                                        rtFreePcsQty: Number(found.returnFreePcsQty) || 0,
-                                    };
-                                }
-                            }
-                            return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0, rtFreeUnitQty: 0, rtFreeSubQty: 0, rtFreePcsQty: 0 };
-                        })
-                    );
-
-                    // Cost StockBatch.jsx er central function theke ashche
-                    setReturnPrices(
-                        (data.items || []).map((item) => {
-                            const found = editingEntry?.items?.find((it) => it.productId === item.productId);
-                            const savedQty = Number(found?.returnTotalQty) || 0;
-                            if (found && savedQty > 0) return roundTo2((Number(found.returnAmount) || 0) / savedQty);
-                            return getPurchaseItemCostPerPcs(data, item);
-                        })
-                    );
-
-                    setFreeReturnInputs(
-                        (data.freeItems || []).map((item) => {
-                            if (editingEntry) {
-                                const found = editingEntry.freeItems?.find((it) => it.productId === item.productId);
-                                if (found) {
-                                    return {
-                                        rtUnitQty: Number(found.returnUnitQty) || 0,
-                                        rtSubQty: Number(found.returnSubQty) || 0,
-                                        rtPcsQty: Number(found.returnPcsQty) || 0,
-                                    };
-                                }
-                            }
-                            return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0 };
-                        })
-                    );
-
-
                 } else {
                     setNotFound(true);
                 }
+                skipPrefill.current = false;
                 setLoading(false);
             })
             .catch((err) => {
@@ -779,6 +807,10 @@ const PurchaseReturnDetails = () => {
             showToast('আপনার Add / Edit / Delete করার অনুমতি নেই!', 'error');
             return;
         }
+        const jump = (selector, message) => {
+            showToast(message, 'error');
+            highlightField(document.querySelector(selector));
+        };
         const overStockItem = selectedInvoice.items.find((item, index) => {
             const split = getStockSplit(item, false);
             return (
@@ -788,18 +820,24 @@ const PurchaseReturnDetails = () => {
         });
         if (overStockItem) {
             const split = getStockSplit(overStockItem, false);
-            showToast(`${overStockItem.productName}: স্টকে মেইন ${split.paid} পিস, ফ্রি ${split.free} পিস আছে, এর বেশি ফেরত দেওয়া যাবে না!`, 'error');
+            jump(
+                `#pr-qty-${selectedInvoice.items.indexOf(overStockItem)} input:not([disabled])`,
+                `${overStockItem.productName}: স্টকে মেইন ${split.paid} পিস, ফ্রি ${split.free} পিস আছে, এর বেশি ফেরত দেওয়া যাবে না!`
+            );
             return;
         }
         const overFreeItem = (selectedInvoice.freeItems || []).find(
             (item, index) => getFreeItemTotalRtQty(index, item) > getStockSplit(item, true).free
         );
         if (overFreeItem) {
-            showToast(`${overFreeItem.productName}: স্টকে ${getStockSplit(overFreeItem, true).free} পিস আছে, এর বেশি ফেরত দেওয়া যাবে না!`, 'error');
+            jump(
+                `#pr-free-${selectedInvoice.freeItems.indexOf(overFreeItem)} input:not([disabled])`,
+                `${overFreeItem.productName}: স্টকে ${getStockSplit(overFreeItem, true).free} পিস আছে, এর বেশি ফেরত দেওয়া যাবে না!`
+            );
             return;
         }
         if (totalReturnPcs <= 0 && totalReturnFreeQty <= 0 && totalReturnFreeItemsQty <= 0) {
-            showToast('ফেরত দেওয়ার জন্য কমপক্ষে ১টি পণ্যের পরিমাণ দিন!', 'error');
+            jump('#pr-qty-0 input:not([disabled])', 'ফেরত দেওয়ার জন্য কমপক্ষে ১টি পণ্যের পরিমাণ দিন!');
             return;
         }
 
@@ -807,19 +845,19 @@ const PurchaseReturnDetails = () => {
         let paymentData = null;
         if (paymentOpen) {
             if (paymentAmount === '' || paymentAmount === null) {
-                showToast('Payment amount is required! (or close Payment)', 'error');
+                jump('#pr-pay-amount input', 'Payment amount is required! (or close Payment)');
                 return;
             }
             if (!(Number(paymentAmount) > 0)) {
-                showToast('Payment amount must be greater than 0! (or close Payment)', 'error');
+                jump('#pr-pay-amount input', 'Payment amount must be greater than 0! (or close Payment)');
                 return;
             }
             if (!paymentAccountType) {
-                showToast('Please select a payment method! (or close Payment)', 'error');
+                jump('#pr-pay-method button', 'Please select a payment method! (or close Payment)');
                 return;
             }
             if (!selectedAccountInfo) {
-                showToast('Please select an account! (or close Payment)', 'error');
+                jump('#pr-pay-account button', 'Please select an account! (or close Payment)');
                 return;
             }
             let accInfo = {};
@@ -937,6 +975,7 @@ const PurchaseReturnDetails = () => {
                     isEditMode ? 'Purchase return successfully updated!' : 'Purchase return successfully added!',
                     'success'
                 );
+                clearDraft(draftKey);
                 setTimeout(() => navigate('/purchase-return'), 900);
             } else {
                 const eb = await response.json().catch(() => ({}));
@@ -1056,7 +1095,7 @@ const PurchaseReturnDetails = () => {
                     const totalRtFreeQty = getTotalRtFreeQty(index, item);
                     const ri = returnInputs[index] || {};
                     return (
-                        <div key={index} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                        <div key={index} id={`pr-item-${index}`} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
                             <div className="flex items-start justify-between gap-3 mb-2">
                                 <div className="min-w-0">
                                     <p className="font-bold text-slate-800">{item.productName}</p>
@@ -1084,7 +1123,7 @@ const PurchaseReturnDetails = () => {
                                 </div>
 
                                 {/* Main RT */}
-                                <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                <div id={`pr-qty-${index}`} className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
                                     <div className="flex flex-wrap justify-between gap-x-1 text-[11px] sm:text-xs mb-1.5">
                                         <span className="font-bold text-brand-700">RT Qty</span>
                                         <span className="text-slate-600">Total <b className="text-orange-600">{totalRtQty}</b> · Remaining <b className="text-brand-700">{remainingQty}</b></span>
@@ -1128,7 +1167,7 @@ const PurchaseReturnDetails = () => {
                                 const totalRtQty = getFreeItemTotalRtQty(index, item);
                                 const fi = freeReturnInputs[index] || {};
                                 return (
-                                    <div key={index} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                                    <div key={index} id={`pr-free-${index}`} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
                                         <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
                                             <div>
                                                 <p className="font-bold text-slate-800">{item.productName}</p>
@@ -1184,7 +1223,7 @@ const PurchaseReturnDetails = () => {
 
                     {paymentOpen && (
                         <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <div>
+                            <div id="pr-pay-amount">
                                 <span className={labelCls}>Payment Amount</span>
                                 <input
                                     type="text"
@@ -1200,7 +1239,7 @@ const PurchaseReturnDetails = () => {
                                     className={inputCls}
                                 />
                             </div>
-                            <div>
+                            <div id="pr-pay-method">
                                 <span className={labelCls}>Payment Method</span>
                                 <SelectBox
                                     value={paymentAccountType}
@@ -1212,7 +1251,7 @@ const PurchaseReturnDetails = () => {
                                     }}
                                 />
                             </div>
-                            <div>
+                            <div id="pr-pay-account">
                                 <span className={labelCls}>Account</span>
                                 <SelectBox
                                     value={selectedAccountKey}

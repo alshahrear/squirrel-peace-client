@@ -6,6 +6,8 @@ import { FaChevronDown } from 'react-icons/fa';
 import { getSaleItemNetPricePerPcs } from '../../Software/Inventory/Stock/StockBatch';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import { DateInput } from '../Product/ProductUi';
 // NOTE: Purchase folder er file gulor path tomar folder structure onujayi thik kore nio
 import { inputCls, labelCls, ComboField } from '../Purchase/PurchaseUi';
@@ -106,17 +108,48 @@ const SalesReturnDetails = () => {
     const [loading, setLoading] = useState(true);
     const [selectedOrder, setSelectedOrder] = useState(null);
     const [notFound, setNotFound] = useState(false);
-    const [returnInputs, setReturnInputs] = useState([]);
-    const [freeReturnInputs, setFreeReturnInputs] = useState([]);
-    const [returnPricesPcs, setReturnPricesPcs] = useState([]);
-    const [returnNote, setReturnNote] = useState('');
 
     const showToast = (message, type = 'success') => (type === 'error' ? toast.error(message) : toast.success(message));
 
     // Return Date
     const getFormattedToday = () =>
         new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const [returnDate, setReturnDate] = useState(getFormattedToday());
+    const draftKey = `salesReturnForm:${id}:${editReturnId || 'new'}`;
+    const [draft, setDraft] = useDraftState(draftKey, () => ({
+        ready: false,
+        returnInputs: [],
+        freeReturnInputs: [],
+        returnPricesPcs: [],
+        returnNote: '',
+        returnDate: getFormattedToday(),
+        collectedBy: { id: '', name: '', role: '' },
+        collectedSearch: '',
+        paymentOpen: false,
+        paymentAmount: '',
+        paymentAmountTouched: false,
+        paymentAccountType: '',
+        selectedAccountKey: '',
+        paymentNote: '',
+    }));
+    const skipPrefill = useRef(draft.ready);
+    const {
+        returnInputs, freeReturnInputs, returnPricesPcs, returnNote, returnDate, collectedBy, collectedSearch,
+        paymentOpen, paymentAmount, paymentAmountTouched, paymentAccountType, selectedAccountKey, paymentNote,
+    } = draft;
+    const setField = (key) => (v) => setDraft((d) => ({ ...d, [key]: typeof v === 'function' ? v(d[key]) : v }));
+    const setReturnInputs = setField('returnInputs');
+    const setFreeReturnInputs = setField('freeReturnInputs');
+    const setReturnPricesPcs = setField('returnPricesPcs');
+    const setReturnNote = setField('returnNote');
+    const setReturnDate = setField('returnDate');
+    const setCollectedBy = setField('collectedBy');
+    const setCollectedSearch = setField('collectedSearch');
+    const setPaymentOpen = setField('paymentOpen');
+    const setPaymentAmount = setField('paymentAmount');
+    const setPaymentAmountTouched = setField('paymentAmountTouched');
+    const setPaymentAccountType = setField('paymentAccountType');
+    const setSelectedAccountKey = setField('selectedAccountKey');
+    const setPaymentNote = setField('paymentNote');
     const handleReturnDateChange = (e) => {
         const rawDate = e.target.value;
         if (rawDate) {
@@ -129,8 +162,6 @@ const SalesReturnDetails = () => {
 
     // Collected By (optional, Delivery Man)
     const [deliveryMen, setDeliveryMen] = useState([]);
-    const [collectedBy, setCollectedBy] = useState({ id: '', name: '', role: '' });
-    const [collectedSearch, setCollectedSearch] = useState('');
     const [meUser, setMeUser] = useState(null);
 
     // ---------- Save Collected By (database এ save থাকবে) ----------
@@ -212,12 +243,6 @@ const SalesReturnDetails = () => {
 
     // ---------------- Payment (optional, default collapsed) ----------------
     const [investments, setInvestments] = useState([]);
-    const [paymentOpen, setPaymentOpen] = useState(false);
-    const [paymentAmount, setPaymentAmount] = useState('');
-    const [paymentAmountTouched, setPaymentAmountTouched] = useState(false);
-    const [paymentAccountType, setPaymentAccountType] = useState('');
-    const [selectedAccountKey, setSelectedAccountKey] = useState('');
-    const [paymentNote, setPaymentNote] = useState('');
     const [accAvailable, setAccAvailable] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
@@ -230,80 +255,85 @@ const SalesReturnDetails = () => {
                 if (data && data._id) {
                     setSelectedOrder(data);
 
-                    const editingEntry = editReturnId
-                        ? (data.returnHistory || []).find((ret) => ret.returnId === editReturnId)
-                        : null;
-                    setReturnNote(editingEntry?.returnNote || '');
-                    setReturnDate(editingEntry?.returnDate || getFormattedToday());
-                    if (editingEntry) {
-                        setCollectedBy({ id: editingEntry.collectedById || '', name: editingEntry.collectedBy || '', role: editingEntry.collectedByRole || '' });
-                        setCollectedSearch(
-                            editingEntry.collectedBy
-                                ? `${editingEntry.collectedBy}${editingEntry.collectedByRole ? ` (${editingEntry.collectedByRole})` : ''}`
-                                : ''
-                        );
-                    }
+                    if (!skipPrefill.current) {
+                        setDraft((d) => ({ ...d, ready: true }));
 
-                    const savedPay = editingEntry?.payment;
-                    if (savedPay) {
-                        setPaymentOpen(true);
-                        setPaymentAmount(savedPay.amount ?? '');
-                        setPaymentAmountTouched(true);
-                        setPaymentAccountType(savedPay.method || '');
-                        setPaymentNote(savedPay.note || '');
-                        const spa = savedPay.account || {};
-                        if (savedPay.method === 'Bank') {
-                            setSelectedAccountKey(`${spa.bankName}-${spa.accountNumber}-${spa.accountBranch}`);
-                        } else if (savedPay.method === 'Mobile Banking') {
-                            setSelectedAccountKey(`${spa.accountName}-${spa.accountNumber}`);
-                        } else {
-                            setSelectedAccountKey('cash');
+                        const editingEntry = editReturnId
+                            ? (data.returnHistory || []).find((ret) => ret.returnId === editReturnId)
+                            : null;
+                        setReturnNote(editingEntry?.returnNote || '');
+                        setReturnDate(editingEntry?.returnDate || getFormattedToday());
+                        if (editingEntry) {
+                            setCollectedBy({ id: editingEntry.collectedById || '', name: editingEntry.collectedBy || '', role: editingEntry.collectedByRole || '' });
+                            setCollectedSearch(
+                                editingEntry.collectedBy
+                                    ? `${editingEntry.collectedBy}${editingEntry.collectedByRole ? ` (${editingEntry.collectedByRole})` : ''}`
+                                    : ''
+                            );
                         }
-                    } else {
-                        setPaymentOpen(false);
-                        setPaymentAmount('');
-                        setPaymentAmountTouched(false);
-                        setPaymentAccountType('');
-                        setSelectedAccountKey('');
-                        setPaymentNote('');
+
+                        const savedPay = editingEntry?.payment;
+                        if (savedPay) {
+                            setPaymentOpen(true);
+                            setPaymentAmount(savedPay.amount ?? '');
+                            setPaymentAmountTouched(true);
+                            setPaymentAccountType(savedPay.method || '');
+                            setPaymentNote(savedPay.note || '');
+                            const spa = savedPay.account || {};
+                            if (savedPay.method === 'Bank') {
+                                setSelectedAccountKey(`${spa.bankName}-${spa.accountNumber}-${spa.accountBranch}`);
+                            } else if (savedPay.method === 'Mobile Banking') {
+                                setSelectedAccountKey(`${spa.accountName}-${spa.accountNumber}`);
+                            } else {
+                                setSelectedAccountKey('cash');
+                            }
+                        } else {
+                            setPaymentOpen(false);
+                            setPaymentAmount('');
+                            setPaymentAmountTouched(false);
+                            setPaymentAccountType('');
+                            setSelectedAccountKey('');
+                            setPaymentNote('');
+                        }
+
+                        setReturnInputs(
+                            (data.items || []).map((item) => {
+                                const found = editingEntry?.items?.find((it) => it.productId === item.productId);
+                                if (found) {
+                                    return {
+                                        rtUnitQty: Number(found.returnUnitQty) || 0,
+                                        rtSubQty: Number(found.returnSubQty) || 0,
+                                        rtPcsQty: Number(found.returnPcsQty) || 0,
+                                        rtFreeUnitQty: Number(found.returnFreeUnitQty) || 0,
+                                        rtFreeSubQty: Number(found.returnFreeSubQty) || 0,
+                                        rtFreePcsQty: Number(found.returnFreePcsQty) || 0,
+                                    };
+                                }
+                                return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0, rtFreeUnitQty: 0, rtFreeSubQty: 0, rtFreePcsQty: 0 };
+                            })
+                        );
+
+                        setFreeReturnInputs(
+                            (data.freeItems || []).map((item) => {
+                                const found = editingEntry?.freeItems?.find((it) => it.productId === item.productId);
+                                if (found) {
+                                    return {
+                                        rtUnitQty: Number(found.returnUnitQty) || 0,
+                                        rtSubQty: Number(found.returnSubQty) || 0,
+                                        rtPcsQty: Number(found.returnPcsQty) || 0,
+                                    };
+                                }
+                                return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0 };
+                            })
+                        );
+
+                        // Sell price StockBatch.jsx er central function theke ashche
+                        setReturnPricesPcs((data.items || []).map((item) => getSaleItemNetPricePerPcs(data, item)));
                     }
-
-                    setReturnInputs(
-                        (data.items || []).map((item) => {
-                            const found = editingEntry?.items?.find((it) => it.productId === item.productId);
-                            if (found) {
-                                return {
-                                    rtUnitQty: Number(found.returnUnitQty) || 0,
-                                    rtSubQty: Number(found.returnSubQty) || 0,
-                                    rtPcsQty: Number(found.returnPcsQty) || 0,
-                                    rtFreeUnitQty: Number(found.returnFreeUnitQty) || 0,
-                                    rtFreeSubQty: Number(found.returnFreeSubQty) || 0,
-                                    rtFreePcsQty: Number(found.returnFreePcsQty) || 0,
-                                };
-                            }
-                            return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0, rtFreeUnitQty: 0, rtFreeSubQty: 0, rtFreePcsQty: 0 };
-                        })
-                    );
-
-                    setFreeReturnInputs(
-                        (data.freeItems || []).map((item) => {
-                            const found = editingEntry?.freeItems?.find((it) => it.productId === item.productId);
-                            if (found) {
-                                return {
-                                    rtUnitQty: Number(found.returnUnitQty) || 0,
-                                    rtSubQty: Number(found.returnSubQty) || 0,
-                                    rtPcsQty: Number(found.returnPcsQty) || 0,
-                                };
-                            }
-                            return { rtUnitQty: 0, rtSubQty: 0, rtPcsQty: 0 };
-                        })
-                    );
-
-                    // Sell price StockBatch.jsx er central function theke ashche
-                    setReturnPricesPcs((data.items || []).map((item) => getSaleItemNetPricePerPcs(data, item)));
                 } else {
                     setNotFound(true);
                 }
+                skipPrefill.current = false;
                 setLoading(false);
             })
             .catch((err) => {
@@ -671,31 +701,38 @@ const SalesReturnDetails = () => {
             showToast(isEditMode ? 'আপনার Edit করার অনুমতি নেই!' : 'আপনার Add করার অনুমতি নেই!', 'error');
             return;
         }
+        const jump = (selector, message) => {
+            showToast(message, 'error');
+            highlightField(document.querySelector(selector));
+        };
         if (!collectedBy.name) {
-            showToast('Collected By is required!', 'error');
+            jump('#sr-collected input', 'Collected By is required!');
             return;
         }
         if (totalReturnPcs <= 0 && totalReturnFreeQty <= 0 && totalReturnFreeItemsQty <= 0) {
-            showToast('Return korar jonno kompokkhe 1 ta product a quantity din!', 'error');
+            jump('#sr-qty-0 input:not([disabled])', 'Return korar jonno kompokkhe 1 ta product a quantity din!');
             return;
         }
 
         let paymentData = null;
         if (paymentOpen) {
             if (paymentAmount === '' || paymentAmount === null) {
-                showToast('Payment amount is required! (or close Payment)', 'error');
+                jump('#sr-pay-amount input', 'Payment amount is required! (or close Payment)');
                 return;
             }
             if (!paymentAccountType) {
-                showToast('Please select a payment method! (or close Payment)', 'error');
+                jump('#sr-pay-method button', 'Please select a payment method! (or close Payment)');
                 return;
             }
             if (!selectedAccountInfo) {
-                showToast('Please select an account! (or close Payment)', 'error');
+                jump('#sr-pay-account button', 'Please select an account! (or close Payment)');
                 return;
             }
             const accInfo = buildAccInfo();
-            if (!(await checkCreditLimit(paymentAmount))) return;
+            if (!(await checkCreditLimit(paymentAmount))) {
+                highlightField(document.querySelector('#sr-pay-amount input'));
+                return;
+            }
 
             // Customer ke return payment dile account e tk ache kina check (edit hole nijer ager payment bad)
             const payAmt = roundTo2(paymentAmount);
@@ -710,7 +747,7 @@ const SalesReturnDetails = () => {
                 }
             }
             if (payAmt > available) {
-                showToast(`Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`, 'error');
+                jump('#sr-pay-amount input', `Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`);
                 return;
             }
 
@@ -826,6 +863,7 @@ const SalesReturnDetails = () => {
 
             if (response.ok) {
                 showToast(isEditMode ? 'Sales return successfully updated!' : 'Sales return successfully added!', 'success');
+                clearDraft(draftKey);
                 setTimeout(() => navigate('/sales-return'), 900);
                 return true;
             }
@@ -930,7 +968,7 @@ const SalesReturnDetails = () => {
                             <span className={labelCls}>Return Date *</span>
                             <DateInput name="returnDate" value={labelToISO(returnDate)} onChange={handleReturnDateChange} placeholder="Select date" />
                         </div>
-                        <div className="relative min-w-0">
+                        <div id="sr-collected" className="relative min-w-0">
                             {!isEditMode && (
                                 <label
                                     className={`absolute right-0 top-0 z-10 inline-flex items-center gap-1.5 text-[11px] font-semibold select-none ${!saveCollected && !collectedBy.name ? 'text-slate-400 cursor-not-allowed' : 'text-brand-700 cursor-pointer'}`}
@@ -1013,7 +1051,7 @@ const SalesReturnDetails = () => {
                                 </div>
 
                                 {/* Main RT */}
-                                <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                <div id={`sr-qty-${index}`} className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
                                     <div className="flex flex-wrap justify-between gap-x-1 text-[11px] sm:text-xs mb-1.5">
                                         <span className="font-bold text-brand-700">RT Qty</span>
                                         <span className="text-slate-600">Total <b className="text-orange-600">{totalRtQty}</b> · Remaining <b className="text-brand-700">{remainingQty}</b></span>
@@ -1112,7 +1150,7 @@ const SalesReturnDetails = () => {
 
                     {paymentOpen && (
                         <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <div>
+                            <div id="sr-pay-amount">
                                 <span className={labelCls}>Payment Amount</span>
                                 <input
                                     type="text"
@@ -1133,7 +1171,7 @@ const SalesReturnDetails = () => {
                                     </p>
                                 )}
                             </div>
-                            <div>
+                            <div id="sr-pay-method">
                                 <span className={labelCls}>Payment Method</span>
                                 <SelectBox
                                     value={paymentAccountType}
@@ -1145,7 +1183,7 @@ const SalesReturnDetails = () => {
                                     }}
                                 />
                             </div>
-                            <div>
+                            <div id="sr-pay-account">
                                 <span className={labelCls}>Account</span>
                                 <SelectBox
                                     value={selectedAccountKey}

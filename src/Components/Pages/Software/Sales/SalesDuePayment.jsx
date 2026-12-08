@@ -6,6 +6,8 @@ import SalesDuePaymentForm from './SalesDuePaymentForm';
 import { calcCustomerBalance } from '../../Software/Contact/Customer/CustomerAccountAc';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
 import { inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
@@ -145,10 +147,10 @@ const SalesDuePayment = () => {
     const [users, setUsers] = useState([]);
     const [bulkReturns, setBulkReturns] = useState([]);
     const [damageReturns, setDamageReturns] = useState([]);
-    const [formData, setFormData] = useState(emptyForm());
+    const [formData, setFormData] = useDraftState('salesDuePaymentForm:new', emptyForm);
     const [formKey, setFormKey] = useState(0);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [isFormOpen, setIsFormOpen] = useDraftState('salesDuePaymentForm:open', false);
     const [loading, setLoading] = useState(true);
     const submitLock = useRef(false);
 
@@ -255,28 +257,32 @@ const SalesDuePayment = () => {
         return { pay: b.net > 0 ? b.net : 0, get: b.net < 0 ? -b.net : 0 };
     })();
 
-    const canPay =
-        !!formData.customer &&
-        !!formData.date &&
-        !!formData.paymentMethod &&
-        !!formData.accountKey &&
-        !!formData.collectedRole &&
-        (roleKey(formData.collectedRole) === 'superadmin' || !!formData.collectedById) &&
-        Number(formData.amount) > 0;
-
     // ---------------- Submit ----------------
+    const mark = (id, selector = 'input') => highlightField(document.getElementById(id)?.querySelector(selector));
+    const jump = (id, message, selector) => {
+        showToast(message, 'error');
+        mark(id, selector);
+    };
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!can.canAdd) {
             showToast('আপনার Add করার অনুমতি নেই!', 'error');
             return;
         }
-        if (submitLock.current || !canPay) return;
+        if (submitLock.current) return;
+
+        if (!formData.collectedRole) return jump('sdp-role', 'Collected By is required!', 'button');
+        if (roleKey(formData.collectedRole) !== 'superadmin' && !formData.collectedById) {
+            return jump('sdp-person', `${formData.collectedRole} Name is required!`);
+        }
+        if (!formData.customer) return jump('sdp-customer', 'Customer is required!');
+        if (!formData.date) return jump('sdp-date', 'Date is required!', 'input, button');
+        if (!formData.paymentMethod) return jump('sdp-method', 'Please select a payment method!', 'button');
 
         const selectedAccountInfo = uniqueAccounts.find((inv) => getAccountKey(inv) === formData.accountKey);
-        if (!selectedAccountInfo) {
-            showToast('Please select an account!', 'error');
-            return;
+        if (!selectedAccountInfo) return jump('sdp-account', 'Please select an account!', 'button');
+        if (!(Number(formData.amount) > 0)) {
+            return jump('sdp-amount', 'Amount is required!', 'input:not([type="checkbox"])');
         }
 
         let paymentAccount = {};
@@ -318,7 +324,7 @@ const SalesDuePayment = () => {
             }
             available = Math.round(available * 100) / 100;
             if (available <= 0 || payAmt > available) {
-                showToast(`Ei account e etoh balance nai! Available: ৳${money(Math.max(available, 0))}`, 'error');
+                jump('sdp-amount', `Ei account e etoh balance nai! Available: ৳${money(Math.max(available, 0))}`, 'input:not([type="checkbox"])');
                 releaseLock();
                 return;
             }
@@ -344,9 +350,10 @@ const SalesDuePayment = () => {
                 const netAfter = Math.round((balance.pay - balance.get - payAmt) * 100) / 100;
                 const getAfter = netAfter < 0 ? -netAfter : 0;
                 if (getAfter > limit) {
-                    showToast(
+                    jump(
+                        'sdp-amount',
                         `Credit limit cross hoye jabe! Limit: ৳${limit}, Total Get hobe: ৳${getAfter}. Pay amount kom din.`,
-                        'error'
+                        'input:not([type="checkbox"])'
                     );
                     releaseLock();
                     return;
@@ -384,6 +391,7 @@ const SalesDuePayment = () => {
             const data = await res.json();
             if (res.ok && data.insertedId) {
                 showToast('Payment added successfully!', 'success');
+                clearDraft('salesDuePaymentForm:new');
                 setFormData(emptyForm());
                 setFormKey((prev) => prev + 1);
                 setIsFormOpen(false);
@@ -590,7 +598,6 @@ const SalesDuePayment = () => {
                         accountTypes={accountTypes}
                         uniqueAccounts={uniqueAccounts}
                         getAccountKey={getAccountKey}
-                        canPay={canPay}
                         dueAmount={formData.type === 'Pay' ? balance.pay : balance.get}
                         roles={roles}
                         users={users}

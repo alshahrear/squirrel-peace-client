@@ -3,6 +3,8 @@ import { FaChevronDown } from 'react-icons/fa';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import useCan from '../../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { DateInput } from '../../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../../Purchase/PurchaseUi';
 import { Card, QtyField } from '../../Purchase/PurchaseFormUi';
@@ -136,29 +138,60 @@ const DamageReturnAdd = () => {
     const isEditMode = !!editing;
     const editId = editing?._id || null;
 
-    const [formData, setFormData] = useState({
-        company: editing?.company || '',
-        companyContact: editing?.phone || '',
-        companyAddress: editing?.address || '',
-        category: editing?.category || '',
-        date: editing?.returnDate || getFormattedToday(),
+    const draftKey = editId ? `damageReturnForm:${editId}` : 'damageReturnForm:new';
+    const [draft, setDraft] = useDraftState(draftKey, () => {
+        const pay = editing?.payment || null;
+        const acc = pay?.account || {};
+        return {
+            formData: {
+                company: editing?.company || '',
+                companyContact: editing?.phone || '',
+                companyAddress: editing?.address || '',
+                category: editing?.category || '',
+                date: editing?.returnDate || getFormattedToday(),
+            },
+            search: {
+                company: editing?.company || '',
+                category: editing?.category || '',
+                product: '',
+            },
+            items: (editing?.items || []).map(restoreItem),
+            note: editing?.note || '',
+            paymentOpen: !!pay,
+            paymentAmount: pay?.amount ?? '',
+            paymentAmountTouched: !!pay,
+            paymentAccountType: pay?.method || '',
+            selectedAccountKey: !pay ? ''
+                : pay.method === 'Bank' ? `${acc.bankName}-${acc.accountNumber}-${acc.accountBranch}`
+                    : pay.method === 'Mobile Banking' ? `${acc.accountName}-${acc.accountNumber}`
+                        : 'cash',
+            paymentNote: pay?.note || '',
+        };
     });
+    const {
+        formData, search, items, note, paymentOpen, paymentAmount,
+        paymentAmountTouched, paymentAccountType, selectedAccountKey, paymentNote,
+    } = draft;
+    const setField = (key) => (v) => setDraft((d) => ({ ...d, [key]: typeof v === 'function' ? v(d[key]) : v }));
+    const setFormData = setField('formData');
+    const setSearch = setField('search');
+    const setItems = setField('items');
+    const setNote = setField('note');
+    const setPaymentOpen = setField('paymentOpen');
+    const setPaymentAmount = setField('paymentAmount');
+    const setPaymentAmountTouched = setField('paymentAmountTouched');
+    const setPaymentAccountType = setField('paymentAccountType');
+    const setSelectedAccountKey = setField('selectedAccountKey');
+    const setPaymentNote = setField('paymentNote');
 
     const [companies, setCompanies] = useState([]);
     const [categories, setCategories] = useState([]);
     const [products, setProducts] = useState([]);
     const [stockList, setStockList] = useState(null);
 
-    const [search, setSearch] = useState({
-        company: editing?.company || '',
-        category: editing?.category || '',
-        product: '',
-    });
     const updateSearch = (key, value) => setSearch((p) => ({ ...p, [key]: value }));
     const updateForm = (fields) => setFormData((p) => ({ ...p, ...fields }));
 
-    const [items, setItems] = useState([]);
-    const [note, setNote] = useState(editing?.note || '');
     const [isSaving, setIsSaving] = useState(false);
 
     const showToast = (message, isError = false) => (isError ? toast.error(message) : toast.success(message));
@@ -295,11 +328,7 @@ const DamageReturnAdd = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // ---------- Edit prefill ----------
-    useEffect(() => {
-        if (editing) setItems((editing.items || []).map(restoreItem));
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    // Edit mode er data uporer draft thekei ashe
 
     // ---------- Company (required) ----------
     const filteredCompanies = companies.filter((c) =>
@@ -485,20 +514,7 @@ const DamageReturnAdd = () => {
     };
 
     // ---------- Payment (optional, default disabled) ----------
-    const savedPay = editing?.payment || null;
     const [investments, setInvestments] = useState([]);
-    const [paymentOpen, setPaymentOpen] = useState(!!savedPay);
-    const [paymentAmount, setPaymentAmount] = useState(savedPay?.amount ?? '');
-    const [paymentAmountTouched, setPaymentAmountTouched] = useState(!!savedPay);
-    const [paymentAccountType, setPaymentAccountType] = useState(savedPay?.method || '');
-    const [selectedAccountKey, setSelectedAccountKey] = useState(() => {
-        if (!savedPay) return '';
-        const a = savedPay.account || {};
-        if (savedPay.method === 'Bank') return `${a.bankName}-${a.accountNumber}-${a.accountBranch}`;
-        if (savedPay.method === 'Mobile Banking') return `${a.accountName}-${a.accountNumber}`;
-        return 'cash';
-    });
-    const [paymentNote, setPaymentNote] = useState(savedPay?.note || '');
 
     useEffect(() => {
         fetch('http://localhost:5000/investment')
@@ -536,30 +552,34 @@ const DamageReturnAdd = () => {
             return showToast(isEditMode ? 'আপনার Edit করার অনুমতি নেই!' : 'আপনার Add করার অনুমতি নেই!', true);
         }
 
-        if (!formData.company) return showToast('Company is required!', true);
-        if (!formData.date) return showToast('Date is required!', true);
-        if (items.length === 0) return showToast('Please add at least one product!', true);
-        if (items.some((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0)) {
-            return showToast('Each product must have a valid quantity!', true);
-        }
+        const jump = (id, message, selector = 'input') => {
+            showToast(message, true);
+            highlightField(document.getElementById(id)?.querySelector(selector));
+        };
+
+        if (!formData.company) return jump('dr-company', 'Company is required!');
+        if (!formData.date) return jump('dr-date', 'Date is required!', 'input, button');
+        if (items.length === 0) return jump('dr-product', 'Please add at least one product!');
+        const noQty = items.find((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0);
+        if (noQty) return jump(`dr-item-${noQty.uniqueId}`, 'Each product must have a valid quantity!');
         if (!stockList) return showToast('Stock is loading, please wait...', true);
 
         for (const i of items) {
             const msg = checkStock(i);
-            if (msg) return showToast(`${i.productName}: ${msg}`, true);
+            if (msg) return jump(`dr-item-${i.uniqueId}`, `${i.productName}: ${msg}`);
         }
 
         // ---------- Payment validation (shudhu Payment open thakle) ----------
         let paymentData = null;
         if (paymentOpen) {
             if (paymentAmount === '' || paymentAmount === null) {
-                return showToast('Payment amount is required! (or close Payment)', true);
+                return jump('dr-pay-amount', 'Payment amount is required! (or close Payment)');
             }
             if (!paymentAccountType) {
-                return showToast('Please select a payment method! (or close Payment)', true);
+                return jump('dr-pay-method', 'Please select a payment method! (or close Payment)', 'button');
             }
             if (!selectedAccountInfo) {
-                return showToast('Please select an account! (or close Payment)', true);
+                return jump('dr-pay-account', 'Please select an account! (or close Payment)', 'button');
             }
             let accInfo = {};
             if (paymentAccountType === 'Bank') {
@@ -641,6 +661,7 @@ const DamageReturnAdd = () => {
                 return showToast(eb.message || 'Failed to save damage return. Try again.', true);
             }
             await res.json();
+            clearDraft(draftKey);
             showToast(isEditMode ? 'Damage return updated successfully!' : 'Damage return added successfully!');
             setTimeout(
                 () => navigate('/damage-return-invoice', { replace: true }),
@@ -678,26 +699,28 @@ const DamageReturnAdd = () => {
                         subtitle="Select company and damaged products to return"
                     >
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            <Combo
-                                label="Company *"
-                                placeholder="Search or select company..."
-                                value={search.company}
-                                options={filteredCompanies.map((c) => ({
-                                    key: c._id,
-                                    title: c.businessName,
-                                    sub: `📞 ${c.contactNumber || ''} | 📍 ${c.address || ''}`,
-                                    raw: c,
-                                }))}
-                                onType={(text) => {
-                                    updateSearch('company', text);
-                                    if (formData.company) {
-                                        setItems([]);
-                                        updateForm({ company: '', companyContact: '', companyAddress: '' });
-                                    }
-                                }}
-                                onClear={handleClearCompany}
-                                onPick={(o) => handleSelectCompany(o.raw)}
-                            />
+                            <div id="dr-company" className="min-w-0">
+                                <Combo
+                                    label="Company *"
+                                    placeholder="Search or select company..."
+                                    value={search.company}
+                                    options={filteredCompanies.map((c) => ({
+                                        key: c._id,
+                                        title: c.businessName,
+                                        sub: `📞 ${c.contactNumber || ''} | 📍 ${c.address || ''}`,
+                                        raw: c,
+                                    }))}
+                                    onType={(text) => {
+                                        updateSearch('company', text);
+                                        if (formData.company) {
+                                            setItems([]);
+                                            updateForm({ company: '', companyContact: '', companyAddress: '' });
+                                        }
+                                    }}
+                                    onClear={handleClearCompany}
+                                    onPick={(o) => handleSelectCompany(o.raw)}
+                                />
+                            </div>
 
                             <Combo
                                 label="Filter by Category"
@@ -712,13 +735,13 @@ const DamageReturnAdd = () => {
                                 onPick={(o) => handleSelectCategory(o.raw)}
                             />
 
-                            <div>
+                            <div id="dr-date">
                                 <span className={labelCls}>Date *</span>
                                 <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                             </div>
                         </div>
 
-                        <div className="mt-4">
+                        <div id="dr-product" className="mt-4">
                             <Combo
                                 label="Select Product *"
                                 hint={formData.company ? '(Damage stock products of this company)' : ''}
@@ -753,7 +776,7 @@ const DamageReturnAdd = () => {
                             const borrow = calcBorrow(item);
                             const rowTotal = getRowTotal(item);
                             return (
-                                <div key={id} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
+                                <div key={id} id={`dr-item-${id}`} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
                                     <div className="flex items-start justify-between gap-3 mb-2">
                                         <div className="min-w-0">
                                             <p className="font-bold text-slate-800 truncate">{item.productName}</p>
@@ -868,7 +891,7 @@ const DamageReturnAdd = () => {
 
                         {paymentOpen && (
                             <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div>
+                                <div id="dr-pay-amount">
                                     <label className={labelCls}>Payment Amount *</label>
                                     <input
                                         type="text"
@@ -884,7 +907,7 @@ const DamageReturnAdd = () => {
                                         className={inputCls}
                                     />
                                 </div>
-                                <div>
+                                <div id="dr-pay-method">
                                     <label className={labelCls}>Payment Method *</label>
                                     <SelectBox
                                         value={paymentAccountType}
@@ -898,7 +921,7 @@ const DamageReturnAdd = () => {
                                         }}
                                     />
                                 </div>
-                                <div>
+                                <div id="dr-pay-account">
                                     <label className={labelCls}>Account *</label>
                                     <SelectBox
                                         value={selectedAccountKey}

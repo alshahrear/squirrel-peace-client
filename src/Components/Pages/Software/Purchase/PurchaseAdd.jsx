@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import PurchaseForm from "./PurchaseForm";
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import { fetchCompanyBalance } from '../../Software/Contact/Company/CompanyAccountAc';
 import useCan from '../../../../hooks/useCan';
 import hotToast from 'react-hot-toast';
@@ -25,6 +26,10 @@ const QTY_FIELDS = ['unitQty', 'subQty', 'pcsQty', 'freeUnitQty', 'freeSubQty', 
 // Toast helper
 const toastErr = (message) => hotToast.error(message);
 const toastOk = (message) => hotToast.success(message);
+const jump = (id, message, selector = 'input') => {
+    toastErr(message);
+    setTimeout(() => highlightField(document.getElementById(id)?.querySelector(selector)), 100);
+};
 
 const PurchaseAddInner = () => {
     const navigate = useNavigate();
@@ -61,32 +66,37 @@ const PurchaseAddInner = () => {
     const denyPurchaseToast = () => toastErr('আপনার Add / Edit / Delete করার অনুমতি নেই!');
 
     // Draft key: নতুন Purchase আর Edit/Receive এর draft আলাদা থাকবে
-    const draftPrefix = editingPurchase ? `purchaseEdit:${editingPurchase._id}` : 'purchaseNew';
-    const clearPurchaseDrafts = () => {
-        ['items', 'overallAmount', 'overallType', 'adjText', 'adjAmount', 'adjType', 'note', 'form', 'companySearch', 'categorySearch', 'freeItems', 'freeFilter', 'freeSearch', 'returnItems', 'returnFilter', 'returnSearch', 'damageItems', 'damageFilter', 'damageSearch']
-            .forEach((k) => clearDraft(`${draftPrefix}:${k}`));
+    const draftMode = isReturnOnly ? 'return' : location.state?.mode || 'edit';
+    const draftPrefix = editingPurchase ? `purchaseEdit:${draftMode}:${editingPurchase._id}` : 'purchaseNew';
+    const clearPurchaseDrafts = (prefix = draftPrefix) => {
+        ['items', 'overallAmount', 'overallType', 'adjText', 'adjAmount', 'adjType', 'note', 'form', 'companySearch', 'categorySearch', 'freeItems', 'freeFilter', 'freeSearch', 'returnItems', 'returnFilter', 'returnSearch', 'damageItems', 'damageFilter', 'damageSearch',
+            'loaded', 'payAmount', 'payTouched', 'payManual', 'paySkipped', 'payType', 'payKey', 'payNote', 'receiveDate', 'freeOpen', 'returnOpen', 'returnAdjust', 'damageOpen', 'damageAdjust', 'usePrev']
+            .forEach((k) => clearDraft(`${prefix}:${k}`));
     };
+    const [draftLoaded, setDraftLoaded] = useDraftState(`${draftPrefix}:loaded`, false);
 
     // ---------------- Payment / Receive States ----------------
     const [investments, setInvestments] = useState([]);
-    const [paymentAmount, setPaymentAmount] = useState(hasPriorPayment ? editingPurchase.paidAmount : '');
-    const [paymentAmountTouched, setPaymentAmountTouched] = useState(hasPriorPayment);
+    const [paymentAmount, setPaymentAmount] = useDraftState(`${draftPrefix}:payAmount`, hasPriorPayment ? editingPurchase.paidAmount : '');
+    const [paymentAmountTouched, setPaymentAmountTouched] = useDraftState(`${draftPrefix}:payTouched`, hasPriorPayment);
     // Purchase-stage edit এ ইউজার নিজে হাতে Payment Amount বদলেছে কিনা
-    const [paymentManual, setPaymentManual] = useState(false);
+    const [paymentManual, setPaymentManual] = useDraftState(`${draftPrefix}:payManual`, false);
     // Purchase er somoy payment skip kora hoyeche kina
-    const [paymentSkipped, setPaymentSkipped] = useState(
+    const [paymentSkipped, setPaymentSkipped] = useDraftState(
+        `${draftPrefix}:paySkipped`,
         !!editingPurchase && isPurchaseStage && !hasPriorPayment
     );
-    const [paymentAccountType, setPaymentAccountType] = useState('');
-    const [selectedAccountKey, setSelectedAccountKey] = useState('');
-    const [paymentNote, setPaymentNote] = useState('');
+    const [paymentAccountType, setPaymentAccountType] = useDraftState(`${draftPrefix}:payType`, '');
+    const [selectedAccountKey, setSelectedAccountKey] = useDraftState(`${draftPrefix}:payKey`, '');
+    const [paymentNote, setPaymentNote] = useDraftState(`${draftPrefix}:payNote`, '');
     const [isReceiving, setIsReceiving] = useState(false);
     const submitLock = useRef(false);
 
     // Receive Date (default: ajker date, edit korle ager receive date)
     const formatDisplayDate = (d) =>
         d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const [receiveDateValue, setReceiveDateValue] = useState(
+    const [receiveDateValue, setReceiveDateValue] = useDraftState(
+        `${draftPrefix}:receiveDate`,
         editingPurchase?.receiveDate || formatDisplayDate(new Date())
     );
     const receiveDateInputRef = useRef(null);
@@ -172,7 +182,7 @@ const PurchaseAddInner = () => {
     const [orderNote, setOrderNote] = useDraftState(`${draftPrefix}:note`, '');
 
     // ---------------- Others Free Product States ----------------
-    const [freeProductOpen, setFreeProductOpen] = useState(false);
+    const [freeProductOpen, setFreeProductOpen] = useDraftState(`${draftPrefix}:freeOpen`, false);
     const [freeProductItems, setFreeProductItems] = useDraftState(`${draftPrefix}:freeItems`, []);
     const [freeCategories, setFreeCategories] = useState([]);
     const [freeProducts, setFreeProducts] = useState([]);
@@ -180,18 +190,18 @@ const PurchaseAddInner = () => {
     const [freeSearch, setFreeSearch] = useDraftState(`${draftPrefix}:freeSearch`, { category: '', product: '' });
 
     // ---------------- Return Product States ----------------
-    const [returnProductOpen, setReturnProductOpen] = useState(false);
+    const [returnProductOpen, setReturnProductOpen] = useDraftState(`${draftPrefix}:returnOpen`, false);
     const [returnItems, setReturnItems] = useDraftState(`${draftPrefix}:returnItems`, []);
     const [returnFilter, setReturnFilter] = useDraftState(`${draftPrefix}:returnFilter`, { category: '' });
     const [returnSearch, setReturnSearch] = useDraftState(`${draftPrefix}:returnSearch`, { category: '', product: '' });
-    const [addReturnToAdjustment, setAddReturnToAdjustment] = useState(false);
+    const [addReturnToAdjustment, setAddReturnToAdjustment] = useDraftState(`${draftPrefix}:returnAdjust`, false);
 
     // ---------------- Damage Product States ----------------
-    const [damageProductOpen, setDamageProductOpen] = useState(false);
+    const [damageProductOpen, setDamageProductOpen] = useDraftState(`${draftPrefix}:damageOpen`, false);
     const [damageItems, setDamageItems] = useDraftState(`${draftPrefix}:damageItems`, []);
     const [damageFilter, setDamageFilter] = useDraftState(`${draftPrefix}:damageFilter`, { category: '' });
     const [damageSearch, setDamageSearch] = useDraftState(`${draftPrefix}:damageSearch`, { category: '', product: '' });
-    const [addDamageToAdjustment, setAddDamageToAdjustment] = useState(false);
+    const [addDamageToAdjustment, setAddDamageToAdjustment] = useDraftState(`${draftPrefix}:damageAdjust`, false);
 
     const damageKey = (name, company, phone) =>
         `${(name || '').toString().trim().toLowerCase()}|${(company || '').toString().trim().toLowerCase()}|${(phone || '').toString().trim().toLowerCase()}`;
@@ -303,7 +313,7 @@ const PurchaseAddInner = () => {
 
     // ---------------- Previous Due / Get (Company Account theke) ----------------
     const [prevBalance, setPrevBalance] = useState({ amount: 0, type: '' }); // type: 'Due' | 'Get' | ''
-    const [usePrevBalance, setUsePrevBalance] = useState(false);
+    const [usePrevBalance, setUsePrevBalance] = useDraftState(`${draftPrefix}:usePrev`, false);
     useEffect(() => {
         const company = (purchaseFormData.company || '').toString().trim();
         if (!company) {
@@ -369,7 +379,8 @@ const PurchaseAddInner = () => {
     };
 
     useEffect(() => {
-        if (editingPurchase) {
+        if (editingPurchase && !draftLoaded) {
+            setDraftLoaded(true);
             const mappedItems = (itemsSource.items || []).map((item, index) => {
                 const qtyNum = Number(item.unitQty ?? item.qty) || 0;
                 const pcsQtyNum = Number(item.pcsQty) || 0;
@@ -1350,7 +1361,9 @@ const PurchaseAddInner = () => {
                 (i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0
             );
             if (badRet) {
-                toastErr('Each return product must have a valid quantity!');
+                const bad = returnItems.find((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0);
+                setReturnProductOpen(true);
+                jump(`pur-adj-${bad.uniqueId}`, 'Each return product must have a valid quantity!', 'input[inputmode="numeric"]');
                 return;
             }
             const useAdj = addReturnToAdjustment && returnTotalValue > 0;
@@ -1383,34 +1396,38 @@ const PurchaseAddInner = () => {
         }
 
         // ---------------- Validation ----------------
-        if (!purchaseFormData.company) return toastErr('Company is required!');
-        if (!purchaseFormData.date) return toastErr('Date is required!');
+        if (!purchaseFormData.company) return jump('pur-company', 'Company is required!');
+        if (!purchaseFormData.date) return jump('pur-date', 'Date is required!', 'input, button');
         if (purchaseItems.length === 0 && freeProductItems.length === 0) {
-            return toastErr('Please add at least one product!');
+            return jump('pur-product', 'Please add at least one product!');
         }
 
-        const hasInvalidQty = purchaseItems.some(
+        const badItem = purchaseItems.find(
             (item) => (Number(item.totalQty) || 0) <= 0 && (Number(item.freeQty) || 0) <= 0
         );
-        if (hasInvalidQty) return toastErr('Each product must have a valid quantity (Unit/PCS/Free)!');
+        if (badItem) return jump(`pur-item-${badItem.uniqueId}`, 'Each product must have a valid quantity (Unit/PCS/Free)!', 'input[inputmode="numeric"]');
 
-        const hasInvalidFreeQty = freeProductItems.some((item) => (Number(item.totalQty) || 0) <= 0);
-        if (hasInvalidFreeQty) return toastErr('Each free product must have a valid quantity (greater than 0)!');
+        const badFree = freeProductItems.find((item) => (Number(item.totalQty) || 0) <= 0);
+        if (badFree) {
+            setFreeProductOpen(true);
+            return jump(`pur-free-${badFree.uniqueId}`, 'Each free product must have a valid quantity (greater than 0)!', 'input[inputmode="numeric"]');
+        }
 
         let receivedPaymentData = {};
         if (isPurchaseStage && !isOrderEdit && !paymentSkipped) {
             if (paymentAmount === '' || paymentAmount === null) {
-                return toastErr('Payment amount is required! (or Skip payment)');
+                return jump('pur-pay-amount', 'Payment amount is required! (or Skip payment)');
             }
             if (!(Number(paymentAmount) > 0)) {
-                return toastErr(
+                return jump(
+                    'pur-pay-amount',
                     payableAmount < 0
                         ? 'Company payment must be greater than 0! (or Skip payment)'
                         : 'Payment amount must be greater than 0! (or Skip payment)'
                 );
             }
-            if (!paymentAccountType) return toastErr('Please select a payment method! (or Skip payment)');
-            if (!selectedAccountInfo) return toastErr('Please select an account! (or Skip payment)');
+            if (!paymentAccountType) return jump('pur-pay-method', 'Please select a payment method! (or Skip payment)', 'select');
+            if (!selectedAccountInfo) return jump('pur-pay-account', 'Please select an account! (or Skip payment)', 'select');
 
             receivedPaymentData = {
                 paidAmount: roundTo2(paymentAmount),
@@ -1420,10 +1437,10 @@ const PurchaseAddInner = () => {
             };
         }
         if (isReceivedEdit) {
-            if (paymentAmount === '' || paymentAmount === null) return toastErr('Payment amount is required!');
-            if (Number(paymentAmount) < 0) return toastErr('Payment amount cannot be negative!');
-            if (!paymentAccountType) return toastErr('Please select a payment method!');
-            if (!selectedAccountInfo) return toastErr('Please select an account!');
+            if (paymentAmount === '' || paymentAmount === null) return jump('pur-pay-amount', 'Payment amount is required!');
+            if (Number(paymentAmount) < 0) return jump('pur-pay-amount', 'Payment amount cannot be negative!');
+            if (!paymentAccountType) return jump('pur-pay-method', 'Please select a payment method!', 'select');
+            if (!selectedAccountInfo) return jump('pur-pay-account', 'Please select an account!', 'select');
 
             receivedPaymentData = {
                 paidAmount: roundTo2(paymentAmount),
@@ -1437,7 +1454,7 @@ const PurchaseAddInner = () => {
         if (receivedPaymentData.paidAmount > 0 && receivedPaymentData.paymentAccount && payableAmount >= 0) {
             const available = await getAccountAvailable(receivedPaymentData.paymentAccount, editId);
             if (receivedPaymentData.paidAmount > available) {
-                return toastErr(`Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`);
+                return jump('pur-pay-amount', `Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`);
             }
         }
         // ---------------- Validation End ----------------
@@ -1512,6 +1529,7 @@ const PurchaseAddInner = () => {
                     },
                 };
                 clearPurchaseDrafts();
+                clearPurchaseDrafts(`purchaseEdit:receive:${editingPurchase._id}`);
                 navigate('/add-purchase', {
                     replace: true,
                     state: { purchase: editedPurchase, mode: 'receive', fromOrderEdit: true },
@@ -1592,10 +1610,10 @@ const PurchaseAddInner = () => {
         if (isReceiving) return;
 
         // ---------------- Validation ----------------
-        if (paymentAmount === '' || paymentAmount === null) return toastErr('Payment amount is required!');
-        if (Number(paymentAmount) < 0) return toastErr('Payment amount cannot be negative!');
-        if (!paymentAccountType) return toastErr('Please select a payment method!');
-        if (!selectedAccountInfo) return toastErr('Please select an account!');
+        if (paymentAmount === '' || paymentAmount === null) return jump('pur-pay-amount', 'Payment amount is required!');
+        if (Number(paymentAmount) < 0) return jump('pur-pay-amount', 'Payment amount cannot be negative!');
+        if (!paymentAccountType) return jump('pur-pay-method', 'Please select a payment method!', 'select');
+        if (!selectedAccountInfo) return jump('pur-pay-account', 'Please select an account!', 'select');
 
         const accountInfo = buildAccountInfo();
         const itemsPayload = buildItemsPayload(false);
@@ -1603,7 +1621,7 @@ const PurchaseAddInner = () => {
         if (payableAmount >= 0 && roundTo2(paymentAmount) > 0) {
             const available = await getAccountAvailable(accountInfo, editId);
             if (roundTo2(paymentAmount) > available) {
-                return toastErr(`Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`);
+                return jump('pur-pay-amount', `Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`);
             }
         }
 

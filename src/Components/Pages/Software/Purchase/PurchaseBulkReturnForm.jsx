@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useCan from '../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import toast from 'react-hot-toast';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from './PurchaseUi';
@@ -81,48 +83,89 @@ const PurchaseBulkReturnForm = () => {
     const { canAdd: canAddBulk, canEdit: canEditBulk } = useCan('purchase_bulk_return');
     const editId = editingReturn?._id || null;
 
-    const [formData, setFormData] = useState({
-        company: editingReturn?.company || '',
-        companyContact: editingReturn?.phone || '',
-        companyAddress: editingReturn?.address || '',
-        category: editingReturn?.category || '',
-        date: editingReturn?.returnDate || getFormattedToday(),
+    const draftKey = editId ? `bulkReturnForm:${editId}` : 'bulkReturnForm:new';
+    const [draft, setDraft] = useDraftState(draftKey, () => {
+        const pay = editingReturn?.payment || null;
+        const acc = pay?.account || {};
+        return {
+            formData: {
+                company: editingReturn?.company || '',
+                companyContact: editingReturn?.phone || '',
+                companyAddress: editingReturn?.address || '',
+                category: editingReturn?.category || '',
+                date: editingReturn?.returnDate || getFormattedToday(),
+            },
+            companySearch: editingReturn?.company || '',
+            categorySearch: editingReturn?.category || '',
+            items: (editingReturn?.items || []).map((it, index) => ({
+                uniqueId: `${it.productId || 'item'}-${index}-${Date.now()}`,
+                _id: it.productId,
+                productName: it.productName,
+                company: it.company || editingReturn.company || '',
+                companyContact: it.companyContact || editingReturn.phone || '',
+                buyPrice: Number(it.buyPrice) || 0,
+                sellPrice: Number(it.sellPrice) || 0,
+                unit: it.unit || 'Pcs',
+                parentMode: it.parentMode === true,
+                subUnit: it.subUnit || '',
+                pcsPerUnit: Number(it.pcsPerUnit) || 1,
+                pcsPerSub: Number(it.pcsPerSub) || 0,
+                unitQty: Number(it.unitQty) || '',
+                subQty: Number(it.subQty) || '',
+                pcsQty: Number(it.pcsQty) || '',
+                freeUnitQty: Number(it.freeUnitQty) || '',
+                freeSubQty: Number(it.freeSubQty) || '',
+                freePcsQty: Number(it.freePcsQty) || '',
+                totalQty: Number(it.totalPcs) || 0,
+                freeQty: Number(it.freeTotalQty) || 0,
+                borrowMain: it.borrowMain === true,
+                borrowFree: it.borrowFree === true,
+            })),
+            note: editingReturn?.note || '',
+            paymentOpen: !!pay,
+            paymentAmount: pay?.amount ?? '',
+            paymentAmountTouched: !!pay,
+            paymentAccountType: pay?.method || '',
+            selectedAccountKey: !pay ? ''
+                : pay.method === 'Bank' ? `${acc.bankName}-${acc.accountNumber}-${acc.accountBranch}`
+                    : pay.method === 'Mobile Banking' ? `${acc.accountName}-${acc.accountNumber}`
+                        : 'cash',
+            paymentNote: pay?.note || '',
+        };
     });
+    const {
+        formData, companySearch, categorySearch, items, note, paymentOpen, paymentAmount,
+        paymentAmountTouched, paymentAccountType, selectedAccountKey, paymentNote,
+    } = draft;
+    const setField = (key) => (v) => setDraft((d) => ({ ...d, [key]: typeof v === 'function' ? v(d[key]) : v }));
+    const setFormData = setField('formData');
+    const setCompanySearch = setField('companySearch');
+    const setCategorySearch = setField('categorySearch');
+    const setItems = setField('items');
+    const setNote = setField('note');
+    const setPaymentOpen = setField('paymentOpen');
+    const setPaymentAmount = setField('paymentAmount');
+    const setPaymentAmountTouched = setField('paymentAmountTouched');
+    const setPaymentAccountType = setField('paymentAccountType');
+    const setSelectedAccountKey = setField('selectedAccountKey');
+    const setPaymentNote = setField('paymentNote');
 
     const [companies, setCompanies] = useState([]);
     const [categories, setCategories] = useState([]);
     const [products, setProducts] = useState([]);
 
-    const [companySearch, setCompanySearch] = useState(editingReturn?.company || '');
-    const [categorySearch, setCategorySearch] = useState(editingReturn?.category || '');
     const [productSearch, setProductSearch] = useState('');
 
     const [isCompanyOpen, setIsCompanyOpen] = useState(false);
     const [isCategoryOpen, setIsCategoryOpen] = useState(false);
     const [isProductOpen, setIsProductOpen] = useState(false);
 
-    const [items, setItems] = useState([]);
-    const [note, setNote] = useState(editingReturn?.note || '');
-
     const setToast = () => { };
     const [isSaving, setIsSaving] = useState(false);
     const [stockMap, setStockMap] = useState(null);
 
     // ---------------- Payment (optional, default collapsed) ----------------
-    const savedPay = editingReturn?.payment || null;
     const [investments, setInvestments] = useState([]);
-    const [paymentOpen, setPaymentOpen] = useState(!!savedPay);
-    const [paymentAmount, setPaymentAmount] = useState(savedPay?.amount ?? '');
-    const [paymentAmountTouched, setPaymentAmountTouched] = useState(!!savedPay);
-    const [paymentAccountType, setPaymentAccountType] = useState(savedPay?.method || '');
-    const [selectedAccountKey, setSelectedAccountKey] = useState(() => {
-        if (!savedPay) return '';
-        const a = savedPay.account || {};
-        if (savedPay.method === 'Bank') return `${a.bankName}-${a.accountNumber}-${a.accountBranch}`;
-        if (savedPay.method === 'Mobile Banking') return `${a.accountName}-${a.accountNumber}`;
-        return 'cash';
-    });
-    const [paymentNote, setPaymentNote] = useState(savedPay?.note || '');
 
     useEffect(() => {
         fetch('http://localhost:5000/investment')
@@ -162,37 +205,7 @@ const PurchaseBulkReturnForm = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // ---------- Edit mode prefill ----------
-    useEffect(() => {
-        if (editingReturn) {
-            const mapped = (editingReturn.items || []).map((it, index) => ({
-                uniqueId: `${it.productId || 'item'}-${index}-${Date.now()}`,
-                _id: it.productId,
-                productName: it.productName,
-                company: it.company || editingReturn.company || '',
-                companyContact: it.companyContact || editingReturn.phone || '',
-                buyPrice: Number(it.buyPrice) || 0,
-                sellPrice: Number(it.sellPrice) || 0,
-                unit: it.unit || 'Pcs',
-                parentMode: it.parentMode === true,
-                subUnit: it.subUnit || '',
-                pcsPerUnit: Number(it.pcsPerUnit) || 1,
-                pcsPerSub: Number(it.pcsPerSub) || 0,
-                unitQty: Number(it.unitQty) || '',
-                subQty: Number(it.subQty) || '',
-                pcsQty: Number(it.pcsQty) || '',
-                freeUnitQty: Number(it.freeUnitQty) || '',
-                freeSubQty: Number(it.freeSubQty) || '',
-                freePcsQty: Number(it.freePcsQty) || '',
-                totalQty: Number(it.totalPcs) || 0,
-                freeQty: Number(it.freeTotalQty) || 0,
-                borrowMain: it.borrowMain === true,
-                borrowFree: it.borrowFree === true,
-            }));
-            setItems(mapped);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    // Edit mode এর data উপরের draft থেকেই আসে
 
     // ---------- Outside click ----------
     useEffect(() => {
@@ -434,27 +447,31 @@ const PurchaseBulkReturnForm = () => {
             return showToast('আপনার Add / Edit / Delete করার অনুমতি নেই!', true);
         }
 
-        if (!formData.company) return showToast('Company is required!', true);
-        if (!formData.date) return showToast('Date is required!', true);
-        if (items.length === 0) return showToast('Please add at least one product!', true);
-        if (items.some((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0)) {
-            return showToast('Each product must have a valid quantity!', true);
-        }
+        const jump = (id, message, selector = 'input') => {
+            showToast(message, true);
+            highlightField(document.getElementById(id)?.querySelector(selector));
+        };
+
+        if (!formData.company) return jump('br-top', 'Company is required!');
+        if (!formData.date) return jump('br-date', 'Date is required!', 'input, button');
+        if (items.length === 0) return jump('br-product', 'Please add at least one product!');
+        const noQty = items.find((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0);
+        if (noQty) return jump(`br-qty-${noQty.uniqueId}`, 'Each product must have a valid quantity!');
 
         // ---------- Payment validation (shudhu Payment open thakle) ----------
         let paymentData = null;
         if (paymentOpen) {
             if (paymentAmount === '' || paymentAmount === null) {
-                return showToast('Payment amount is required! (or close Payment)', true);
+                return jump('br-pay-amount', 'Payment amount is required! (or close Payment)');
             }
             if (!(Number(paymentAmount) > 0)) {
-                return showToast('Payment amount must be greater than 0! (or close Payment)', true);
+                return jump('br-pay-amount', 'Payment amount must be greater than 0! (or close Payment)');
             }
             if (!paymentAccountType) {
-                return showToast('Please select a payment method! (or close Payment)', true);
+                return jump('br-pay-method', 'Please select a payment method! (or close Payment)', 'button');
             }
             if (!selectedAccountInfo) {
-                return showToast('Please select an account! (or close Payment)', true);
+                return jump('br-pay-account', 'Please select an account! (or close Payment)', 'button');
             }
             let accInfo = {};
             if (paymentAccountType === 'Bank') {
@@ -541,6 +558,7 @@ const PurchaseBulkReturnForm = () => {
                 throw new Error('Failed');
             }
             await res.json();
+            clearDraft(draftKey);
             showToast(isEditMode ? 'Bulk return updated successfully!' : 'Bulk return added successfully!');
             setTimeout(() => navigate('/purchase-bulk-return', { replace: true, state: null }), 1000);
         } catch (error) {
@@ -571,7 +589,7 @@ const PurchaseBulkReturnForm = () => {
                         title={isEditMode ? 'Edit Purchase Bulk Return' : 'Purchase Bulk Return'}
                         subtitle="Select company and products to return in bulk"
                     >
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div id="br-top" className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             {isEditMode ? (
                                 <div>
                                     <span className={labelCls}>Company *</span>
@@ -607,13 +625,13 @@ const PurchaseBulkReturnForm = () => {
                                 onPick={(o) => handleSelectCategory(o.raw)}
                             />
 
-                            <div>
+                            <div id="br-date">
                                 <span className={labelCls}>Date *</span>
                                 <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                             </div>
                         </div>
 
-                        <div className="mt-4">
+                        <div id="br-product" className="mt-4">
                             {formData.company ? (
                                 <ComboField
                                     label="Select Product *"
@@ -689,7 +707,7 @@ const PurchaseBulkReturnForm = () => {
                                         </div>
 
                                         {/* Main */}
-                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
+                                        <div id={`br-qty-${item.uniqueId}`} className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
                                             <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
                                                 <span className="text-[11px] sm:text-xs font-bold text-brand-700">
                                                     Main · Total {item.totalQty} · Stock {st ? st.paid - b.freeFromMain : '...'}
@@ -765,7 +783,7 @@ const PurchaseBulkReturnForm = () => {
 
                         {paymentOpen && (
                             <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                <div>
+                                <div id="br-pay-amount">
                                     <span className={labelCls}>Payment Amount</span>
                                     <input
                                         type="text"
@@ -781,7 +799,7 @@ const PurchaseBulkReturnForm = () => {
                                         className={inputCls}
                                     />
                                 </div>
-                                <div>
+                                <div id="br-pay-method">
                                     <span className={labelCls}>Payment Method</span>
                                     <SelectBox
                                         value={paymentAccountType}
@@ -793,7 +811,7 @@ const PurchaseBulkReturnForm = () => {
                                         }}
                                     />
                                 </div>
-                                <div>
+                                <div id="br-pay-account">
                                     <span className={labelCls}>Account</span>
                                     <SelectBox
                                         value={selectedAccountKey}

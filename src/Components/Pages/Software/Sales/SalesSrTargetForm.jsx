@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { FaChevronLeft, FaChevronRight, FaTimes, FaBullseye, FaEdit } from 'react-icons/fa';
 import { inputCls, labelCls, ComboField } from '../Purchase/PurchaseUi';
 import { Card } from '../Purchase/PurchaseFormUi';
+import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -145,14 +147,15 @@ const SalesSrTargetForm = ({
     const isEditing = Boolean(editingTarget && editingTarget._id);
     const editingId = isEditing ? editingTarget._id : null;
 
-    const [formData, setFormData] = useState({
+    const draftKey = editingId ? `srTargetForm:${editingId}` : 'srTargetForm:new';
+    const [formData, setFormData] = useDraftState(draftKey, () => ({
         srId: editingTarget?.srId || '',
         sr: editingTarget?.sr || '',
         targetMonth: editingTarget?.targetMonth || getCurrentMonthValue(),
         targetAmount: editingTarget?.targetAmount !== undefined ? String(editingTarget.targetAmount) : '',
         note: editingTarget?.note || '',
-    });
-    const [srSearch, setSrSearch] = useState(editingTarget?.sr || '');
+    }));
+    const [srSearch, setSrSearch] = useDraftState(`${draftKey}:srSearch`, () => editingTarget?.sr || '');
     const [loading, setLoading] = useState(false);
 
     const srOptions = srList
@@ -169,17 +172,24 @@ const SalesSrTargetForm = ({
         }));
 
     const handleCancelEdit = () => {
+        clearDraft(draftKey);
+        clearDraft(`${draftKey}:srSearch`);
         setEditingTarget(null);
         setShowForm(false);
         if (scrollToTable) scrollToTable();
     };
 
-    const canSubmit = !!formData.srId && !!formData.targetMonth && Number(formData.targetAmount) > 0;
-
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!canSubmit) {
-            showToast('Please fill all required fields!', 'error');
+        if (!formData.srId) {
+            showToast('Please select an SR from the list!', 'error');
+            highlightField(document.querySelector('#sr-target-sr input'));
+            return;
+        }
+
+        if (!(Number(formData.targetAmount) > 0)) {
+            showToast('Please enter a target amount!', 'error');
+            highlightField(document.getElementById('sr-target-amount'));
             return;
         }
 
@@ -188,6 +198,7 @@ const SalesSrTargetForm = ({
         );
         if (exists) {
             showToast('This SR already has a target for this month!', 'error');
+            highlightField(document.querySelector('#sr-target-sr input'));
             return;
         }
 
@@ -217,6 +228,8 @@ const SalesSrTargetForm = ({
             if (res.ok) {
                 showToast(isEditing ? 'Target updated successfully!' : 'Target added successfully!', 'success');
                 if (fetchTargets) await fetchTargets();
+                clearDraft(draftKey);
+                clearDraft(`${draftKey}:srSearch`);
                 setEditingTarget(null);
                 setShowForm(false);
                 if (scrollToTable) scrollToTable();
@@ -253,6 +266,7 @@ const SalesSrTargetForm = ({
             }
         >
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div id="sr-target-sr">
                 <ComboField
                     label="SR *"
                     value={srSearch}
@@ -271,6 +285,7 @@ const SalesSrTargetForm = ({
                         setFormData((prev) => ({ ...prev, srId: o.raw._id, sr: personName(o.raw) }));
                     }}
                 />
+                </div>
 
                 <MonthField
                     label="Target Month & Year *"
@@ -282,6 +297,7 @@ const SalesSrTargetForm = ({
                     <label className={labelCls}>Target Amount *</label>
                     <input
                         type="text"
+                        id="sr-target-amount"
                         inputMode="decimal"
                         placeholder="0.00"
                         value={formData.targetAmount}
@@ -307,7 +323,7 @@ const SalesSrTargetForm = ({
                 <div className="sm:col-span-2 lg:col-span-3 flex justify-end pt-1">
                     <button
                         type="submit"
-                        disabled={!canSubmit || loading}
+                        disabled={loading}
                         className={`text-white text-sm font-semibold px-8 py-2.5 w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${isEditing ? 'bg-amber-500 hover:bg-amber-600' : 'bg-brand-600'}`}
                     >
                         {loading ? (isEditing ? 'Updating...' : 'Saving...') : isEditing ? 'Update Target' : 'Submit'}

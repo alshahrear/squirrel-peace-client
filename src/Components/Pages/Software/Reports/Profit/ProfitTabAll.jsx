@@ -78,6 +78,108 @@ const TABS = [
     { key: 'profitothers', label: 'Others Profit', icon: FaChartLine },
 ];
 
+const DonutCard = ({ parts = [], profit = 0, gain = 0, loss = 0 }) => {
+    const [hover, setHover] = useState(null);
+    const items = parts.filter((p) => Math.abs(p.value) > 0);
+    const total = items.reduce((s, p) => s + Math.abs(p.value), 0);
+    const R = 44;
+    const C = 2 * Math.PI * R;
+    const gap = items.length > 1 ? 2 : 0;
+    let acc = 0;
+    const segs = items.map((p) => {
+        const frac = Math.abs(p.value) / total;
+        const seg = { ...p, frac, offset: acc, len: frac * C };
+        acc += frac * C;
+        return seg;
+    });
+    const h = hover !== null ? segs[hover] : null;
+    const positive = profit >= 0;
+
+    return (
+        <div className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-3 min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-1">
+                <p className="text-xs sm:text-sm font-bold text-slate-800">Profit Analysis</p>
+                <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold">
+                    <span className="text-emerald-600">+৳{fmt(gain)}</span>
+                    <span className="text-rose-600">-৳{fmt(loss)}</span>
+                </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-2 xl:gap-3">
+            <div className="relative w-[130px] sm:w-[140px] shrink-0 aspect-square mx-auto xl:mx-0">
+                <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                    <circle cx="60" cy="60" r={R} fill="none" stroke="#f1f5f9" strokeWidth="16" />
+                    {segs.map((s, i) => (
+                        <circle
+                            key={s.key}
+                            cx="60"
+                            cy="60"
+                            r={R}
+                            fill="none"
+                            stroke={s.color}
+                            strokeWidth={hover === i ? 19 : 16}
+                            strokeDasharray={`${Math.max(s.len - gap, 0.5)} ${C}`}
+                            strokeDashoffset={-s.offset}
+                            className="transition-all duration-200 cursor-pointer"
+                            style={{ opacity: hover === null || hover === i ? 1 : 0.35 }}
+                            onMouseEnter={() => setHover(i)}
+                            onMouseLeave={() => setHover(null)}
+                            onClick={() => setHover(hover === i ? null : i)}
+                        />
+                    ))}
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-6">
+                    {h ? (
+                        <>
+                            <span className="text-[10px] font-semibold text-slate-500 leading-tight">{h.label}</span>
+                            <span className="text-sm sm:text-base font-extrabold leading-tight" style={{ color: h.color }}>
+                                {(h.frac * 100).toFixed(1)}%
+                            </span>
+                            <span className="text-[10px] font-semibold text-slate-600 leading-tight">
+                                {h.value >= 0 ? '+' : '-'}৳{fmt(Math.abs(h.value))}
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            <span className="text-[10px] font-semibold text-slate-500 leading-tight">{positive ? 'Net Profit' : 'Net Loss'}</span>
+                            <span className={`text-sm sm:text-base font-extrabold leading-tight ${positive ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                {positive ? '' : '-'}৳{fmt(Math.abs(profit))}
+                            </span>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {segs.length === 0 ? (
+                <p className="text-center text-xs text-slate-400 mt-3">No data yet</p>
+            ) : (
+                <div className="w-full min-w-0 flex-1 grid grid-cols-1 gap-0">
+                    {segs.map((s, i) => (
+                        <div
+                            key={s.key}
+                            onMouseEnter={() => setHover(i)}
+                            onMouseLeave={() => setHover(null)}
+                            className={`flex items-center justify-between gap-2 rounded-md px-1.5 py-px text-[10px] leading-tight cursor-pointer transition ${hover === i ? 'bg-slate-100' : ''}`}
+                        >
+                            <span className="flex items-center gap-1.5 min-w-0">
+                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+                                <span className="font-semibold text-slate-700 truncate">{s.label}</span>
+                            </span>
+                            <span className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                                <span className={`font-bold ${s.value >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                    {s.value >= 0 ? '+' : '-'}৳{fmt(Math.abs(s.value))}
+                                </span>
+                                <span className="w-10 text-right font-semibold text-slate-400">{(s.frac * 100).toFixed(1)}%</span>
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+            </div>
+        </div>
+    );
+};
+
 const ProfitTabAll = () => {
     const { clientUser } = useClientAuth();
     const [params, setParams] = useSearchParams();
@@ -204,25 +306,35 @@ const ProfitTabAll = () => {
             return s + (sell - cost);
         }, 0);
         const y = r2(expenseTotal + routeTotal + othersLoss + bulkLoss + formDamageLoss + orderDamageLoss);
-        return { x, y, profit: r2(x - y), salesProfit };
+        const parts = [
+            { key: 'sales', label: salesProfit >= 0 ? 'Sales Profit' : 'Sales Loss', value: salesProfit, color: '#6366f1' },
+            { key: 'income', label: 'Income', value: incomeTotal, color: '#10b981' },
+            { key: 'othersProfit', label: 'Others Profit', value: othersProfit, color: '#14b8a6' },
+            { key: 'expense', label: 'Expense', value: -expenseTotal, color: '#f43f5e' },
+            { key: 'route', label: 'Route Expense', value: -routeTotal, color: '#f97316' },
+            { key: 'othersLoss', label: 'Others Loss', value: -othersLoss, color: '#eab308' },
+            { key: 'bulk', label: 'Bulk Return', value: -bulkLoss, color: '#a855f7' },
+            { key: 'damage', label: 'Damage Return', value: -(formDamageLoss + orderDamageLoss), color: '#ec4899' },
+        ].map((p) => ({ ...p, value: r2(p.value) }));
+        return { x, y, profit: r2(x - y), salesProfit, parts };
     }, [netData]);
 
     const isPositive = net.profit >= 0;
     const isSalesPositive = net.salesProfit >= 0;
 
-    const cardBase = 'relative overflow-hidden rounded-2xl text-white px-3 py-2.5 sm:px-5 sm:py-2.5 lg:px-5 lg:py-2.5 lg:min-w-[230px] lg:shrink-0';
+    const cardBase = 'relative overflow-hidden rounded-2xl text-white px-3 py-2 sm:px-4 sm:py-2.5 min-w-0';
 
     return (
         <div>
             <div className="max-w-[1700px] mx-auto px-3 sm:px-5 md:px-8 pt-3 sm:pt-5">
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    {/* Tabs (mobile: sobar upore, laptop: majhkhane) */}
-                    <div className="order-1 lg:order-2 w-full lg:w-auto lg:flex-1 min-w-0">
-                        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[2fr_1fr_1.4fr] gap-2 sm:gap-3 items-stretch">
+                    {/* Tabs (left, 2/4 jaiga) */}
+                    <div className="md:col-span-2 lg:col-span-1 min-w-0">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-2 h-full flex flex-col justify-center">
                             <div className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                                 <div
                                     role="tablist"
-                                    className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 w-max mx-auto md:grid md:grid-rows-none md:grid-flow-row md:grid-cols-4 md:auto-cols-auto md:w-full md:gap-2"
+                    className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 w-max mx-auto md:grid md:grid-rows-none md:grid-flow-row md:grid-cols-4 lg:grid-cols-2 md:auto-cols-auto md:w-full md:gap-1.5"
                                 >
                                     {visibleTabs.map((t) => {
                                         const Icon = t.icon;
@@ -234,7 +346,7 @@ const ProfitTabAll = () => {
                                                 role="tab"
                                                 aria-selected={active}
                                                 onClick={() => setActiveTab(t.key)}
-                                                className={`h-9 sm:h-10 px-3 sm:px-4 lg:px-2 inline-flex items-center md:justify-center gap-1.5 sm:gap-2 lg:gap-1 rounded-xl border text-[11px] sm:text-sm lg:text-[11px] xl:text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${active
+                                                className={`h-9 sm:h-10 lg:h-9 px-3 sm:px-4 lg:px-2 inline-flex items-center md:justify-center gap-1.5 sm:gap-2 lg:gap-1 rounded-xl border text-[11px] sm:text-sm lg:text-[11px] xl:text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${active
                                                     ? 'bg-brand-600 border-brand-600 text-white shadow-sm'
                                                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-700'
                                                     }`}
@@ -249,41 +361,43 @@ const ProfitTabAll = () => {
                         </div>
                     </div>
 
-                    {/* Total Profit (Sales Wise) */}
+                    {/* Net Profit (upore) + Sales Profit (niche) */}
                     {canSeeSummary && (
-                        <div
-                            className={`order-2 lg:order-1 flex-1 lg:flex-none ${cardBase} bg-gradient-to-br ${isSalesPositive ? 'from-brand-500 to-brand-700' : 'from-rose-500 to-rose-700'
-                                }`}
-                        >
-                            <div className="absolute -right-6 -top-8 w-24 h-24 bg-white/10 rounded-full"></div>
-                            <div className="relative">
-                                <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 uppercase tracking-wide">
-                                    {isSalesPositive ? 'Sales Profit' : 'Sales Loss'}
-                                </p>
-                                <p className="text-base sm:text-xl md:text-2xl lg:text-xl font-extrabold tracking-tight leading-tight whitespace-nowrap">
-                                    {isSalesPositive ? '' : '-'}৳ {fmt(Math.abs(net.salesProfit))}
-                                </p>
+                        <div className="grid grid-cols-2 md:grid-cols-1 gap-2 sm:gap-3 min-w-0 md:col-span-1">
+                            <div
+                                className={`${cardBase} flex flex-col justify-center bg-gradient-to-br ${isPositive ? 'from-emerald-500 to-emerald-700' : 'from-rose-500 to-rose-700'
+                                    }`}
+                            >
+                                <div className="absolute -right-6 -top-8 w-24 h-24 bg-white/10 rounded-full"></div>
+                                <div className="relative">
+                                    <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 uppercase tracking-wide">
+                                        {isPositive ? 'Net Profit' : 'Net Loss'}
+                                    </p>
+                                    <p className="text-base sm:text-xl xl:text-2xl font-extrabold tracking-tight leading-tight whitespace-nowrap">
+                                        {isPositive ? '' : '-'}৳ {fmt(Math.abs(net.profit))}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div
+                                className={`${cardBase} flex flex-col justify-center bg-gradient-to-br ${isSalesPositive ? 'from-brand-500 to-brand-700' : 'from-rose-500 to-rose-700'
+                                    }`}
+                            >
+                                <div className="absolute -right-6 -top-8 w-24 h-24 bg-white/10 rounded-full"></div>
+                                <div className="relative">
+                                    <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 uppercase tracking-wide">
+                                        {isSalesPositive ? 'Sales Profit' : 'Sales Loss'}
+                                    </p>
+                                    <p className="text-base sm:text-xl xl:text-2xl font-extrabold tracking-tight leading-tight whitespace-nowrap">
+                                        {isSalesPositive ? '' : '-'}৳ {fmt(Math.abs(net.salesProfit))}
+                                    </p>
+                                </div>
                             </div>
                         </div>
                     )}
 
-                    {/* Net Profit */}
-                    {canSeeSummary && (
-                        <div
-                            className={`order-3 flex-1 lg:flex-none ${cardBase} bg-gradient-to-br ${isPositive ? 'from-emerald-500 to-emerald-700' : 'from-rose-500 to-rose-700'
-                                }`}
-                        >
-                            <div className="absolute -left-6 -top-8 w-24 h-24 bg-white/10 rounded-full"></div>
-                            <div className="relative text-right">
-                                <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 uppercase tracking-wide">
-                                    {isPositive ? 'Net Profit' : 'Net Loss'}
-                                </p>
-                                <p className="text-base sm:text-xl md:text-2xl lg:text-xl font-extrabold tracking-tight leading-tight whitespace-nowrap">
-                                    {isPositive ? '' : '-'}৳ {fmt(Math.abs(net.profit))}
-                                </p>
-                            </div>
-                        </div>
-                    )}
+                    {/* Profit Analysis Chart */}
+                    {canSeeSummary && <DonutCard parts={net.parts} profit={net.profit} gain={net.x} loss={net.y} />}
                 </div>
             </div>
 

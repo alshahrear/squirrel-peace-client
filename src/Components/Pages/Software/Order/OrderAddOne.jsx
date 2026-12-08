@@ -41,6 +41,7 @@ export const TrashIcon = () => (
 
 // Search + Select dropdown (component er baire rakha, jate type korar somoy focus na hariye jay)
 export const SearchSelect = ({
+    id,
     label,
     required = false,
     hint = '',
@@ -70,7 +71,7 @@ export const SearchSelect = ({
     }, []);
 
     return (
-        <div className={`relative min-w-0 ${hidden ? 'hidden' : ''}`} ref={ref}>
+        <div id={id} className={`relative min-w-0 ${hidden ? 'hidden' : ''}`} ref={ref}>
             <div className="flex items-center justify-between gap-2 mb-1 min-h-[18px]">
                 <span className="text-slate-600 text-xs font-medium">
                     {label} {required && <span className="text-rose-500">*</span>}
@@ -380,7 +381,7 @@ export const MainTableSection = ({ c }) => {
                         const orderItem = isLimitMode ? getOrderItem(item.productName, item.company) : null;
 
                         return (
-                            <tr key={item.uniqueId} className="hover:bg-slate-50/70 transition-colors">
+                            <tr key={item.uniqueId} data-row={item.uniqueId} className="hover:bg-slate-50/70 transition-colors">
                                 <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
                                 <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
 
@@ -846,7 +847,7 @@ export const FreeProductSection = ({ c }) => {
                                 </thead>
                                 <tbody className="divide-y divide-emerald-100 text-sm">
                                     {freeProductItems.map((item) => (
-                                        <tr key={item.uniqueId} className="hover:bg-emerald-50/50 transition-colors">
+                                        <tr key={item.uniqueId} data-row={item.uniqueId} className="hover:bg-emerald-50/50 transition-colors">
                                             <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
                                             <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
 

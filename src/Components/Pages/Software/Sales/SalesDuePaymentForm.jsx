@@ -57,11 +57,15 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select...', disabl
 const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const PersonField = ({ label, placeholder, list, value, onSelect, onClear, disabled = false, required = false }) => {
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(null);
+
+    const selected = value ? list.find((u) => String(u._id) === String(value)) : null;
+    const selectedPhone = selected?.phone || selected?.contactNumber;
+    const shownText = search ?? (selected ? `${personName(selected)}${selectedPhone ? ` (${selectedPhone})` : ''}` : '');
 
     const options = list
         .filter((u) => {
-            const q = search.trim().toLowerCase();
+            const q = (search || '').trim().toLowerCase();
             if (!q) return true;
             return personName(u).toLowerCase().includes(q) || String(u.phone || u.contactNumber || '').toLowerCase().includes(q);
         })
@@ -76,7 +80,7 @@ const PersonField = ({ label, placeholder, list, value, onSelect, onClear, disab
         <div className={disabled ? 'pointer-events-none opacity-50' : ''}>
             <ComboField
                 label={required ? `${label} *` : `${label} (Optional)`}
-                value={search}
+                value={shownText}
                 placeholder={disabled ? 'Disabled' : placeholder}
                 options={options}
                 onType={(v) => {
@@ -104,7 +108,6 @@ const SalesDuePaymentForm = ({
     accountTypes,
     uniqueAccounts,
     getAccountKey,
-    canPay,
     isSubmitting,
     dueAmount = 0,
     roles = [],
@@ -125,12 +128,21 @@ const SalesDuePaymentForm = ({
     const collectedUserList = formData.collectedRole && !isSuperAdmin
         ? users.filter((u) => roleKey(u.role) === roleKey(formData.collectedRole))
         : [];
-    const [customerSearch, setCustomerSearch] = useState(formData.customer || '');
-    const [useDue, setUseDue] = useState(false);
+    const [customerSearch, setCustomerSearch] = useState(
+        formData.customer
+            ? `${formData.customer}${formData.customerContact ? ` (${formData.customerContact})` : ''}`
+            : ''
+    );
+    const useDue = !!formData.useDue;
+    const setUseDue = (v) => setFormData((prev) => ({ ...prev, useDue: v }));
 
+    // customer / type sotti change hole tobei amount reset hobe (draft restore er somoy na)
+    const resetKey = useRef(`${formData.customer}|${formData.type}`);
     useEffect(() => {
-        setUseDue(false);
-        setFormData((prev) => ({ ...prev, amount: '' }));
+        const key = `${formData.customer}|${formData.type}`;
+        if (resetKey.current === key) return;
+        resetKey.current = key;
+        setFormData((prev) => ({ ...prev, amount: '', useDue: false }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [formData.customer, formData.type]);
 
@@ -197,7 +209,7 @@ const SalesDuePaymentForm = ({
 
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {/* Collected By (role) */}
-                <div>
+                <div id="sdp-role">
                     <label className={lbl}>Collected By <span className="text-rose-500">*</span></label>
                     <SelectBox
                         value={formData.collectedRole}
@@ -211,20 +223,22 @@ const SalesDuePaymentForm = ({
 
                 {/* Collected By (name) */}
                 {formData.collectedRole && !isSuperAdmin && (
-                    <PersonField
-                        key={formData.collectedRole}
-                        label={`${formData.collectedRole} Name`}
-                        placeholder={`Search or select ${formData.collectedRole}...`}
-                        list={collectedUserList}
-                        required
-                        value={formData.collectedById}
-                        onSelect={(u) => setFormData((prev) => ({ ...prev, collectedById: u._id, collectedBy: personName(u) }))}
-                        onClear={() => setFormData((prev) => ({ ...prev, collectedById: '', collectedBy: '' }))}
-                    />
+                    <div id="sdp-person" className="min-w-0">
+                        <PersonField
+                            key={formData.collectedRole}
+                            label={`${formData.collectedRole} Name`}
+                            placeholder={`Search or select ${formData.collectedRole}...`}
+                            list={collectedUserList}
+                            required
+                            value={formData.collectedById}
+                            onSelect={(u) => setFormData((prev) => ({ ...prev, collectedById: u._id, collectedBy: personName(u) }))}
+                            onClear={() => setFormData((prev) => ({ ...prev, collectedById: '', collectedBy: '' }))}
+                        />
+                    </div>
                 )}
 
                 {/* Customer */}
-                <div>
+                <div id="sdp-customer">
                     <ComboField
                         label="Customer Name *"
                         value={customerSearch}
@@ -254,7 +268,7 @@ const SalesDuePaymentForm = ({
                 </div>
 
                 {/* Date */}
-                <div>
+                <div id="sdp-date">
                     <span className={lbl}><FaCalendarAlt className="text-brand-500" /> Date <span className="text-rose-500">*</span></span>
                     <div className={customerChosen ? '' : 'pointer-events-none opacity-60'}>
                         <DateInput
@@ -267,7 +281,7 @@ const SalesDuePaymentForm = ({
                 </div>
 
                 {/* Method */}
-                <div>
+                <div id="sdp-method">
                     <label className={lbl}><FaCreditCard className="text-brand-500" /> Payment Method <span className="text-rose-500">*</span></label>
                     <SelectBox
                         value={formData.paymentMethod}
@@ -279,7 +293,7 @@ const SalesDuePaymentForm = ({
                 </div>
 
                 {/* Account */}
-                <div>
+                <div id="sdp-account">
                     <label className={lbl}><FaUniversity className="text-brand-500" /> Payment Account <span className="text-rose-500">*</span></label>
                     <SelectBox
                         value={formData.accountKey}
@@ -291,7 +305,7 @@ const SalesDuePaymentForm = ({
                 </div>
 
                 {/* Amount */}
-                <div>
+                <div id="sdp-amount">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 mb-1">
                         <span className="flex items-center gap-1.5 text-slate-600 text-xs font-medium">
                             <FaMoneyBillWave className="text-brand-500" /> Amount <span className="text-rose-500">*</span>
@@ -344,7 +358,7 @@ const SalesDuePaymentForm = ({
                 <div className="sm:col-span-2 lg:col-span-3 flex justify-end pt-1">
                     <button
                         type="submit"
-                        disabled={!canPay || isSubmitting}
+                        disabled={isSubmitting}
                         className="bg-brand-600 text-white text-sm font-semibold px-8 py-2.5 w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                         {isPay ? (isSubmitting ? 'Paying...' : 'Pay') : isSubmitting ? 'Saving...' : 'Get'}

@@ -60,19 +60,23 @@ const PurchaseDuePaymentForm = ({
     accountTypes,
     uniqueAccounts,
     getAccountKey,
-    canPay,
     isSubmitting,
     dueAmount = 0,
 }) => {
     const [companySearch, setCompanySearch] = useState(formData.company || '');
-    const [useDue, setUseDue] = useState(false);
+    const useDue = !!formData.useDue;
+    const setUseDue = (v) => setFormData((prev) => ({ ...prev, useDue: v }));
 
-    // company / type change hole checkbox untick + amount clear
+    // company / type sotti change hole tobei checkbox untick + amount clear (draft restore er somoy na)
+    const resetKey = useRef(`${formData.company}|${formData.type}`);
     useEffect(() => {
-        setUseDue(false);
-        setFormData((prev) => ({ ...prev, amount: '' }));
+        const key = `${formData.company}|${formData.type}`;
+        if (resetKey.current === key) return;
+        resetKey.current = key;
+        setFormData((prev) => ({ ...prev, amount: '', useDue: false }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [formData.company, formData.type]);
+
 
     // checkbox tick thakle amount box a due amount boshbe
     useEffect(() => {
@@ -125,7 +129,7 @@ const PurchaseDuePaymentForm = ({
 
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {/* Company */}
-                <div>
+                <div id="pdp-company">
                     <ComboField
                         label="Company Name *"
                         value={companySearch}
@@ -156,7 +160,7 @@ const PurchaseDuePaymentForm = ({
                 </div>
 
                 {/* Date */}
-                <div>
+                <div id="pdp-date">
                     <span className={lbl}><FaCalendarAlt className="text-brand-500" /> Date <span className="text-rose-500">*</span></span>
                     <div className={companyChosen ? '' : 'pointer-events-none opacity-60'}>
                         <DateInput
@@ -181,7 +185,7 @@ const PurchaseDuePaymentForm = ({
                 </div>
 
                 {/* Method */}
-                <div>
+                <div id="pdp-method">
                     <span className={lbl}><FaCreditCard className="text-brand-500" /> Payment Method <span className="text-rose-500">*</span></span>
                     <SelectBox
                         value={formData.paymentMethod}
@@ -193,7 +197,7 @@ const PurchaseDuePaymentForm = ({
                 </div>
 
                 {/* Account */}
-                <div>
+                <div id="pdp-account">
                     <span className={lbl}><FaUniversity className="text-brand-500" /> Payment Account <span className="text-rose-500">*</span></span>
                     <SelectBox
                         value={formData.accountKey}
@@ -205,7 +209,7 @@ const PurchaseDuePaymentForm = ({
                 </div>
 
                 {/* Amount */}
-                <div>
+                <div id="pdp-amount">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 mb-1">
                         <span className="flex items-center gap-1.5 text-slate-600 text-xs font-medium">
                             <FaMoneyBillWave className="text-brand-500" /> Amount <span className="text-rose-500">*</span>
@@ -258,7 +262,7 @@ const PurchaseDuePaymentForm = ({
                 <div className="sm:col-span-2 lg:col-span-3 flex justify-end pt-1">
                     <button
                         type="submit"
-                        disabled={!canPay || isSubmitting}
+                        disabled={isSubmitting}
                         className="bg-brand-600 text-white text-sm font-semibold px-8 py-2.5 w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                         {isGet ? (isSubmitting ? 'Saving...' : 'Get') : isSubmitting ? 'Paying...' : 'Pay'}

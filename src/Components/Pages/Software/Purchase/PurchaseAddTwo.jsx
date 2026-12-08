@@ -137,7 +137,7 @@ const Switch = ({ on, onClick, onCls }) => (
 const AdjustRow = ({ item, t, stock, onChange, onRemove, rowTotal }) => {
     const set = (field) => (v) => onChange(item.uniqueId, field, v);
     return (
-        <tr className={`${t.hover} transition-colors`}>
+        <tr id={`pur-adj-${item.uniqueId}`} className={`${t.hover} transition-colors`}>
             {/* Product Name */}
             <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
 
@@ -641,7 +641,7 @@ export const PaymentSection = ({ c }) => {
                         )}
 
                         {/* Payment Amount */}
-                        <div>
+                        <div id="pur-pay-amount">
                             <label className={labelCls}>
                                 {receivable ? 'Company Payment' : 'Payment Amount'} <span className="text-rose-500">*</span>
                             </label>
@@ -662,7 +662,7 @@ export const PaymentSection = ({ c }) => {
                         </div>
 
                         {/* Payment Method */}
-                        <div>
+                        <div id="pur-pay-method">
                             <label className={labelCls}>
                                 Payment Method <span className="text-rose-500">*</span>
                             </label>
@@ -687,7 +687,7 @@ export const PaymentSection = ({ c }) => {
                         </div>
 
                         {/* Account */}
-                        <div>
+                        <div id="pur-pay-account">
                             <label className={labelCls}>
                                 Account <span className="text-rose-500">*</span>
                             </label>

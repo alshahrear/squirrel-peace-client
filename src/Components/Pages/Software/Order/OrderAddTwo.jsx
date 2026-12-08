@@ -118,7 +118,7 @@ const AdjustCard = ({ item, t, c, onChange, onRemove }) => {
     );
 
     return (
-        <div className={`rounded-xl border bg-white p-2 max-sm:[&_input]:!text-xs max-sm:[&_input]:!py-1.5 ${t.wrap}`}>
+        <div data-row={item.uniqueId} className={`rounded-xl border bg-white p-2 max-sm:[&_input]:!text-xs max-sm:[&_input]:!py-1.5 ${t.wrap}`}>
             <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="min-w-0">
                     <p className="font-bold text-[13px] text-slate-800 truncate">{item.productName}</p>
@@ -204,7 +204,7 @@ const AdjustRow = ({ item, t, c, onChange, onRemove, showCost = false }) => {
     const unit = item.unit || 'Pcs';
 
     return (
-        <tr className={`${t.hover} transition-colors`}>
+        <tr data-row={item.uniqueId} className={`${t.hover} transition-colors`}>
             <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
             <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
 
@@ -652,7 +652,7 @@ export const PaymentSection = ({ c }) => {
                 </div>
 
                 {/* Payment Amount */}
-                <div>
+                <div id="ord-pay-amount">
                     <label className={labelCls}>
                         {paying ? 'My Payment' : 'Received Amount'} <span className="text-rose-500">*</span>
                     </label>
@@ -673,7 +673,7 @@ export const PaymentSection = ({ c }) => {
                 </div>
 
                 {/* Method */}
-                <div>
+                <div id="ord-pay-method">
                     <label className={labelCls}>
                         Receive Method <span className="text-rose-500">*</span>
                     </label>
@@ -698,7 +698,7 @@ export const PaymentSection = ({ c }) => {
                 </div>
 
                 {/* Account */}
-                <div>
+                <div id="ord-pay-account">
                     <label className={labelCls}>
                         Account <span className="text-rose-500">*</span>
                     </label>

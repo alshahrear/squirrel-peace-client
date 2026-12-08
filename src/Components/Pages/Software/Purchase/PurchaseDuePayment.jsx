@@ -6,6 +6,8 @@ import PurchaseDuePaymentForm from './PurchaseDuePaymentForm';
 import { calcCompanyBalance } from '../../Software/Contact/Company/CompanyAccountAc';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
+import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
 import { inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
 
@@ -128,10 +130,10 @@ const PurchaseDuePayment = () => {
     const [purchases, setPurchases] = useState([]);
     const [bulkReturns, setBulkReturns] = useState([]);
     const [damageReturns, setDamageReturns] = useState([]);
-    const [formData, setFormData] = useState(emptyForm());
+    const [formData, setFormData] = useDraftState('purchaseDuePaymentForm:new', emptyForm);
     const [formKey, setFormKey] = useState(0);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [isFormOpen, setIsFormOpen] = useDraftState('purchaseDuePaymentForm:open', false);
     const [loading, setLoading] = useState(true);
     const submitLock = useRef(false);
 
@@ -208,12 +210,11 @@ const PurchaseDuePayment = () => {
         return { pay: b.net > 0 ? b.net : 0, get: b.net < 0 ? -b.net : 0 };
     })();
 
-    const canPay =
-        !!formData.company &&
-        !!formData.date &&
-        !!formData.paymentMethod &&
-        !!formData.accountKey &&
-        Number(formData.amount) > 0;
+    const mark = (id, selector = 'input') => highlightField(document.getElementById(id)?.querySelector(selector));
+    const jump = (id, message, selector) => {
+        showToast(message, 'error');
+        mark(id, selector);
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -221,12 +222,16 @@ const PurchaseDuePayment = () => {
             showToast('আপনার Add করার অনুমতি নেই!', 'error');
             return;
         }
-        if (submitLock.current || !canPay) return;
+        if (submitLock.current) return;
+
+        if (!formData.company) return jump('pdp-company', 'Company is required!');
+        if (!formData.date) return jump('pdp-date', 'Date is required!', 'input, button');
+        if (!formData.paymentMethod) return jump('pdp-method', 'Please select a payment method!', 'button');
 
         const selectedAccountInfo = uniqueAccounts.find((inv) => getAccountKey(inv) === formData.accountKey);
-        if (!selectedAccountInfo) {
-            showToast('Please select an account!', 'error');
-            return;
+        if (!selectedAccountInfo) return jump('pdp-account', 'Please select an account!', 'button');
+        if (!(Number(formData.amount) > 0)) {
+            return jump('pdp-amount', 'Amount is required!', 'input:not([type="checkbox"])');
         }
 
         submitLock.current = true;
@@ -264,9 +269,10 @@ const PurchaseDuePayment = () => {
             if (available <= 0 || payAmt > available) {
                 submitLock.current = false;
                 setIsSubmitting(false);
-                showToast(
+                jump(
+                    'pdp-amount',
                     `Ei account e etoh balance nai! Available: ৳${Math.max(available, 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    'error'
+                    'input:not([type="checkbox"])'
                 );
                 return;
             }
@@ -297,6 +303,7 @@ const PurchaseDuePayment = () => {
             const data = await res.json();
             if (res.ok && data.insertedId) {
                 showToast('Payment added successfully!', 'success');
+                clearDraft('purchaseDuePaymentForm:new');
                 setFormData(emptyForm());
                 setFormKey((prev) => prev + 1);
                 setIsFormOpen(false);
@@ -462,7 +469,6 @@ const PurchaseDuePayment = () => {
                         accountTypes={accountTypes}
                         uniqueAccounts={uniqueAccounts}
                         getAccountKey={getAccountKey}
-                        canPay={canPay}
                         dueAmount={formData.type === 'Get' ? balance.get : balance.pay}
                         isSubmitting={isSubmitting}
                     />

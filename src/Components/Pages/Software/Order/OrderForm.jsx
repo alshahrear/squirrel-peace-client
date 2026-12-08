@@ -42,9 +42,10 @@ const OrderForm = ({
     initialData = null,
     directSales = false,
     onDirectSalesChange = null,
+    draftKey = 'orderNew',
 }) => {
     const navigate = useNavigate();
-    const [formData, setFormData] = useDraftState('orderNew:form', {
+    const [formData, setFormData] = useDraftState(`${draftKey}:form`, {
         customerId: '',
         customer: '',
         customerContact: '',
@@ -61,7 +62,7 @@ const OrderForm = ({
     });
 
     // প্রতিটা select এর search box এর টেক্সট
-    const [search, setSearch] = useDraftState('orderNew:search', {
+    const [search, setSearch] = useDraftState(`${draftKey}:search`, {
         route: '',
         customer: '',
         sr: '',
@@ -109,7 +110,7 @@ const OrderForm = ({
     const [saveDsr, setSaveDsr] = useState(false);
 
     // Customer আগে সিলেক্ট করলে route auto বসে lock হয়ে যাবে
-    const [routeLocked, setRouteLocked] = useDraftState('orderNew:routeLocked', false);
+    const [routeLocked, setRouteLocked] = useDraftState(`${draftKey}:routeLocked`, false);
     const updateSearch = (key, value) => setSearch((prev) => ({ ...prev, [key]: value }));
     const updateForm = (fields) => setFormData((prev) => ({ ...prev, ...fields }));
 
@@ -186,7 +187,7 @@ const OrderForm = ({
 
     // Edit mode এ initialData দিয়ে ফর্ম প্রি-ফিল
     useEffect(() => {
-        if (initialData) {
+        if (initialData && !formData.customerId) {
             setFormData((prev) => ({
                 ...prev,
                 customerId: initialData.customerId || '',
@@ -441,6 +442,7 @@ const OrderForm = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     {/* Customer */}
                     <SearchSelect
+                        id="ord-customer"
                         label="Customer"
                         required
                         action={quickAdd('Customer', '/customers')}
@@ -475,6 +477,7 @@ const OrderForm = ({
 
                     {/* Route */}
                     <SearchSelect
+                        id="ord-route"
                         label="Route Name"
                         required
                         hidden={directSales}
@@ -513,7 +516,7 @@ const OrderForm = ({
                     />
 
                     {/* Date */}
-                    <div className="min-w-0">
+                    <div id="ord-date" className="min-w-0">
                         <span className={`${labelCls} min-h-[18px]`}>
                             Order Date <span className="text-rose-500">*</span>
                         </span>
@@ -550,6 +553,7 @@ const OrderForm = ({
 
                     {/* Delivered By */}
                     <SearchSelect
+                        id="ord-delivered"
                         label="Delivered By"
                         required
                         hidden={directSales}
@@ -633,7 +637,7 @@ const OrderForm = ({
                 </div>
 
                 {/* Product */}
-                <div className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
+                <div id="ord-product" className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
                     <SearchSelect
                         label="Select Product"
                         required

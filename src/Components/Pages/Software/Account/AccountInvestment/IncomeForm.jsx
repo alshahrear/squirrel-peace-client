@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { FiTrendingUp, FiEdit3, FiCalendar, FiCheck, FiX } from 'react-icons/fi';
 import { inputCls, labelCls } from '../../Product/ProductUi';
 
@@ -184,6 +185,13 @@ const IncomeForm = ({
             return;
         }
         if (loading) return;
+
+        if (!formData.accountType) {
+            showToast('Account Type select করুন', 'error');
+            highlightField(document.getElementById('income-account-type'));
+            return;
+        }
+
         setLoading(true);
 
         const isEditingNow = Boolean(editingIncome && editingIncome._id);
@@ -376,7 +384,7 @@ const IncomeForm = ({
                     <label className={labelCls}>
                         Account Type <span className="text-rose-500">*</span>
                     </label>
-                    <div className="grid grid-cols-3 gap-2 sm:max-w-xl">
+                    <div id="income-account-type" tabIndex={-1} className="grid grid-cols-3 gap-2 sm:max-w-xl rounded-xl outline-none">
                         {ACCOUNT_TYPES.map((t) => {
                             const active = formData.accountType === t.value;
                             return (
@@ -393,15 +401,6 @@ const IncomeForm = ({
                             );
                         })}
                     </div>
-                    {/* hidden input শুধু required validation এর জন্য */}
-                    <input
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        required
-                        value={formData.accountType}
-                        onChange={() => { }}
-                        className="sr-only"
-                    />
                 </div>
 
                 {/* Bank Fields */}

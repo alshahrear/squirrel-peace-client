@@ -6,16 +6,24 @@ import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import { fetchCustomerBalance } from '../../Software/Contact/Customer/CustomerAccountAc';
 import useCan from '../../../../hooks/useCan';
+import { highlightField } from '../../../../hooks/fieldHighlight';
 import { matchesSearch, OrderAddStyle, MainTableSection, SummarySection, FreeProductSection } from './OrderAddOne';
 import { ReturnSection, DamageSection, OrderNoteSection, PaymentSection } from './OrderAddTwo';
 
 const API = 'http://localhost:5000';
 const QTY_FIELDS = ['unitQty', 'subQty', 'pcsQty', 'freeUnitQty', 'freeSubQty', 'freePcsQty'];
 
-const clearOrderDrafts = () => {
-    ['items', 'overallAmount', 'overallType', 'adjText', 'adjAmount', 'adjType', 'note', 'form', 'search', 'routeLocked', 'freeItems', 'freeFilter', 'freeSearch', 'damageItems', 'damageFilter', 'damageSearch', 'returnItems', 'returnFilter', 'returnSearch', 'directSales']
-        .forEach((k) => clearDraft(`orderNew:${k}`));
+const clearDraftsOf = (prefix) => {
+    ['items', 'overallAmount', 'overallType', 'adjText', 'adjAmount', 'adjType', 'note', 'form', 'search', 'routeLocked', 'freeItems', 'freeFilter', 'freeSearch', 'damageItems', 'damageFilter', 'damageSearch', 'returnItems', 'returnFilter', 'returnSearch',
+        'loaded', 'payAmount', 'payTouched', 'payType', 'payKey', 'payNote', 'deliveryDate', 'freeOpen', 'damageOpen', 'damageAdjust', 'returnOpen', 'returnAdjust', 'usePrev']
+        .forEach((k) => clearDraft(`${prefix}:${k}`));
 };
+
+const mark = (target, selector = 'input') =>
+    setTimeout(() => {
+        const box = [...document.querySelectorAll(target)].find((el) => el.offsetParent);
+        highlightField(box?.querySelector(selector));
+    }, 100);
 
 const roundTo2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
 
@@ -212,6 +220,13 @@ const OrderAdd = () => {
     const isReturnOnly = !!editingOrder && location.state?.mode === 'bulkReturn';
     const isLocked = isDamageOnly || isReturnOnly;
 
+    const draftPrefix = editingOrder ? `orderEdit:${location.state?.mode || 'edit'}:${editingOrder._id}` : 'orderNew';
+    const clearOrderDrafts = () =>
+        editingOrder
+            ? ['edit', 'delivery', 'damage', 'bulkReturn'].forEach((m) => clearDraftsOf(`orderEdit:${m}:${editingOrder._id}`))
+            : clearDraftsOf('orderNew');
+    const [draftLoaded, setDraftLoaded] = useDraftState(`${draftPrefix}:loaded`, 0);
+
     // ---------------- Toast ----------------
     const [toast, setToast] = useState({ show: false, message: '', isError: false });
     const showToast = (message, isError = false) => {
@@ -307,15 +322,15 @@ const OrderAdd = () => {
     };
 
     // ---------------- Main items ----------------
-    const [orderItems, setOrderItems] = useDraftState('orderNew:items', []);
+    const [orderItems, setOrderItems] = useDraftState(`${draftPrefix}:items`, []);
 
     // ---------------- Payment / Delivery States ----------------
     const [investments, setInvestments] = useState([]);
-    const [paymentAmount, setPaymentAmount] = useState(isDeliveredEdit ? (editingOrder.paidAmount ?? '') : '');
-    const [paymentAmountTouched, setPaymentAmountTouched] = useState(isDeliveredEdit);
-    const [paymentAccountType, setPaymentAccountType] = useState('');
-    const [selectedAccountKey, setSelectedAccountKey] = useState('');
-    const [paymentNote, setPaymentNote] = useState('');
+    const [paymentAmount, setPaymentAmount] = useDraftState(`${draftPrefix}:payAmount`, isDeliveredEdit ? (editingOrder.paidAmount ?? '') : '');
+    const [paymentAmountTouched, setPaymentAmountTouched] = useDraftState(`${draftPrefix}:payTouched`, isDeliveredEdit);
+    const [paymentAccountType, setPaymentAccountType] = useDraftState(`${draftPrefix}:payType`, '');
+    const [selectedAccountKey, setSelectedAccountKey] = useDraftState(`${draftPrefix}:payKey`, '');
+    const [paymentNote, setPaymentNote] = useDraftState(`${draftPrefix}:payNote`, '');
 
     // Save Payment Method checkbox (database এ save থাকবে)
     const [savePaymentMethod, setSavePaymentMethod] = useState(false);
@@ -374,7 +389,8 @@ const OrderAdd = () => {
     const deliveryLock = useRef(false);
 
     // Delivered Date (default: ajker date, edit korle ager delivered date)
-    const [deliveryDateValue, setDeliveryDateValue] = useState(
+    const [deliveryDateValue, setDeliveryDateValue] = useDraftState(
+        `${draftPrefix}:deliveryDate`,
         editingOrder?.deliveryDate || formatDisplayDate(new Date())
     );
     const handleDeliveryDateChange = (e) => {
@@ -397,20 +413,20 @@ const OrderAdd = () => {
     }, []);
 
     // Overall Discount
-    const [overallDiscountAmount, setOverallDiscountAmount] = useDraftState('orderNew:overallAmount', 0);
-    const [overallDiscountType, setOverallDiscountType] = useDraftState('orderNew:overallType', 'amount'); // 'amount' | 'percent'
+    const [overallDiscountAmount, setOverallDiscountAmount] = useDraftState(`${draftPrefix}:overallAmount`, 0);
+    const [overallDiscountType, setOverallDiscountType] = useDraftState(`${draftPrefix}:overallType`, 'amount'); // 'amount' | 'percent'
 
     // Adjustment
-    const [adjustmentText, setAdjustmentText] = useDraftState('orderNew:adjText', '');
-    const [adjustmentAmount, setAdjustmentAmount] = useDraftState('orderNew:adjAmount', 0);
-    const [adjustmentType, setAdjustmentType] = useDraftState('orderNew:adjType', '+');
+    const [adjustmentText, setAdjustmentText] = useDraftState(`${draftPrefix}:adjText`, '');
+    const [adjustmentAmount, setAdjustmentAmount] = useDraftState(`${draftPrefix}:adjAmount`, 0);
+    const [adjustmentType, setAdjustmentType] = useDraftState(`${draftPrefix}:adjType`, '+');
 
     // Order Note
-    const [orderNote, setOrderNote] = useDraftState('orderNew:note', '');
+    const [orderNote, setOrderNote] = useDraftState(`${draftPrefix}:note`, '');
 
     // ---------------- Others Free Product States ----------------
-    const [freeProductOpen, setFreeProductOpen] = useState(false);
-    const [freeProductItems, setFreeProductItems] = useDraftState('orderNew:freeItems', []);
+    const [freeProductOpen, setFreeProductOpen] = useDraftState(`${draftPrefix}:freeOpen`, false);
+    const [freeProductItems, setFreeProductItems] = useDraftState(`${draftPrefix}:freeItems`, []);
     const [freeCompanies, setFreeCompanies] = useState([]);
     const [freeCategories, setFreeCategories] = useState([]);
     const [freeProducts, setFreeProducts] = useState([]);
@@ -421,26 +437,26 @@ const OrderAdd = () => {
                 String(b.productId) === String(prod._id) ||
                 (b.productName && b.productName === prod.productName && (!b.company || !prod.company || b.company === prod.company))
         );
-    const [freeFilter, setFreeFilter] = useDraftState('orderNew:freeFilter', { company: '', category: '' });
-    const [freeSearch, setFreeSearch] = useDraftState('orderNew:freeSearch', { company: '', category: '', product: '' });
+    const [freeFilter, setFreeFilter] = useDraftState(`${draftPrefix}:freeFilter`, { company: '', category: '' });
+    const [freeSearch, setFreeSearch] = useDraftState(`${draftPrefix}:freeSearch`, { company: '', category: '', product: '' });
 
     // ---------------- Damage Product States ----------------
-    const [damageProductOpen, setDamageProductOpen] = useState(false);
-    const [damageItems, setDamageItems] = useDraftState('orderNew:damageItems', []);
-    const [damageFilter, setDamageFilter] = useDraftState('orderNew:damageFilter', { company: '', category: '' });
-    const [damageSearch, setDamageSearch] = useDraftState('orderNew:damageSearch', { company: '', category: '', product: '' });
-    const [addDamageToAdjustment, setAddDamageToAdjustment] = useState(false);
+    const [damageProductOpen, setDamageProductOpen] = useDraftState(`${draftPrefix}:damageOpen`, false);
+    const [damageItems, setDamageItems] = useDraftState(`${draftPrefix}:damageItems`, []);
+    const [damageFilter, setDamageFilter] = useDraftState(`${draftPrefix}:damageFilter`, { company: '', category: '' });
+    const [damageSearch, setDamageSearch] = useDraftState(`${draftPrefix}:damageSearch`, { company: '', category: '', product: '' });
+    const [addDamageToAdjustment, setAddDamageToAdjustment] = useDraftState(`${draftPrefix}:damageAdjust`, false);
 
     // ---------------- Return Product States ----------------
-    const [returnProductOpen, setReturnProductOpen] = useState(false);
-    const [returnItems, setReturnItems] = useDraftState('orderNew:returnItems', []);
-    const [returnFilter, setReturnFilter] = useDraftState('orderNew:returnFilter', { company: '', category: '' });
-    const [returnSearch, setReturnSearch] = useDraftState('orderNew:returnSearch', { company: '', category: '', product: '' });
-    const [addReturnToAdjustment, setAddReturnToAdjustment] = useState(false);
+    const [returnProductOpen, setReturnProductOpen] = useDraftState(`${draftPrefix}:returnOpen`, false);
+    const [returnItems, setReturnItems] = useDraftState(`${draftPrefix}:returnItems`, []);
+    const [returnFilter, setReturnFilter] = useDraftState(`${draftPrefix}:returnFilter`, { company: '', category: '' });
+    const [returnSearch, setReturnSearch] = useDraftState(`${draftPrefix}:returnSearch`, { company: '', category: '', product: '' });
+    const [addReturnToAdjustment, setAddReturnToAdjustment] = useDraftState(`${draftPrefix}:returnAdjust`, false);
 
     // ---------------- Previous Due / Pay (Customer Account theke) ----------------
     const [prevBalance, setPrevBalance] = useState({ amount: 0, type: '' }); // 'Due' (customer dibe) | 'Get' (ami dibo) | ''
-    const [usePrevBalance, setUsePrevBalance] = useState(false);
+    const [usePrevBalance, setUsePrevBalance] = useDraftState(`${draftPrefix}:usePrev`, false);
     useEffect(() => {
         const customerName = (orderFormData.customer || '').toString().trim();
         if (!customerName) {
@@ -462,7 +478,8 @@ const OrderAdd = () => {
     // Edit Mode হলে editingOrder থেকে সব ফিল্ড লোড করা (একবারই)
     // --------------------------------------------------
     useEffect(() => {
-        if (!editingOrder) return;
+        if (!editingOrder || draftLoaded) return;
+        setDraftLoaded(Date.now());
 
         setOrderFormData({
             customerId: editingOrder.customerId || '',
@@ -572,6 +589,12 @@ const OrderAdd = () => {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editingOrder]);
+
+    // কাজ চলতে থাকলে loaded flag এর সময়ও নতুন হবে
+    useEffect(() => {
+        if (draftLoaded) setDraftLoaded(Date.now());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [orderItems, freeProductItems, damageItems, returnItems, orderNote, paymentAmount]);
 
     // Damage edit এ এলে Damage section এ scroll করবে
     useEffect(() => {
@@ -1200,6 +1223,7 @@ const OrderAdd = () => {
                     `Credit limit cross hoye jabe! Limit: ৳${limit}, Total Get hobe: ৳${totalGet}. Aro beshi amount pay nin.`,
                     true
                 );
+                mark('#ord-pay-amount');
                 return false;
             }
             return true;
@@ -1216,6 +1240,7 @@ const OrderAdd = () => {
         const available = await fetchAccountBalance(buildAccountInfo(), null, editingOrder?._id || null);
         if (paid > available) {
             showToast(`Insufficient balance in the selected account! Available: ৳${available.toFixed(2)}`, true);
+            mark('#ord-pay-amount');
             return false;
         }
         return true;
@@ -1225,14 +1250,17 @@ const OrderAdd = () => {
     const validatePayment = () => {
         if (paymentAmount === '' || paymentAmount === null) {
             showToast('Payment amount is required!', true);
+            mark('#ord-pay-amount');
             return false;
         }
         if (!paymentAccountType) {
             showToast('Please select a payment method!', true);
+            mark('#ord-pay-method', 'select');
             return false;
         }
         if (!selectedAccountInfo) {
             showToast('Please select an account!', true);
+            mark('#ord-pay-account', 'select');
             return false;
         }
         return true;
@@ -1240,24 +1268,37 @@ const OrderAdd = () => {
 
     // Order / Delivery duitar common validation
     const validateOrder = () => {
-        const err = (m) => {
+        const err = (m, target, selector) => {
             showToast(m, true);
+            mark(target, selector);
             return false;
         };
-        if (!orderFormData.customerId) return err('Customer is required!');
-        if (!directSales && !orderFormData.route) return err('Route is required!');
-        if (!orderFormData.date) return err('Date is required!');
-        if (!directSales && !orderFormData.deliveredById) return err('Delivered By is required!');
+        const errRow = (m, item) => err(m, `[data-row="${item.uniqueId}"]`, 'input[inputmode="numeric"]');
+        if (!orderFormData.customerId) return err('Customer is required!', '#ord-customer');
+        if (!directSales && !orderFormData.route) return err('Route is required!', '#ord-route');
+        if (!orderFormData.date) return err('Date is required!', '#ord-date', 'input, button');
+        if (!directSales && !orderFormData.deliveredById) return err('Delivered By is required!', '#ord-delivered', 'input[type="text"]');
         if (orderItems.length === 0 && freeProductItems.length === 0 && damageItems.length === 0 && returnItems.length === 0) {
-            return err('Please add at least one product!');
+            return err('Please add at least one product!', '#ord-product');
         }
         const badQty = (i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0;
-        if (orderItems.some(badQty)) return err('Each main product must have a valid quantity (Unit/PCS/Free)!');
-        if (freeProductItems.some((i) => (Number(i.totalQty) || 0) <= 0)) {
-            return err('Each free product must have a valid quantity (greater than 0)!');
+        let bad = orderItems.find(badQty);
+        if (bad) return errRow('Each main product must have a valid quantity (Unit/PCS/Free)!', bad);
+        bad = freeProductItems.find((i) => (Number(i.totalQty) || 0) <= 0);
+        if (bad) {
+            setFreeProductOpen(true);
+            return errRow('Each free product must have a valid quantity (greater than 0)!', bad);
         }
-        if (damageItems.some(badQty)) return err('Each damage product must have a valid quantity (Unit/PCS/Free)!');
-        if (returnItems.some(badQty)) return err('Each return product must have a valid quantity (Unit/PCS/Free)!');
+        bad = damageItems.find(badQty);
+        if (bad) {
+            setDamageProductOpen(true);
+            return errRow('Each damage product must have a valid quantity (Unit/PCS/Free)!', bad);
+        }
+        bad = returnItems.find(badQty);
+        if (bad) {
+            setReturnProductOpen(true);
+            return errRow('Each return product must have a valid quantity (Unit/PCS/Free)!', bad);
+        }
         return true;
     };
 
@@ -1272,10 +1313,15 @@ const OrderAdd = () => {
     const handleDamageOnlySubmit = async () => {
         if (damageItems.length === 0) {
             showToast('At least one damage product is required!', true);
+            setDamageProductOpen(true);
+            mark('#damage-section', 'input[placeholder="Search product..."]');
             return;
         }
-        if (damageItems.some((item) => (Number(item.totalQty) || 0) <= 0 && (Number(item.freeQty) || 0) <= 0)) {
+        const badDamage = damageItems.find((item) => (Number(item.totalQty) || 0) <= 0 && (Number(item.freeQty) || 0) <= 0);
+        if (badDamage) {
             showToast('Each damage product must have a valid quantity (Unit/PCS/Free)!', true);
+            setDamageProductOpen(true);
+            mark(`[data-row="${badDamage.uniqueId}"]`, 'input[inputmode="numeric"]');
             return;
         }
 
@@ -1304,8 +1350,11 @@ const OrderAdd = () => {
     };
 
     const handleReturnOnlySubmit = async () => {
-        if (returnItems.some((item) => (Number(item.totalQty) || 0) <= 0 && (Number(item.freeQty) || 0) <= 0)) {
+        const badReturn = returnItems.find((item) => (Number(item.totalQty) || 0) <= 0 && (Number(item.freeQty) || 0) <= 0);
+        if (badReturn) {
             showToast('Each return product must have a valid quantity (Unit/PCS/Free)!', true);
+            setReturnProductOpen(true);
+            mark(`[data-row="${badReturn.uniqueId}"]`, 'input[inputmode="numeric"]');
             return;
         }
 
@@ -1707,6 +1756,7 @@ const OrderAdd = () => {
                     addedProductIds={addedProductIds}
                     onFormDataChange={handleFormDataChange}
                     initialData={editingOrder}
+                    draftKey={draftPrefix}
                     directSales={directSales}
                     onDirectSalesChange={handleDirectSalesChange}
                 />
@@ -1769,4 +1819,9 @@ const OrderAdd = () => {
     );
 };
 
-export default OrderAdd;
+const OrderAddPage = () => {
+    const location = useLocation();
+    return <OrderAdd key={location.key} />;
+};
+
+export default OrderAddPage;

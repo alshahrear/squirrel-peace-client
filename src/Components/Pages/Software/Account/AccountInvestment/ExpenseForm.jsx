@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { FiTrendingDown, FiEdit3, FiCalendar, FiCheck, FiX } from 'react-icons/fi';
 import { inputCls, labelCls } from '../../Product/ProductUi';
 import { fetchAccountBalance } from '../AccountBalance';
@@ -327,6 +328,14 @@ const ExpenseForm = ({
         }
         if (loading) return;
 
+        const form = e.target;
+
+        if (!formData.accountType) {
+            showToast('Account Type select করুন', 'error');
+            highlightField(document.getElementById('expense-account-type'));
+            return;
+        }
+
         // সিলেক্ট করা account এ পর্যাপ্ত ব্যালেন্স আছে কিনা চেক
         const selectedAccountKey = getSelectedAccountKey();
         const accObj =
@@ -338,6 +347,7 @@ const ExpenseForm = ({
         const availableBalance = await fetchAccountBalance(accObj, null, null, { expenseId: editingExpense?._id });
         if (Number(formData.amount) > availableBalance) {
             showToast('Insufficient balance in the selected account!', 'error');
+            highlightField(form.elements.amount);
             return;
         }
 
@@ -533,7 +543,7 @@ const ExpenseForm = ({
                     <label className={labelCls}>
                         Account Type <span className="text-rose-500">*</span>
                     </label>
-                    <div className="grid grid-cols-3 gap-2 sm:max-w-xl">
+                    <div id="expense-account-type" tabIndex={-1} className="grid grid-cols-3 gap-2 sm:max-w-xl rounded-xl outline-none">
                         {ACCOUNT_TYPES.map((t) => {
                             const active = formData.accountType === t.value;
                             return (
@@ -550,15 +560,6 @@ const ExpenseForm = ({
                             );
                         })}
                     </div>
-                    {/* hidden input শুধু required validation এর জন্য */}
-                    <input
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        required
-                        value={formData.accountType}
-                        onChange={() => { }}
-                        className="sr-only"
-                    />
                 </div>
 
                 {/* Bank Fields */}

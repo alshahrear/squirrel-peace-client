@@ -86,7 +86,7 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
 
     // Edit mode-এ আসলে initialData দিয়ে ফর্ম প্রি-ফিল হবে
     useEffect(() => {
-        if (initialData) {
+        if (initialData && !formData.company) {
             setFormData((prev) => ({
                 ...prev,
                 company: initialData.company || '',
@@ -236,7 +236,7 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
             <Card title="Purchase Information" subtitle="Select company, category and products for this purchase">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     {/* Company */}
-                    <div className="min-w-0">
+                    <div id="pur-company" className="min-w-0">
                         {isCompanyLocked ? (
                             <div>
                                 <span className={labelCls}>Company *</span>
@@ -294,14 +294,14 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                     </div>
 
                     {/* Date */}
-                    <div className="min-w-0">
+                    <div id="pur-date" className="min-w-0">
                         <span className={labelCls}>Purchase Date *</span>
                         <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                     </div>
                 </div>
 
                 {/* Product */}
-                <div className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
+                <div id="pur-product" className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
                     {formData.company ? (
                         <>
                             <ComboField

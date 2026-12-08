@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { FiNavigation, FiEdit3, FiCalendar, FiCheck, FiX } from 'react-icons/fi';
 import { inputCls, labelCls } from '../../Product/ProductUi';
 // NOTE: PurchaseUi er path tomar folder structure onujayi thik kore nio
@@ -355,12 +356,21 @@ const RouteExpenseForm = ({
         }
         if (loading) return;
 
+        const form = e.target;
+
         if (!formData.deliveredById) {
             showToast('Please select a delivery man from the list!', 'error');
+            highlightField(document.getElementById('route-delivered-by'));
             return;
         }
         if (!routes.some((r) => r.name === formData.routeName)) {
             showToast('Please select a route from the list!', 'error');
+            highlightField(document.getElementById('route-route-name'));
+            return;
+        }
+        if (!formData.accountType) {
+            showToast('Account Type select করুন', 'error');
+            highlightField(document.getElementById('route-account-type'));
             return;
         }
 
@@ -375,6 +385,7 @@ const RouteExpenseForm = ({
         const availableBalance = await fetchAccountBalance(accObj, null, null, { routeExpenseId: editingRouteExpense?._id });
         if (Number(formData.amount) > availableBalance) {
             showToast('Insufficient balance in the selected account!', 'error');
+            highlightField(form.elements.amount);
             return;
         }
 
@@ -531,17 +542,19 @@ const RouteExpenseForm = ({
                         </select>
                     </div>
 
-                    <ComboField
-                        label="Delivered By *"
-                        value={formData.deliveredBy || ''}
-                        placeholder="Search delivery man..."
-                        options={deliveryOptions}
-                        onType={(v) => setFormData((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }))}
-                        onClear={() => setFormData((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }))}
-                        onPick={(o) => setFormData((prev) => ({ ...prev, deliveredBy: o.raw.name, deliveredById: o.raw._id }))}
-                    />
+                    <div id="route-delivered-by" tabIndex={-1} className="rounded-xl outline-none">
+                        <ComboField
+                            label="Delivered By *"
+                            value={formData.deliveredBy || ''}
+                            placeholder="Search delivery man..."
+                            options={deliveryOptions}
+                            onType={(v) => setFormData((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }))}
+                            onClear={() => setFormData((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }))}
+                            onPick={(o) => setFormData((prev) => ({ ...prev, deliveredBy: o.raw.name, deliveredById: o.raw._id }))}
+                        />
+                    </div>
 
-                    <div className="sm:col-span-2 lg:col-span-1">
+                    <div id="route-route-name" tabIndex={-1} className="sm:col-span-2 lg:col-span-1 rounded-xl outline-none">
                         <ComboField
                             label="Route Name *"
                             value={formData.routeName || ''}
@@ -622,7 +635,7 @@ const RouteExpenseForm = ({
                     <label className={labelCls}>
                         Account Type <span className="text-rose-500">*</span>
                     </label>
-                    <div className="grid grid-cols-3 gap-2 sm:max-w-xl">
+                    <div id="route-account-type" tabIndex={-1} className="grid grid-cols-3 gap-2 sm:max-w-xl rounded-xl outline-none">
                         {ACCOUNT_TYPES.map((t) => {
                             const active = formData.accountType === t.value;
                             return (
@@ -639,15 +652,6 @@ const RouteExpenseForm = ({
                             );
                         })}
                     </div>
-                    {/* hidden input শুধু required validation এর জন্য */}
-                    <input
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        required
-                        value={formData.accountType}
-                        onChange={() => { }}
-                        className="sr-only"
-                    />
                 </div>
 
                 {/* Bank Fields */}

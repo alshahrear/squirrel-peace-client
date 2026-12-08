@@ -3,6 +3,7 @@ import React, { useState, useRef } from 'react';
 import { FiDollarSign, FiCreditCard, FiSmartphone, FiX, FiCalendar, FiEdit3, FiPlusCircle } from 'react-icons/fi';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 
 const inputCls =
     'w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition';
@@ -126,8 +127,11 @@ const InvestmentForm = ({
         }
         e.preventDefault();
 
+        const form = e.target;
+
         if (!formData.accountType) {
             showToast('Please select an account type!', 'error');
+            highlightField(document.getElementById('investment-account-type'));
             return;
         }
 
@@ -186,6 +190,9 @@ const InvestmentForm = ({
                         ? 'A Cash account'
                         : 'This mobile banking account';
             showToast(`${duplicateLabel} already exists!`, 'error');
+            if (formData.accountType !== 'Cash') {
+                highlightField(form.elements.accountNumber);
+            }
             setLoading(false);
             return;
         }
@@ -328,7 +335,7 @@ const InvestmentForm = ({
                     <label className={labelCls}>
                         Account Type <span className="text-rose-500">*</span>
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div id="investment-account-type" tabIndex={-1} className="grid grid-cols-3 gap-2 rounded-xl outline-none">
                         {ACCOUNT_TYPES.map((t) => {
                             const active = formData.accountType === t.value;
                             return (

@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { FiRepeat, FiEdit3, FiCalendar, FiCheck, FiX, FiArrowRight, FiArrowDown } from 'react-icons/fi';
 import { inputCls, labelCls } from '../../Product/ProductUi';
 import { fetchAccountBalance } from '../AccountBalance';
@@ -282,6 +283,8 @@ const TransferForm = ({
         }
         if (loading) return;
 
+        const form = e.target;
+
         // Selected "From" account এ পর্যাপ্ত ব্যালেন্স আছে কিনা চেক
         const fromObj =
             formData.transferFrom === 'Cash'
@@ -289,11 +292,13 @@ const TransferForm = ({
                 : allInvestments.find((a) => a.accountType === formData.transferFrom && getAccountLabel(a) === formData.fromAccount);
         if (!fromObj) {
             showToast('From account পাওয়া যায়নি!', 'error');
+            highlightField(form.elements.fromAccount);
             return;
         }
         const availableBalance = await fetchAccountBalance(fromObj, null, null, { transferId: editingTransfer?._id });
         if (Number(formData.amount) > availableBalance) {
             showToast('Insufficient balance in the selected account!', 'error');
+            highlightField(form.elements.amount);
             return;
         }
 

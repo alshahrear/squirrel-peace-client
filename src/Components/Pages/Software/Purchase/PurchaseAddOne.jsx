@@ -293,7 +293,7 @@ export const MainTableSection = ({ c }) => {
                         const hintValue = item.discountType === 'percent' ? rowEffectiveDiscount : rowDiscountPercent;
 
                         return (
-                            <tr key={item.uniqueId} className="hover:bg-slate-50/70 transition-colors">
+                            <tr key={item.uniqueId} id={`pur-item-${item.uniqueId}`} className="hover:bg-slate-50/70 transition-colors">
                                 {/* Product Name */}
                                 <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
 
@@ -765,7 +765,7 @@ export const FreeProductSection = ({ c }) => {
                                 </thead>
                                 <tbody className="divide-y divide-emerald-100 text-sm">
                                     {freeProductItems.map((item) => (
-                                        <tr key={item.uniqueId} className="hover:bg-emerald-50/50 transition-colors">
+                                        <tr key={item.uniqueId} id={`pur-free-${item.uniqueId}`} className="hover:bg-emerald-50/50 transition-colors">
                                             <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
                                             <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
 
