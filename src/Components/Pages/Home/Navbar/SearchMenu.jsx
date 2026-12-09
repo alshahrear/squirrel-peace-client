@@ -151,6 +151,14 @@ const SearchMenu = ({ clientUser, variant = "navbar", onSelect }) => {
     const isDrawer = variant === "drawer";
 
     return (
+        <>
+        <style>{`
+            @keyframes searchDropIn {
+                from { opacity: 0; transform: translateY(-14px) scaleY(0.92); }
+                to   { opacity: 1; transform: translateY(0) scaleY(1); }
+            }
+            .search-drop-in { animation: searchDropIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: top; }
+        `}</style>
         <div ref={wrapRef} className={`relative ${isDrawer ? "w-full" : "w-64 xl:w-80"}`}>
             <div className="relative">
                 <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] text-slate-400" />
@@ -180,7 +188,7 @@ const SearchMenu = ({ clientUser, variant = "navbar", onSelect }) => {
 
             {open && (
                 <div
-                    className={`${isDrawer ? "mt-2" : "absolute left-0 top-full mt-2 w-80 z-50 shadow-lg"} max-h-[60vh] overflow-y-auto bg-white border border-slate-200 rounded-xl p-1.5`}
+                    className={`search-drop-in ${isDrawer ? "mt-2" : "absolute left-0 top-full mt-2 w-80 z-50 shadow-lg"} max-h-[60vh] overflow-y-auto bg-white border border-slate-200 rounded-xl p-1.5`}
                 >
                     {results.length === 0 ? (
                         <p className="px-3 py-3 text-sm text-slate-400">Nothing found</p>
@@ -208,6 +216,7 @@ const SearchMenu = ({ clientUser, variant = "navbar", onSelect }) => {
                 </div>
             )}
         </div>
+        </>
     );
 };
 

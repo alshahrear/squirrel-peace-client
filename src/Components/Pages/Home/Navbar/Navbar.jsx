@@ -381,16 +381,21 @@ const Navbar = () => {
 
   const axiosBrand = useAxiosClient();
   const [brand, setBrand] = useState({ businessName: "", logo: "", avatar: "" });
+  const [brandReady, setBrandReady] = useState(false);
   useEffect(() => {
     if (!clientUser || onLoginPage) {
       setBrand({ businessName: "", logo: "", avatar: "" });
+      setBrandReady(false);
       return;
     }
     const load = () =>
       axiosBrand
         .get("/client/me")
-        .then((r) => setBrand({ businessName: r.data?.businessName || "", logo: r.data?.logo || "", avatar: r.data?.avatar || "" }))
-        .catch(() => { });
+        .then((r) => {
+          setBrand({ businessName: r.data?.businessName || "", logo: r.data?.logo || "", avatar: r.data?.avatar || "" });
+          setBrandReady(true);
+        })
+        .catch(() => setBrandReady(true));
     load();
     window.addEventListener("focus", load);
     window.addEventListener("brand-change", load);
@@ -442,29 +447,59 @@ const Navbar = () => {
     navigate("/login-client");
   };
 
-  const navLinkStyle = ({ isActive }) =>
-    `px-3.5 py-1.5 rounded-full text-sm font-medium transition ${isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"}`;
+  const enter = !!clientUser && !onLoginPage;
+  const hasSession = !!clientUser || !!localStorage.getItem("clientToken");
+  const waitingBrand = hasSession && !onLoginPage && !brandReady;
+  const showBrand = !waitingBrand;
+
 
   return (
     <>
+      <style>{`
+        @keyframes navLogoIn {
+          from { opacity: 0; transform: translateX(-48px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes navNameIn {
+          from { opacity: 0; transform: translateY(-28px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .nav-logo-in { animation: navLogoIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .nav-name-in { animation: navNameIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      `}</style>
       <div className="bg-white relative z-50">
         <div className="max-w-[1700px] mx-auto h-[60px] px-3 sm:px-5 flex items-center justify-between gap-3">
 
           {/* Left: menu + logo */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <NavLink to="/" aria-label="Go to Home" className="flex items-center gap-2">
-              <img
-                src={brand.logo || fav}
-                alt="Logo"
-                className={`h-8 w-8 rounded-md shrink-0 ${brand.logo ? "object-contain" : "object-cover"}`}
-              />
-              {brand.businessName ? (
-                <BrandName name={brand.businessName} />
-              ) : (
-                <span className="flex flex-col items-center sm:items-start sm:flex-row sm:gap-1.5 leading-[1.05] sm:leading-none font-black text-brand-700 text-[13px] sm:text-[18px] tracking-tight">
-                  <span>Squirrel</span>
-                  <span className="text-center sm:text-left text-slate-800">Peace</span>
-                </span>
+              {!showBrand && (
+                <>
+                  <span className="h-8 w-8 rounded-md bg-slate-200 animate-pulse shrink-0" />
+                  <span className="flex flex-col gap-1">
+                    <span className="h-2.5 w-20 sm:w-24 rounded bg-slate-200 animate-pulse" />
+                    <span className="h-2.5 w-14 sm:w-16 rounded bg-slate-200 animate-pulse" />
+                  </span>
+                </>
+              )}
+              {showBrand && (
+                <>
+                  <img
+                    src={brand.logo || fav}
+                    alt="Logo"
+                    className={`h-8 w-8 rounded-md shrink-0 ${brand.logo ? "object-contain" : "object-cover"} ${enter ? "nav-logo-in" : ""}`}
+                  />
+                  <span className={enter ? "nav-name-in" : ""}>
+                    {brand.businessName ? (
+                      <BrandName name={brand.businessName} />
+                    ) : (
+                      <span className="flex flex-col items-center sm:items-start sm:flex-row sm:gap-1.5 leading-[1.05] sm:leading-none font-black text-brand-700 text-[13px] sm:text-[18px] tracking-tight">
+                        <span>Squirrel</span>
+                        <span className="text-center sm:text-left text-slate-800">Peace</span>
+                      </span>
+                    )}
+                  </span>
+                </>
               )}
             </NavLink>
 
@@ -497,9 +532,6 @@ const Navbar = () => {
 
             {clientUser && !clientUser.isStaff && !onLoginPage && <ClientNotice {...noticeData} />}
 
-            <nav className="hidden lg:flex items-center gap-1 ml-2">
-              {!clientUser && <NavLink to="/" className={navLinkStyle}>Home</NavLink>}
-            </nav>
           </div>
 
           {/* Mobile offer (navbar এর ফাঁকা জায়গায়) */}

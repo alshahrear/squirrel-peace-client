@@ -44,7 +44,17 @@ const LoginClient = () => {
                 return;
             }
 
-            toast.success('Login successful!');
+            toast.success(`Welcome ${loginData.client?.name || ''}`.trim(), {
+                position: window.innerWidth < 1024 ? 'top-right' : 'top-center',
+                duration: 3000,
+                style: {
+                    borderRadius: '9999px',
+                    padding: '10px 20px',
+                    fontWeight: 600,
+                    fontSize: '14px',
+                    color: '#1e293b',
+                },
+            });
 
             localStorage.setItem('clientToken', loginData.token);
             const updatedClientLogin = { ...loginData.client, login: 'yes' };
