@@ -81,13 +81,13 @@ const PurchaseReportAll = () => {
     return (
         <div>
             {/* Tab bar: mobile e 2 line, duita line ekshathe scroll hobe */}
-            <div className="px-3 sm:px-5 md:px-8 pt-3 sm:pt-5 md:pt-8 -mb-1 sm:-mb-2 md:-mb-4">
+            <div className="px-2 sm:px-3 md:px-4 pt-2 sm:pt-3 md:pt-4">
                 <div className="max-w-[1600px] mx-auto">
-                    <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-2">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-1 sm:p-1.5">
                         <div className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                             <div
                                 role="tablist"
-                                className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1.5 w-max md:flex md:flex-wrap md:w-auto md:gap-2"
+                                className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1 w-max md:flex md:flex-wrap md:w-auto md:gap-1.5"
                             >
                                 {TABS.map((t) => {
                                     const Icon = t.icon;
@@ -99,7 +99,7 @@ const PurchaseReportAll = () => {
                                             role="tab"
                                             aria-selected={active}
                                             onClick={() => setActiveTab(t.key)}
-                                            className={`h-9 sm:h-10 px-3 sm:px-4 inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border text-[11px] sm:text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${active
+                                            className={`h-8 sm:h-9 px-2.5 sm:px-3 inline-flex items-center gap-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${active
                                                 ? 'bg-brand-600 border-brand-600 text-white shadow-sm'
                                                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-700'
                                                 }`}

@@ -487,7 +487,7 @@ const Navbar = () => {
                   <img
                     src={brand.logo || fav}
                     alt="Logo"
-                    className={`h-8 w-8 rounded-md shrink-0 ${brand.logo ? "object-contain" : "object-cover"} ${enter ? "nav-logo-in" : ""}`}
+                    className={`h-9 w-9 rounded-md shrink-0 ${brand.logo ? "object-contain" : "object-cover"} ${enter ? "nav-logo-in" : ""}`}
                   />
                   <span className={enter ? "nav-name-in" : ""}>
                     {brand.businessName ? (
@@ -548,10 +548,10 @@ const Navbar = () => {
             {clientUser && !onLoginPage && (
               <NavLink
                 to="/create-order"
-                className={`h-8 px-3 items-center gap-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold transition ${canCreateOrder ? "hidden lg:inline-flex" : "hidden"}`}
+                className={`h-7 px-2.5 items-center gap-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[12px] font-semibold transition ${canCreateOrder ? "hidden lg:inline-flex" : "hidden"}`}
               >
-                <FaPlus className="text-xs" />
-                <span className="hidden sm:inline">Create Order</span>
+                <FaPlus className="text-[10px]" />
+                <span className="hidden sm:inline">New Order</span>
                 <span className="sm:hidden">Order</span>
               </NavLink>
             )}

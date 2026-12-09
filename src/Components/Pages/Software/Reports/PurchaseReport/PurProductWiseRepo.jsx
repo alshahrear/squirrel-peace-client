@@ -58,16 +58,29 @@ const TONES = {
 };
 
 // "Main  2 Bundle 1 Pcs (7)"
-const QtyLine = ({ label, tone, q, unit, subUnit, parentMode, compact = false }) => {
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (q, unit, subUnit, parentMode) => {
+    const [u, s, p] = q;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
+const showMainOf = (r) => r.kind === 'main' && (r.main[3] > 0 || r.free[3] === 0);
+
+const QtyLine = ({ label, tone, q, unit, subUnit, parentMode, showLabel = true }) => {
     const c = TONES[tone];
-    const [u, s, p, t] = q;
     return (
-        <div className={`flex items-center whitespace-nowrap ${compact ? 'gap-1 justify-end' : 'gap-1.5'}`}>
-            <span className={`font-extrabold uppercase ${compact ? 'text-[8px] w-7' : 'text-[10px] sm:text-[11px] w-9 sm:w-10'} ${c.l}`}>{label}</span>
-            <span className={`${compact ? 'text-[10px] font-semibold' : 'text-[12px] sm:text-[13px] font-bold'} ${c.v}`}>
-                {u} {unit || 'Unit'} {parentMode && <>{s} {subUnit || 'Sub'} </>}{p} Pcs
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && (
+                <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>
+            )}
+            <span className={`text-[11px] font-bold ${c.v}`}>
+                {qtyText(q, unit, subUnit, parentMode)}
             </span>
-            <span className={`rounded-full font-bold ${compact ? 'px-1 text-[9px]' : 'px-1.5 py-px text-[10px] sm:text-[11px] font-extrabold'} ${c.c}`}>({fmt(t)})</span>
+            <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${c.c}`}>({fmt(q[3])})</span>
         </div>
     );
 };
@@ -84,15 +97,14 @@ const StatusPill = ({ received }) => (
 // Mobile: upore label (total), niche Unit / Sub / Pcs
 const MiniQty = ({ label, tone, q, unit, subUnit, parentMode }) => {
     const c = TONES[tone];
-    const [u, s, p, t] = q;
     return (
         <div className="leading-tight text-right whitespace-nowrap">
             <div className="flex items-center justify-end gap-1">
                 <span className={`text-[8.5px] font-extrabold uppercase ${c.l}`}>{label}</span>
-                <span className={`text-[9px] font-bold ${c.v}`}>({fmt(t)})</span>
+                <span className={`text-[9px] font-bold ${c.v}`}>({fmt(q[3])})</span>
             </div>
             <p className={`text-[10.5px] font-semibold ${c.v}`}>
-                {u} {unit || 'Unit'} {parentMode && <>{s} {subUnit || 'Sub'} </>}{p} Pcs
+                {qtyText(q, unit, subUnit, parentMode)}
             </p>
         </div>
     );
@@ -428,7 +440,7 @@ const PurProductWiseRepo = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -437,7 +449,7 @@ const PurProductWiseRepo = () => {
                             <FaBoxes size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Product Wise Purchase Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Product Wise Purchase Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Purchase / Receive এর সময়ের হিসাব অনুযায়ী প্রতিটি invoice এর product
                             </p>
@@ -543,7 +555,7 @@ const PurProductWiseRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Products</span>
@@ -607,7 +619,7 @@ const PurProductWiseRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -649,7 +661,7 @@ const PurProductWiseRepo = () => {
                                                     </p>
                                                     <div className="flex items-center gap-1.5 min-w-0 text-[10px] text-slate-500 leading-tight">
                                                         <span className="whitespace-nowrap">
-                                                            <span className="uppercase text-slate-400 font-bold">Order: </span>
+                                                            <span className="uppercase text-slate-400 font-bold">Ord: </span>
                                                             {item.purchaseDate || 'N/A'}
                                                         </span>
                                                         <StatusPill received={received} />
@@ -663,8 +675,8 @@ const PurProductWiseRepo = () => {
                                                     </div>
                                                 </div>
                                                 <div className="shrink-0 flex flex-col gap-1">
-                                                    {r.kind === 'main' && <MiniQty label="Main" tone="orange" q={r.main} {...qp} />}
-                                                    <MiniQty label="Free" tone="emerald" q={r.free} {...qp} />
+                                                    {showMainOf(r) && <MiniQty label="Main" tone="orange" q={r.main} {...qp} />}
+                                                    {r.free[3] > 0 && <MiniQty label="Free" tone="emerald" q={r.free} {...qp} />}
                                                     <MiniQty label="Total" tone="violet" q={r.total} {...qp} />
                                                 </div>
                                             </div>
@@ -686,8 +698,8 @@ const PurProductWiseRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1250px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-10 text-center">
@@ -699,12 +711,12 @@ const PurProductWiseRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Qty</th>
-                                            <th className="px-3 py-3">Total Qty</th>
+                                            <th className="px-3 py-3 text-center">Qty</th>
+                                            <th className="px-3 py-3 text-center">Total Qty</th>
                                             <th className="px-3 py-3 text-right">Cost Price</th>
                                             <th className="px-3 py-3 text-right">Discount</th>
                                             <th className="px-3 py-3 text-right">Total</th>
@@ -728,14 +740,14 @@ const PurProductWiseRepo = () => {
                                                             className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                        <div className="font-medium">Order: {item.purchaseDate || 'N/A'}</div>
+                                                        <div className="font-medium">Ord: {item.purchaseDate || 'N/A'}</div>
                                                         <div className="mt-0.5">
                                                             {item.receiveDate ? (
-                                                                <span>Received: {item.receiveDate}</span>
+                                                                <span>Rec: {item.receiveDate}</span>
                                                             ) : (
-                                                                <span className="text-slate-400">Received: N/A</span>
+                                                                <span className="text-slate-400">Rec: N/A</span>
                                                             )}
                                                         </div>
                                                     </td>
@@ -751,13 +763,15 @@ const PurProductWiseRepo = () => {
                                                         {phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <div className="flex flex-col gap-1">
-                                                            {r.kind === 'main' && <QtyLine label="Main" tone="orange" q={r.main} {...qp} />}
-                                                            <QtyLine label="Free" tone="emerald" q={r.free} {...qp} />
+                                                        <div className="flex flex-col items-center justify-center gap-1">
+                                                            {showMainOf(r) && (
+                                                                <QtyLine label="Main" tone="orange" q={r.main} showLabel={r.free[3] > 0} {...qp} />
+                                                            )}
+                                                            {r.free[3] > 0 && <QtyLine label="Free" tone="emerald" q={r.free} {...qp} />}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <QtyLine label="Total" tone="violet" q={r.total} {...qp} />
+                                                        <QtyLine label="Total" tone="violet" q={r.total} showLabel={false} {...qp} />
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-medium text-slate-600 whitespace-nowrap">৳{fmt(r.buy)}</td>
                                                     <td className="px-3 py-3 text-right font-semibold text-rose-600 whitespace-nowrap">৳{fmt(r.disc)}</td>

@@ -414,7 +414,7 @@ const PurInvoiceWiseRepo = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -423,7 +423,7 @@ const PurInvoiceWiseRepo = () => {
                             <FaFileInvoice size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">All Purchase Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">All Purchase Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Purchase / Receive এর সময়ের হিসাব অনুযায়ী সব invoice
                             </p>
@@ -534,7 +534,7 @@ const PurInvoiceWiseRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Purchases</span>
@@ -600,7 +600,7 @@ const PurInvoiceWiseRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -674,8 +674,8 @@ const PurInvoiceWiseRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1100px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-[11px] md:text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-10 text-center">
@@ -687,13 +687,13 @@ const PurInvoiceWiseRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3 text-right">Subtotal</th>
                                             <th className="px-3 py-3 text-right">Discount</th>
-                                            <th className="px-3 py-3">Extra</th>
+                                            <th className="px-3 py-3 text-center">Extra</th>
                                             <th className="px-3 py-3 text-right">Grand Total</th>
                                             <th className="px-3 py-3">Status</th>
                                         </tr>
@@ -714,14 +714,14 @@ const PurInvoiceWiseRepo = () => {
                                                             className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                        <div className="font-medium">Order: {item.purchaseDate || 'N/A'}</div>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs text-slate-600">
+                                                        <div className="font-medium">Ord: {item.purchaseDate || 'N/A'}</div>
                                                         <div className="mt-0.5">
                                                             {item.receiveDate ? (
-                                                                <span>Received: {item.receiveDate}</span>
+                                                                <span>Rec: {item.receiveDate}</span>
                                                             ) : (
-                                                                <span className="text-slate-400">Received: N/A</span>
+                                                                <span className="text-slate-400">Rec: N/A</span>
                                                             )}
                                                         </div>
                                                     </td>
@@ -734,7 +734,7 @@ const PurInvoiceWiseRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-semibold text-slate-700 whitespace-nowrap">৳{fmt(getSubTotal(item))}</td>
                                                     <td className="px-3 py-3 text-right font-semibold text-rose-600 whitespace-nowrap">৳{fmt(getTotalDiscount(item))}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                    <td className="px-3 py-3 whitespace-nowrap text-center">
                                                         <ExtraDropdown tags={extraTags(item)} />
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-extrabold text-indigo-700 whitespace-nowrap">৳{fmt(getTotal(item))}</td>
