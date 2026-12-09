@@ -8,7 +8,6 @@ import useAdmin from "../../../../hooks/useAdmin";
 import { isDraftEnabled, setDraftEnabled } from "../../../../hooks/useDraftState";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
-import log from "../../../../assets/squirrel-peace-logo.png";
 import fav from "../../../../assets/squirrelpeacelogo.png";
 import Drawer from "./Drawer";
 import SearchMenu from "./SearchMenu";
@@ -40,19 +39,62 @@ const DraftToggle = () => {
   );
 };
 
+// Business name: ১ শব্দ = ১ লাইন, ২ = ১+১, ৩ = ২+১, ৪ = ২+২ (center), বড় নাম হলে ছোট font, কখনো ... হবে না
+
+const BrandName = ({ name }) => {
+  const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+  const n = words.length;
+  let lines;
+  if (n <= 1) lines = [words.join(" ")];
+  else if (n === 2) lines = [words[0], words[1]];
+  else {
+    const first = Math.ceil(n / 2);
+    lines = [words.slice(0, first).join(" "), words.slice(first).join(" ")];
+  }
+  const longest = Math.max(...lines.map((l) => l.length), 0);
+  const size =
+    longest > 22 ? "text-[8px] sm:text-[11px]"
+      : longest > 16 ? "text-[9px] sm:text-[13px]"
+        : longest > 11 ? "text-[10.5px] sm:text-[15px]"
+          : "text-[13px] sm:text-[18px]";
+  return (
+    <span
+      title={name}
+      className={`flex flex-col items-center justify-center text-center select-none font-extrabold leading-[1.1] tracking-tight ${size}`}
+    >
+      {lines.map((l, i) => (
+        <span key={i} className="whitespace-nowrap">
+          {l.split("").map((ch, j, arr) => (
+            <span
+              key={j}
+              className={j === 0 ? "text-rose-600" : j === arr.length - 1 ? "text-violet-600" : "text-slate-900"}
+            >
+              {ch}
+            </span>
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+};
+
 const getInitials = (name = "") =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "U";
 
-const ProfileAvatar = ({ name, size = "h-9 w-9", text = "text-sm" }) => (
+const ProfileAvatar = ({ name, src, size = "h-9 w-9", text = "text-sm" }) => (
   <span className="relative inline-block">
-    <span className={`${size} ${text} rounded-full bg-brand-600 text-white font-semibold flex items-center justify-center`}>
-      {getInitials(name)}
-    </span>
+    {src ? (
+      <img src={src} alt="Profile" className={`${size} rounded-full object-cover border border-slate-200`} />
+    ) : (
+      <span className={`${size} ${text} rounded-full bg-brand-600 text-white font-semibold flex items-center justify-center`}>
+        {getInitials(name)}
+      </span>
+    )}
     <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full" />
   </span>
 );
 
-const ProfileCard = ({ clientUser, handleLogout }) => {
+const ProfileCard = ({ clientUser, handleLogout, avatar }) => {
   const navigate = useNavigate();
   return (
     <div
@@ -60,7 +102,7 @@ const ProfileCard = ({ clientUser, handleLogout }) => {
       className="dropdown-content mt-3 z-[1] w-72 max-w-[90vw] bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden"
     >
       <div className="flex items-center gap-3 p-4 border-b border-slate-100">
-        <ProfileAvatar name={clientUser.name} size="h-11 w-11" text="text-base" />
+        <ProfileAvatar name={clientUser.name} src={avatar} size="h-11 w-11" text="text-base" />
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <p className="font-semibold text-slate-800 text-sm truncate">{clientUser.name}</p>
@@ -337,6 +379,30 @@ const Navbar = () => {
   const onLoginPage = location.pathname === "/login-client";
   const noticeData = useNoticeData(!!clientUser && !clientUser.isStaff && !onLoginPage);
 
+  const axiosBrand = useAxiosClient();
+  const [brand, setBrand] = useState({ businessName: "", logo: "", avatar: "" });
+  useEffect(() => {
+    if (!clientUser || onLoginPage) {
+      setBrand({ businessName: "", logo: "", avatar: "" });
+      return;
+    }
+    const load = () =>
+      axiosBrand
+        .get("/client/me")
+        .then((r) => setBrand({ businessName: r.data?.businessName || "", logo: r.data?.logo || "", avatar: r.data?.avatar || "" }))
+        .catch(() => { });
+    load();
+    window.addEventListener("focus", load);
+    window.addEventListener("brand-change", load);
+    const t = setInterval(load, 2 * 60000);
+    return () => {
+      window.removeEventListener("focus", load);
+      window.removeEventListener("brand-change", load);
+      clearInterval(t);
+    };
+    // eslint-disable-next-line
+  }, [clientUser?._id, onLoginPage]);
+
   const handleLogout = async () => {
     if (document.activeElement) document.activeElement.blur();
     const result = await Swal.fire({
@@ -387,8 +453,19 @@ const Navbar = () => {
           {/* Left: menu + logo */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <NavLink to="/" aria-label="Go to Home" className="flex items-center gap-2">
-              <img src={fav} alt="Logo" className="h-7 w-7 object-cover rounded-md" />
-              <img src={log} alt="Bashay Bazar" className="h-5 w-auto hidden sm:block" />
+              <img
+                src={brand.logo || fav}
+                alt="Logo"
+                className={`h-8 w-8 rounded-md shrink-0 ${brand.logo ? "object-contain" : "object-cover"}`}
+              />
+              {brand.businessName ? (
+                <BrandName name={brand.businessName} />
+              ) : (
+                <span className="flex flex-col items-center sm:items-start sm:flex-row sm:gap-1.5 leading-[1.05] sm:leading-none font-black text-brand-700 text-[13px] sm:text-[18px] tracking-tight">
+                  <span>Squirrel</span>
+                  <span className="text-center sm:text-left text-slate-800">Peace</span>
+                </span>
+              )}
             </NavLink>
 
             {clientUser && (
@@ -461,9 +538,9 @@ const Navbar = () => {
               ? !onLoginPage && (
                 <div className="dropdown dropdown-end hidden lg:block">
                   <div tabIndex={0} role="button" className="cursor-pointer rounded-full">
-                    <ProfileAvatar name={clientUser.name} />
+                    <ProfileAvatar name={clientUser.name} src={brand.avatar} />
                   </div>
-                  <ProfileCard clientUser={clientUser} handleLogout={handleLogout} />
+                  <ProfileCard clientUser={clientUser} handleLogout={handleLogout} avatar={brand.avatar} />
                 </div>
               )
               : null}
@@ -478,6 +555,7 @@ const Navbar = () => {
           clientUser={clientUser}
           drawerOpen={drawerOpen}
           setDrawerOpen={setDrawerOpen}
+          avatar={brand.avatar}
         />
       )}
       <Drawer

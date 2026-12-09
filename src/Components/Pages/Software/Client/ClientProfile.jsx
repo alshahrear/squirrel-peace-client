@@ -21,8 +21,14 @@ import {
   FaChevronLeft,
   FaChevronRight,
   FaSyncAlt,
+  FaStore,
+  FaImage,
+  FaPen,
+  FaTimes,
 } from "react-icons/fa";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
+import { readLogoFile, readAvatarFile } from "../../../../hooks/logoImage";
+
 
 const InfoCard = ({ icon, label, children, iconBg = "bg-brand-50 text-brand-600" }) => (
   <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 flex items-center gap-3 transition hover:border-brand-200">
@@ -64,6 +70,109 @@ const ClientProfile = () => {
   const { clientUser, clientLogout } = useClientAuth();
   const [profile, setProfile] = useState(clientUser || null);
   const [loading, setLoading] = useState(true);
+
+  // ===== Profile photo =====
+  const [avatarSaving, setAvatarSaving] = useState(false);
+
+  const saveAvatar = async (avatar) => {
+    setAvatarSaving(true);
+    try {
+      const token = localStorage.getItem("clientToken");
+      const res = await fetch("http://localhost:5000/client/change-avatar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ avatar }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to update photo!");
+        return;
+      }
+      setProfile((p) => ({ ...p, avatar }));
+      window.dispatchEvent(new Event("brand-change"));
+      toast.success(avatar ? "Profile photo updated!" : "Profile photo removed!");
+    } catch (error) {
+      toast.error("Something went wrong. Try again!");
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
+
+  const confirmRemoveAvatar = async () => {
+    const result = await Swal.fire({
+      title: "প্রোফাইল ছবি মুছে ফেলতে চান?",
+      text: "ছবি মুছে ফেললে আগের মতো নামের অক্ষর দেখাবে।",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "হ্যাঁ",
+      cancelButtonText: "না",
+      confirmButtonColor: "#e11d48",
+      cancelButtonColor: "#64748b",
+      reverseButtons: true,
+      focusCancel: true,
+      width: 360,
+      customClass: {
+        popup: "!rounded-2xl",
+        title: "!text-lg !font-bold !text-slate-800",
+        htmlContainer: "!text-sm !text-slate-500",
+        confirmButton: "!rounded-full !px-6 !text-sm !font-semibold",
+        cancelButton: "!rounded-full !px-6 !text-sm !font-semibold",
+      },
+    });
+    if (!result.isConfirmed) return;
+    await saveAvatar("");
+  };
+
+  const handleAvatarPick = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const data = await readAvatarFile(f);
+      await saveAvatar(data);
+    } catch (err) {
+      toast.error(err.message || "Photo upload failed");
+    }
+  };
+
+  // ===== Business logo =====
+  const [logoSaving, setLogoSaving] = useState(false);
+
+  const saveLogo = async (logo) => {
+    setLogoSaving(true);
+    try {
+      const token = localStorage.getItem("clientToken");
+      const res = await fetch("http://localhost:5000/client/change-logo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ logo }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to update logo!");
+        return;
+      }
+      setProfile((p) => ({ ...p, logo }));
+      window.dispatchEvent(new Event("brand-change"));
+      toast.success(logo ? "Logo updated!" : "Logo removed!");
+    } catch (error) {
+      toast.error("Something went wrong. Try again!");
+    } finally {
+      setLogoSaving(false);
+    }
+  };
+
+  const handleLogoPick = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const data = await readLogoFile(f);
+      await saveLogo(data);
+    } catch (err) {
+      toast.error(err.message || "Logo upload failed");
+    }
+  };
 
   // ===== Change password =====
   const [showPwForm, setShowPwForm] = useState(false);
@@ -349,8 +458,32 @@ const ClientProfile = () => {
           <div className="absolute -bottom-20 -left-12 w-56 h-56 bg-white/10 rounded-full"></div>
 
           <div className="relative flex flex-col sm:flex-row items-center gap-4 sm:gap-6 text-center sm:text-left">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white/20 border border-white/30 flex items-center justify-center text-white text-2xl sm:text-3xl font-extrabold shrink-0">
-              {initials}
+            <div className="relative shrink-0">
+              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white/20 border border-white/30 overflow-hidden flex items-center justify-center text-white text-2xl sm:text-3xl font-extrabold">
+                {profile.avatar ? <img src={profile.avatar} alt="Profile" className="w-full h-full object-cover" /> : initials}
+              </div>
+              {!profile.isStaff && (
+                <>
+                  <label
+                    title="Change photo"
+                    className={`absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full bg-white text-brand-700 shadow-md border border-slate-200 flex items-center justify-center cursor-pointer hover:bg-brand-50 active:scale-95 transition ${avatarSaving ? "opacity-60 pointer-events-none" : ""}`}
+                  >
+                    <FaPen size={11} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarPick} className="hidden" />
+                  </label>
+                  {profile.avatar && (
+                    <button
+                      type="button"
+                      title="Remove photo"
+                      disabled={avatarSaving}
+                      onClick={confirmRemoveAvatar}
+                      className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-white text-rose-500 shadow-md border border-slate-200 flex items-center justify-center cursor-pointer hover:bg-rose-50 active:scale-95 transition disabled:opacity-60"
+                    >
+                      <FaTimes size={10} />
+                    </button>
+                  )}
+                </>
+              )}
             </div>
             <div className="flex-1 min-w-0">
               <h1 className="text-xl sm:text-3xl font-extrabold text-white break-words leading-tight">
@@ -358,6 +491,7 @@ const ClientProfile = () => {
               </h1>
               <p className="text-brand-100 text-sm mt-1">
                 {profile.isStaff ? `${profile.role || "Staff"} • ${profile.dealerName || ""}` : "My Profile"}
+                {profile.businessName ? ` • ${profile.businessName}` : ""}
               </p>
               <div className="flex flex-wrap justify-center sm:justify-start gap-2 mt-3">
                 {profile.slug && (
@@ -380,6 +514,9 @@ const ClientProfile = () => {
         <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
           <SectionTitle>Profile Information</SectionTitle>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <InfoCard icon={<FaStore size={16} />} label="Business Name" iconBg="bg-indigo-50 text-indigo-600">
+              {profile.businessName || <NA />}
+            </InfoCard>
             <InfoCard icon={<FaUser size={16} />} label="Full Name">
               {profile.name || <NA />}
             </InfoCard>
@@ -416,6 +553,45 @@ const ClientProfile = () => {
             Log Out
           </button>
         </div>
+
+        {/* Business Logo (dealer only) */}
+        {!profile.isStaff && (
+          <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
+            <SectionTitle>Business Logo</SectionTitle>
+            <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="w-20 h-20 shrink-0 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden">
+                {profile.logo ? (
+                  <img src={profile.logo} alt="Logo" className="w-full h-full object-contain p-1" />
+                ) : (
+                  <FaImage size={24} className="text-slate-300" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={`inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-brand-600 text-white text-sm font-semibold cursor-pointer ${logoSaving ? "opacity-60 pointer-events-none" : ""}`}
+                  >
+                    {logoSaving ? "Saving..." : profile.logo ? "Change Logo" : "Upload Logo"}
+                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoPick} className="hidden" />
+                  </label>
+                  {profile.logo && (
+                    <button
+                      type="button"
+                      disabled={logoSaving}
+                      onClick={() => saveLogo("")}
+                      className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-rose-50 text-rose-600 text-sm font-semibold cursor-pointer disabled:opacity-60"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500">
+                  PNG / JPG / WebP, সর্বোচ্চ 5MB। Recommended: 512×512 px (square)। ছবি নিজে থেকে ছোট (সর্বোচ্চ 256×256 px) হয়ে save হবে।
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Privacy and Security (dealer only) */}
         {!profile.isStaff && (

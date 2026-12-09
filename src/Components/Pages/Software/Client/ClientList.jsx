@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaEye, FaEdit, FaTrash, FaUsers, FaFilter, FaRedo, FaChevronDown, FaChevronLeft, FaChevronRight, FaMapMarkerAlt, FaTimes, FaPhoneAlt, FaEnvelope } from 'react-icons/fa';
+import { FaEye, FaEdit, FaTrash, FaUsers, FaFilter, FaRedo, FaChevronDown, FaChevronLeft, FaChevronRight, FaMapMarkerAlt, FaTimes, FaPhoneAlt, FaEnvelope, FaStore } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import useAxiosSecure from '../../../../hooks/useAxiosSecure';
 import { RowMenu, ComboBox, DateInput, inputCls, labelCls } from '../Product/ProductUi';
@@ -639,6 +639,12 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                         <p className="font-bold text-[13px] text-brand-700 truncate leading-tight">
                                             {client.name} <span className="text-slate-500 font-semibold">({(client.staffCount || 0) + 1})</span>
                                         </p>
+                                        {client.businessName && (
+                                            <p className="flex items-center gap-1 w-fit max-w-full px-2 py-px rounded-full bg-gradient-to-r from-brand-50 to-violet-50 border border-brand-100 text-[10.5px] font-bold text-brand-700 truncate">
+                                                <FaStore size={9} className="shrink-0" />
+                                                <span className="truncate">{client.businessName}</span>
+                                            </p>
+                                        )}
                                         <p className="text-[10.5px] text-slate-600 font-semibold leading-snug truncate">
                                             📞 {client.phone ? <a href={`tel:${client.phone}`} className="hover:text-brand-700">{client.phone}</a> : 'N/A'}
                                         </p>
@@ -691,6 +697,12 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                         <td className="px-4 py-3 font-semibold text-slate-400">{indexOfFirstItem + index + 1}</td>
                                         <td className="px-4 py-3 whitespace-nowrap font-bold text-slate-800">
                                             {client.name} <span className="text-brand-600 font-semibold">({(client.staffCount || 0) + 1})</span>
+                                            {client.businessName && (
+                                                <span className="mt-1 flex items-center gap-1.5 w-fit max-w-[220px] px-2.5 py-0.5 rounded-full bg-gradient-to-r from-brand-50 to-violet-50 border border-brand-100 text-[11px] font-bold text-brand-700">
+                                                    <FaStore size={10} className="shrink-0" />
+                                                    <span className="truncate">{client.businessName}</span>
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3 text-slate-600 max-w-[260px]">
                                             <div className="space-y-1 text-[13px]">

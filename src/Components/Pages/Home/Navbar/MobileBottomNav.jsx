@@ -3,7 +3,7 @@ import { FaPlus, FaUser } from "react-icons/fa";
 import { TbLayoutDashboardFilled } from "react-icons/tb";
 import { canAccessPath } from "../../../../hooks/permissionConfig";
 
-const MobileBottomNav = ({ clientUser, drawerOpen, setDrawerOpen }) => {
+const MobileBottomNav = ({ clientUser, drawerOpen, setDrawerOpen, avatar = "" }) => {
   const perms = clientUser?.permissions;
   const isStaff = !!clientUser?.isStaff;
   const canDash = !isStaff || canAccessPath(perms, "/dashboard");
@@ -82,7 +82,15 @@ const MobileBottomNav = ({ clientUser, drawerOpen, setDrawerOpen }) => {
             {({ isActive }) => (
               <>
                 <span className={iconWrap(isActive && !drawerOpen)}>
-                  <FaUser className="text-[16px]" />
+                  {avatar ? (
+                    <img
+                      src={avatar}
+                      alt="Profile"
+                      className={`h-8 w-8 rounded-full object-cover border-2 ${isActive && !drawerOpen ? "border-brand-600" : "border-slate-200"}`}
+                    />
+                  ) : (
+                    <FaUser className="text-[16px]" />
+                  )}
                 </span>
                 Profile
               </>

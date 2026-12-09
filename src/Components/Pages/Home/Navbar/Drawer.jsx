@@ -16,7 +16,6 @@ import {
   FaCog,
 } from "react-icons/fa";
 import { TbLayoutDashboardFilled } from "react-icons/tb";
-import fav from "../../../../assets/squirrelpeacelogo.png";
 import { canAccessPath } from "../../../../hooks/permissionConfig";
 import SearchMenu from "./SearchMenu";
 
@@ -37,10 +36,15 @@ const ICONS = {
 
 const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
   const panelRef = useRef(null);
+  const itemRefs = useRef({});
   const location = useLocation();
   const [openKeys, setOpenKeys] = useState([]);
-  const toggleKey = (key) =>
+  const toggleKey = (key) => {
     setOpenKeys((prev) => (prev.includes(key) ? [] : [key]));
+    setTimeout(() => {
+      itemRefs.current[key]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 230);
+  };
 
   const isOn = (paths = []) =>
     paths.some((p) => location.pathname === p || location.pathname.startsWith(p + "/"));
@@ -165,24 +169,9 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 h-14 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <img src={fav} alt="Logo" className="h-7 w-7 object-cover rounded-md" />
-            <span className="font-semibold text-slate-800 text-sm">Bashay Bazar</span>
-          </div>
-          <button
-            onClick={() => setDrawerOpen(false)}
-            className="h-9 w-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600 active:scale-90 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
-            aria-label="Close menu"
-          >
-            <FaTimes className="text-[13px]" />
-          </button>
-        </div>
-
-        {/* Links */}
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-2 sm:space-y-1.5">
+        <div className="lg:hidden relative flex items-center min-h-[56px] px-3 py-2 border-b border-slate-100 shrink-0 z-10">
           {clientUser && (
-            <div className="lg:hidden">
+            <div className="w-full min-w-0 pr-11 [&>*]:!w-full [&>*]:!max-w-full">
               <SearchMenu
                 clientUser={clientUser}
                 variant="drawer"
@@ -190,6 +179,17 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
               />
             </div>
           )}
+          <button
+            onClick={() => setDrawerOpen(false)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 h-9 w-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600 active:scale-90 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            aria-label="Close menu"
+          >
+            <FaTimes className="text-[13px]" />
+          </button>
+        </div>
+
+        {/* Links */}
+        <nav className="flex-1 overflow-y-auto px-3 pt-3 pb-20 space-y-2 sm:space-y-1.5">
           {menuItems.map((item) => {
             const Icon = ICONS[item.key] || FaCog;
 
@@ -216,7 +216,7 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
             const open = openKeys.includes(item.key);
             const groupActive = item.children.some((c) => isOn(c.match));
             return (
-              <div key={item.key}>
+              <div key={item.key} ref={(el) => (itemRefs.current[item.key] = el)} className="scroll-mt-2">
                 <button
                   onClick={() => toggleKey(item.key)}
                   className={`w-full flex items-center justify-between px-3 min-h-[48px] sm:min-h-[40px] py-2 sm:py-1.5 rounded-2xl text-[15px] sm:text-[14px] font-semibold transition-all cursor-pointer active:scale-[0.98] ${groupActive ? "bg-brand-50 text-brand-700 shadow-sm" : "bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700"}`}

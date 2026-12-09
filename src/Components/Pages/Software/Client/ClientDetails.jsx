@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
     FaArrowLeft, FaUser, FaPhoneAlt, FaEnvelope, FaMapMarkerAlt, FaToggleOn,
     FaSignInAlt, FaWhatsapp, FaHistory, FaUsers, FaCalendarAlt, FaGlobe,
-    FaChevronLeft, FaChevronRight, FaChevronDown,
+    FaChevronLeft, FaChevronRight, FaChevronDown, FaStore,
 } from 'react-icons/fa';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
@@ -467,12 +467,15 @@ const ClientDetails = () => {
                 <div className="rounded-2xl bg-gradient-to-r from-brand-600 to-brand-800 px-4 sm:px-6 py-5">
                     <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
                         <div className="w-16 h-16 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center text-white text-xl font-extrabold shrink-0">
-                            {initials}
+                            {client.logo ? <img src={client.logo} alt="Logo" className="w-full h-full object-contain p-1" /> : initials}
                         </div>
                         <div className="flex-1 min-w-0">
                             <h1 className="text-xl sm:text-2xl font-extrabold text-white break-words leading-tight">
                                 {client.name} ({(client.staffCount || 0) + 1})
                             </h1>
+                            {client.businessName && (
+                                <p className="text-white/90 text-sm font-bold mt-0.5 break-words">{client.businessName}</p>
+                            )}
                             <p className="text-brand-100 text-xs mt-0.5">Client Details</p>
                             <div className="flex flex-wrap justify-center sm:justify-start gap-2 mt-3">
                                 {client.phone && (
@@ -495,6 +498,7 @@ const ClientDetails = () => {
                     <InfoCard icon={<FaUser size={15} />} label="Full Name">
                         {client.name ? `${client.name} (${(client.staffCount || 0) + 1})` : <NA />}
                     </InfoCard>
+                    <InfoCard icon={<FaStore size={15} />} label="Business Name" iconBg="bg-indigo-50 text-indigo-600">{client.businessName || <NA />}</InfoCard>
                     <InfoCard icon={<FaPhoneAlt size={15} />} label="Phone" iconBg="bg-emerald-50 text-emerald-600">{client.phone || <NA />}</InfoCard>
                     <InfoCard icon={<FaEnvelope size={15} />} label="Email" iconBg="bg-sky-50 text-sky-600"><span className="break-all">{client.email || <NA />}</span></InfoCard>
                     <InfoCard icon={<FaMapMarkerAlt size={15} />} label="Address" iconBg="bg-rose-50 text-rose-600">{client.address || <NA />}</InfoCard>

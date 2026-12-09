@@ -4,6 +4,7 @@ import { FaEye, FaEyeSlash, FaUserPlus, FaTimes, FaChevronDown } from 'react-ico
 import ClientList from './ClientList';
 import { DateInput } from '../Product/ProductUi';
 import useAxiosSecure from '../../../../hooks/useAxiosSecure';
+import { readLogoFile } from '../../../../hooks/logoImage';
 
 const inputCls =
     'w-full px-3 py-2.5 text-sm rounded-xl border bg-white text-slate-800 placeholder-slate-400 outline-none transition focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500';
@@ -60,6 +61,8 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select' }) => {
 };
 
 const emptyForm = {
+    businessName: '',
+    logo: '',
     planId: '',
     startDate: '',
     endDate: '',
@@ -98,6 +101,20 @@ const Client = () => {
     const [fieldErrors, setFieldErrors] = useState({ phone: '', email: '', slug: '' });
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [logoChanged, setLogoChanged] = useState(false);
+
+    const handleLogoPick = async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        try {
+            const data = await readLogoFile(f);
+            setFormData((prev) => ({ ...prev, logo: data }));
+            setLogoChanged(true);
+        } catch (err) {
+            toast.error(err.message || 'Logo upload failed');
+        }
+    };
     const formRef = useRef(null);
     const exp = calcExpire(formData.endDate, formData.graceDays);
 
@@ -129,7 +146,14 @@ const Client = () => {
             startDate: client.startDate || '',
             endDate: client.endDate || '',
             graceDays: Number.isInteger(client.graceDays) ? client.graceDays : 7,
+            businessName: client.businessName || '',
+            logo: '',
         });
+        setLogoChanged(false);
+        axiosSecure
+            .get(`/client/${client._id}`)
+            .then((r) => setFormData((prev) => ({ ...prev, logo: r.data?.logo || '' })))
+            .catch(() => { });
         setIsFormOpen(true);
         setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     };
@@ -140,6 +164,7 @@ const Client = () => {
         setSlugLocked(false);
         setFieldErrors({ phone: '', email: '', slug: '' });
         setShowPassword(false);
+        setLogoChanged(false);
         setIsFormOpen(false);
     };
 
@@ -150,9 +175,9 @@ const Client = () => {
         setSaving(true);
         try {
             if (editingId) {
-                await axiosSecure.put(`/client/${editingId}`, { ...formData, isActive: exp && exp.expired ? false : formData.isActive });
+                await axiosSecure.put(`/client/${editingId}`, { ...formData, ...(logoChanged ? {} : { logo: undefined }), isActive: exp && exp.expired ? false : formData.isActive });
             } else {
-                await axiosSecure.post('/client', { ...formData, isActive: exp && exp.expired ? false : formData.isActive });
+                await axiosSecure.post('/client', { ...formData, ...(logoChanged ? {} : { logo: undefined }), isActive: exp && exp.expired ? false : formData.isActive });
             }
             toast.success(editingId ? 'Client updated successfully!' : 'Client added successfully!');
             resetForm();
@@ -207,6 +232,43 @@ const Client = () => {
                                     <label htmlFor="c-name" className={labelCls}>Full Name</label>
                                     <input id="c-name" type="text" name="name" value={formData.name} onChange={handleChange} required
                                         className={`${inputCls} ${okCls}`} placeholder="Enter client name" />
+                                </div>
+
+                                <div>
+                                    <label htmlFor="c-biz" className={labelCls}>Business Name</label>
+                                    <input id="c-biz" type="text" name="businessName" value={formData.businessName} onChange={handleChange} maxLength={100}
+                                        className={`${inputCls} ${okCls}`} placeholder="Enter business name" />
+                                </div>
+
+                                <div className="md:col-span-2 lg:col-span-3">
+                                    <span className={labelCls}>Business Logo <span className="text-slate-400 font-normal">(optional)</span></span>
+                                    <div className="flex items-center gap-4 flex-wrap">
+                                        <div className="w-16 h-16 shrink-0 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden">
+                                            {formData.logo ? (
+                                                <img src={formData.logo} alt="Logo" className="w-full h-full object-contain" />
+                                            ) : (
+                                                <span className="text-[10px] text-slate-400">No logo</span>
+                                            )}
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <div className="flex items-center gap-2">
+                                                <label className="inline-flex items-center px-4 min-h-[36px] rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold cursor-pointer">
+                                                    {formData.logo ? 'Change Logo' : 'Upload Logo'}
+                                                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoPick} className="hidden" />
+                                                </label>
+                                                {formData.logo && (
+                                                    <button type="button"
+                                                        onClick={() => { setFormData((prev) => ({ ...prev, logo: '' })); setLogoChanged(true); }}
+                                                        className="inline-flex items-center px-4 min-h-[36px] rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-semibold cursor-pointer">
+                                                        Remove
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <p className="text-[11px] text-slate-500">
+                                                PNG / JPG / WebP, সর্বোচ্চ 5MB। Recommended: 512×512 px (square)। ছবি নিজে থেকে ছোট (সর্বোচ্চ 256×256 px) হয়ে save হবে।
+                                            </p>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div>
