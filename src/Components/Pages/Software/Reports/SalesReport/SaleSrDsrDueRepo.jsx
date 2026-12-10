@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaHandHoldingUsd } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaHandHoldingUsd, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
 import { FiPhone, FiMapPin, FiUser, FiCreditCard } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
@@ -151,6 +151,27 @@ const StatusPill = ({ status }) => (
 
 const NA = () => <span className="text-slate-400 italic text-xs">N/A</span>;
 
+const AddressCell = ({ name, address, limit = 22, onView }) => {
+    if (!address) return <span>N/A</span>;
+    const long = address.length > limit;
+    return (
+        <span className="inline-flex items-center gap-1.5 max-w-full">
+            <span className="truncate">{long ? `${address.slice(0, limit)}...` : address}</span>
+            {long && (
+                <button
+                    type="button"
+                    aria-label="View full address"
+                    title="View full address"
+                    onClick={() => onView({ name, address })}
+                    className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 cursor-pointer"
+                >
+                    <FaMapMarkerAlt size={10} />
+                </button>
+            )}
+        </span>
+    );
+};
+
 const SaleSrDsrDueRepo = () => {
     const location = useLocation();
 
@@ -166,6 +187,8 @@ const SaleSrDsrDueRepo = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [addressModal, setAddressModal] = useState(null);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -209,6 +232,7 @@ const SaleSrDsrDueRepo = () => {
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount = Object.entries(filters).filter(
@@ -350,10 +374,6 @@ const SaleSrDsrDueRepo = () => {
         [rows, filters]
     );
 
-    // ---------- Summary ----------
-    const sGet = useMemo(() => r2(filteredRows.filter((r) => r.status === 'Get').reduce((s, r) => s + r.amount, 0)), [filteredRows]);
-    const sPay = useMemo(() => r2(filteredRows.filter((r) => r.status === 'Pay').reduce((s, r) => s + r.amount, 0)), [filteredRows]);
-
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
@@ -363,8 +383,66 @@ const SaleSrDsrDueRepo = () => {
         if (p >= 1 && p <= totalPages) setCurrentPage(p);
     };
 
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r.key);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+    // ---------- Summary ----------
+    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.key));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filteredRows;
+    const sGet = r2(summaryRows.filter((r) => r.status === 'Get').reduce((s, r) => s + r.amount, 0));
+    const sPay = r2(summaryRows.filter((r) => r.status === 'Pay').reduce((s, r) => s + r.amount, 0));
+
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            {addressModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
+                    onClick={() => setAddressModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 sm:p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaMapMarkerAlt size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800">Address</h3>
+                                    <p className="text-xs text-slate-500 truncate">{addressModal.name}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setAddressModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700 leading-relaxed break-words max-h-[50vh] overflow-y-auto">
+                            {addressModal.address}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setAddressModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -373,7 +451,7 @@ const SaleSrDsrDueRepo = () => {
                             <FaHandHoldingUsd size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">SR & DSR Due Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">SR & DSR Due Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Customer due payment — কে টাকা collect / pay করেছে তার হিসাব
                             </p>
@@ -511,7 +589,7 @@ const SaleSrDsrDueRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Due</span>
@@ -520,7 +598,10 @@ const SaleSrDsrDueRepo = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filteredRows.length} of {rows.length}
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className={`${chip} bg-sky-50 text-sky-700`}>
                                 <span className="sm:hidden">Get: </span>
                                 <span className="hidden sm:inline">Get Amount: </span>
@@ -532,6 +613,15 @@ const SaleSrDsrDueRepo = () => {
                                 ৳{fmt(sPay)}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -545,7 +635,7 @@ const SaleSrDsrDueRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => {
                                     const isGet = r.status === 'Get';
                                     return (
@@ -591,11 +681,20 @@ const SaleSrDsrDueRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1100px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Address</th>
@@ -609,9 +708,18 @@ const SaleSrDsrDueRepo = () => {
                                         {current.map((r, i) => {
                                             const isGet = r.status === 'Get';
                                             return (
-                                                <tr key={r.key} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">
+                                                <tr key={r.key} className={selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(r.key)}
+                                                            onChange={() => handleSelectRow(r.key)}
+                                                            aria-label="Select row"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs font-medium text-slate-600">
                                                         {displayFormattedDate(r.date) || 'N/A'}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
@@ -624,12 +732,9 @@ const SaleSrDsrDueRepo = () => {
                                                             <p className="mt-0.5"><NA /></p>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600 min-w-[160px]">
+                                                    <td className="px-3 py-3 text-xs text-slate-600 whitespace-nowrap">
                                                         {r.address ? (
-                                                            <span className="flex items-start gap-1">
-                                                                <FiMapPin className="w-3 h-3 mt-0.5 shrink-0 text-slate-400" />
-                                                                <span>{r.address}</span>
-                                                            </span>
+                                                            <AddressCell name={r.customer} address={r.address} limit={24} onView={setAddressModal} />
                                                         ) : (
                                                             <NA />
                                                         )}
@@ -648,7 +753,7 @@ const SaleSrDsrDueRepo = () => {
                                                             {r.account && <span className="text-xs font-medium text-slate-600">{r.account}</span>}
                                                         </div>
                                                     </td>
-                                                    <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${isGet ? 'text-sky-600' : 'text-rose-600'}`}>
+                                                    <td className={`px-3 py-3 text-right font-extrabold whitespace-nowrap ${isGet ? 'text-sky-600' : 'text-rose-600'}`}>
                                                         ৳{fmt(r.amount)}
                                                     </td>
                                                 </tr>

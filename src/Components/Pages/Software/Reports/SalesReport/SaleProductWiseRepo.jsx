@@ -65,6 +65,48 @@ const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
+const TONES = {
+    orange: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
+    emerald: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
+    violet: { l: 'text-violet-500', v: 'text-violet-700', c: 'bg-violet-50 text-violet-600' },
+};
+
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (q, unit, subUnit, parentMode) => {
+    const [u, s, p] = q;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
+const showMainOf = (r) => r.kind === 'main' && (r.main[3] > 0 || r.free[3] === 0);
+
+const QtyRow = ({ label, tone, q, unit, subUnit, parentMode, showLabel = true }) => {
+    const c = TONES[tone];
+    return (
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && (
+                <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>
+            )}
+            <span className={`text-[11px] font-bold ${c.v}`}>
+                {qtyText(q, unit, subUnit, parentMode)}
+            </span>
+            <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${c.c}`}>({fmt(q[3])})</span>
+        </div>
+    );
+};
+
+const StatusPill = ({ delivered }) => (
+    <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${delivered ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+            }`}
+    >
+        {delivered ? 'Delivered' : 'New Order'}
+    </span>
+);
+
 // নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
 const matchOpts = (list, q) => {
     const s = String(q || '').toLowerCase();
@@ -73,6 +115,12 @@ const matchOpts = (list, q) => {
         .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
         .slice(0, 100);
 };
+
+const OthersPill = () => (
+    <span className="inline-flex items-center px-1.5 py-px rounded-full bg-amber-50 text-amber-700 text-[9.5px] font-bold whitespace-nowrap">
+        Others Free
+    </span>
+);
 
 const STATUS_OPTIONS = [
     { value: '', label: 'All' },
@@ -511,8 +559,8 @@ const SaleProductWiseRepo = () => {
     const handleInvoiceClick = (id) => navigate(`/sales-details/${id}`, { state: { fromReport: true } });
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1700px] mx-auto space-y-4">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -520,7 +568,7 @@ const SaleProductWiseRepo = () => {
                             <FaBoxOpen size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Product Wise Sales Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Product Wise Sales Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Order / Delivery এর সময়ের হিসাব অনুযায়ী প্রতিটি invoice এর product
                             </p>
@@ -743,7 +791,7 @@ const SaleProductWiseRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Products</span>
@@ -756,12 +804,12 @@ const SaleProductWiseRepo = () => {
                             <button
                                 type="button"
                                 onClick={() => setSelectedIds([])}
-                                className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full text-[10px] sm:text-xs font-bold bg-pink-50 text-pink-700 hover:bg-pink-100 cursor-pointer"
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             >
                                 Clear Selection ({selectedRows.length})
                             </button>
                         )}
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
                             </span>
@@ -775,7 +823,7 @@ const SaleProductWiseRepo = () => {
                                 <span className="hidden sm:inline">Free Qty: </span>
                                 {fmt(summaryFree)}
                             </span>
-                            <span className={`${chip} bg-indigo-50 text-indigo-700`}>
+                            <span className={`${chip} bg-violet-50 text-violet-700`}>
                                 <span className="sm:hidden">Qty: </span>
                                 <span className="hidden sm:inline">Total Qty: </span>
                                 {fmt(summaryQty)}
@@ -804,7 +852,7 @@ const SaleProductWiseRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -905,67 +953,76 @@ const SaleProductWiseRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1200px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3 w-8">
+                                            <th className="px-3 py-3 w-10 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
                                                     onChange={handleSelectAll}
                                                     aria-label="Select all"
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">Customer</th>
-                                            <th className="px-3 py-3">Qty</th>
-                                            <th className="px-3 py-3">Total Qty</th>
-                                            <th className="px-3 py-3 text-right">Sell Price (PCS)</th>
-                                            <th className="px-3 py-3 text-right">Discount</th>
+                                            <th className="px-3 py-3 text-center">Qty</th>
+                                            <th className="px-3 py-3 text-center">Total Qty</th>
+                                            <th className="px-3 py-3 text-center whitespace-nowrap">
+                                                Sell Price <span className="text-[9px] font-semibold normal-case text-slate-400">(Pcs)</span>
+                                            </th>
+                                            <th className="px-3 py-3 text-center">Discount</th>
                                             <th className="px-3 py-3 text-right">Total</th>
+                                            <th className="px-3 py-3">Status</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((r) => {
                                             const o = r.order;
                                             const checked = selectedIds.includes(r.rowId);
-                                            const showMain = r.kind === 'main';
                                             const qtyProps = { unit: r.unit, subUnit: r.subUnit, parentMode: r.parentMode };
                                             const cPhone = (r.companyContact || getCompanyPhone(r.company));
                                             const custPhone = (o.phone || getCustomerPhone(o.customer));
                                             return (
-                                                <tr key={r.rowId} className={checked ? 'bg-pink-50/60' : 'hover:bg-slate-50'}>
-                                                    <td className="px-3 py-3 align-top">
+                                                <tr key={r.rowId} className={checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => handleSelectRow(r.rowId)}
                                                             aria-label="Select row"
-                                                            className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
-                                                        <div className="font-medium">Order: {o.orderDate || 'N/A'}</div>
+                                                    <td className="px-3 py-3 align-top text-slate-400 hidden md:table-cell">{start + current.indexOf(r) + 1}</td>
+                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-[10px] md:text-xs text-slate-600">
+                                                        <div className="font-medium">Ord: {o.orderDate || 'N/A'}</div>
                                                         <div className="mt-0.5">
-                                                            {o.deliveryDate ? `Delivered: ${o.deliveryDate}` : <span className="text-slate-400">Delivered: N/A</span>}
+                                                            {o.deliveryDate ? (
+                                                                <span>Del: {o.deliveryDate}</span>
+                                                            ) : (
+                                                                <span className="text-slate-400">Del: N/A</span>
+                                                            )}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap">
                                                         <div className="font-bold text-slate-800">{r.productName}</div>
-                                                        {r.kind === 'others' && (
-                                                            <span className="inline-block mt-0.5 mr-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-bold">Others Free</span>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleInvoiceClick(o._id)}
-                                                            className="font-mono text-[11px] font-semibold text-brand-700 hover:underline cursor-pointer"
-                                                        >
-                                                            {o.invoiceNo || o.orderNo}
-                                                        </button>
+                                                        <div className="flex items-center gap-1.5 mt-0.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleInvoiceClick(o._id)}
+                                                                title="View Invoice"
+                                                                className="font-mono text-[11px] font-semibold text-brand-700 hover:underline cursor-pointer"
+                                                            >
+                                                                {o.invoiceNo || o.orderNo}
+                                                            </button>
+                                                            {r.kind === 'others' && <OthersPill />}
+                                                        </div>
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap">
                                                         <p className="text-xs font-semibold text-slate-700">{r.company || 'N/A'}</p>
@@ -984,24 +1041,25 @@ const SaleProductWiseRepo = () => {
                                                         )}
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap">
-                                                        <div className="space-y-1">
-                                                            {showMain && (
-                                                                <QtyLine label="Main" color="text-orange-600" t={r.main[3]} {...qtyProps} u={r.main[0]} s={r.main[1]} p={r.main[2]} />
-                                                            )}
-                                                            <QtyLine label="Free" color="text-emerald-600" t={r.free[3]} {...qtyProps} u={r.free[0]} s={r.free[1]} p={r.free[2]} />
+                                                        <div className="flex flex-col items-center justify-center gap-1">
+                                                            {showMainOf(r) && <QtyRow label="Main" tone="orange" q={r.main} showLabel={r.free[3] > 0} {...qtyProps} />}
+                                                            {r.free[3] > 0 && <QtyRow label="Free" tone="emerald" q={r.free} {...qtyProps} />}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap">
-                                                        <QtyLine label="Total" color="text-indigo-600" t={r.total[3]} {...qtyProps} u={r.total[0]} s={r.total[1]} p={r.total[2]} />
+                                                        <QtyRow label="Total" tone="violet" q={r.total} showLabel={false} {...qtyProps} />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold text-slate-600">
-                                                        ৳{r.sellPrice.toFixed(2)}
+                                                    <td className="px-3 py-3 align-top text-center whitespace-nowrap text-xs font-semibold text-slate-600">
+                                                        ৳{fmt(r.sellPrice)}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold text-rose-600">
-                                                        ৳{r.disc.toFixed(2)}
+                                                    <td className="px-3 py-3 align-top text-center whitespace-nowrap text-xs font-semibold text-rose-600">
+                                                        ৳{fmt(r.disc)}
                                                     </td>
                                                     <td className="px-3 py-3 align-top text-right whitespace-nowrap font-bold text-indigo-700">
-                                                        ৳{r.amount.toFixed(2)}
+                                                        ৳{fmt(r.amount)}
+                                                    </td>
+                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
+                                                        <StatusPill delivered={getStatus(o) === 'Delivered'} />
                                                     </td>
                                                 </tr>
                                             );

@@ -64,6 +64,16 @@ const TONES = {
 };
 
 // "Main  2 Bundle 1 Pcs (7)"
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (tuple, unit, subUnit, parentMode) => {
+    const [u, s, p] = tuple;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
 const QtyCell = ({ lines, unit, subUnit, parentMode, compact = false, part = 'main' }) => {
     if (compact) {
         const shown = lines.filter((l) => (part === 'others' ? l.label === 'Others Free' : l.label !== 'Others Free'));
@@ -88,19 +98,23 @@ const QtyCell = ({ lines, unit, subUnit, parentMode, compact = false, part = 'ma
             </div>
         );
     }
+    const nonZero = lines.filter((l) => l.tuple[3] > 0);
+    const shown = nonZero.length > 0 ? nonZero : lines.slice(0, 1);
+    const hideLabel = shown.length === 1 && shown[0].label === 'Main';
     return (
         <div className="flex flex-col gap-1">
-            {lines.map((l) => {
+            {shown.map((l) => {
                 const t = TONES[l.label];
-                const [u, s, p, total] = l.tuple;
+                const total = l.tuple[3];
                 return (
                     <div key={l.label} className="flex items-center whitespace-nowrap gap-1.5">
-                        <span className={`font-extrabold uppercase text-[10px] sm:text-[11px] min-w-[72px] ${t.l}`}>{l.label}</span>
-                        <span className={`text-[12px] sm:text-[13px] font-bold ${t.v}`}>
-                            {u} {unit || 'Unit'} {parentMode && <>{s} {subUnit || 'Sub'} </>}
-                            {p} Pcs
+                        {!hideLabel && (
+                            <span className={`font-extrabold uppercase text-[9px] ${t.l}`}>{l.label}</span>
+                        )}
+                        <span className={`text-[11px] font-bold ${t.v}`}>
+                            {qtyText(l.tuple, unit, subUnit, parentMode)}
                         </span>
-                        <span className={`rounded-full font-extrabold px-1.5 py-px text-[10px] sm:text-[11px] ${t.c}`}>
+                        <span className={`rounded-full font-extrabold px-1 py-px text-[10px] ${t.c}`}>
                             ({fmt(total)})
                         </span>
                     </div>
@@ -466,7 +480,7 @@ const PurTopChartRepo = () => {
     const summaryGrand = summaryRows.reduce((s, r) => s + r.grandTotal, 0);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -475,7 +489,7 @@ const PurTopChartRepo = () => {
                             <FaTrophy size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Top Chart</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Purchase Top Chart</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 প্রতিটি product (company সহ) একবারই দেখাবে — মোট Qty, Subtotal, Discount এবং Grand Total
                             </p>
@@ -569,7 +583,7 @@ const PurTopChartRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Top Chart</span>
@@ -581,7 +595,9 @@ const PurTopChartRepo = () => {
 
                         <label className="ml-auto flex items-center gap-2 cursor-pointer select-none">
                             <span className="text-[11px] sm:text-xs font-semibold text-slate-600 whitespace-nowrap">Cost wise</span>
-                            <Switch checked={isCostView} onChange={toggleCostView} label="Cost price wise view" />
+                            <span className="inline-flex origin-right scale-75 -ml-2">
+                                <Switch checked={isCostView} onChange={toggleCostView} label="Cost price wise view" />
+                            </span>
                         </label>
 
                         <div className="order-last basis-full flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
@@ -634,7 +650,7 @@ const PurTopChartRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -706,8 +722,8 @@ const PurTopChartRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-[11px] md:text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-10 text-center">
@@ -719,7 +735,7 @@ const PurTopChartRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">Qty</th>
@@ -749,7 +765,7 @@ const PurTopChartRepo = () => {
                                                             className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.productName}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-medium text-slate-700">{r.company || 'N/A'}</div>

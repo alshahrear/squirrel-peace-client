@@ -50,10 +50,20 @@ const getPerUnit = (it, total) => {
 
 const getDeliveredBy = (o) => o.deliveredBy || o.deliveryBy || o.deliveryMan || o.deliveryPerson || '';
 
-const LINE_COLORS = {
-    Main: 'text-orange-600',
-    Free: 'text-emerald-600',
-    'Others Free': 'text-amber-600',
+const TONES = {
+    Main: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
+    Free: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
+    'Others Free': { l: 'text-amber-500', v: 'text-amber-700', c: 'bg-amber-50 text-amber-600' },
+};
+
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (tuple, unit, subUnit, parentMode) => {
+    const [u, s, p] = tuple;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
 };
 
 const EMPTY_FILTERS = {
@@ -81,8 +91,8 @@ const matchOpts = (list, q) => {
 
 const RETURN_OPTIONS = [
     { value: '', label: 'All' },
-    { value: 'has', label: 'Has Return' },
-    { value: 'none', label: 'No Return' },
+    { value: 'none', label: 'Received' },
+    { value: 'has', label: 'Not Received' },
 ];
 
 const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
@@ -126,21 +136,26 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     );
 };
 
-// "Main (11 Pcs)" / "2 Bundle 0 Pcs"
-const QtyCell = ({ lines, unit, subUnit, parentMode, small = false, emptyText = '—', row = false }) => {
+const QtyCell = ({ lines, unit, subUnit, parentMode, emptyText = '—', hideMainLabel = true }) => {
     if (!lines || lines.length === 0) {
         return <span className="text-slate-300 font-semibold text-xs">{emptyText}</span>;
     }
+    const hideLabel = hideMainLabel && lines.length === 1 && lines[0].label === 'Main';
     return (
-        <div className={row ? 'flex items-start gap-3' : 'space-y-1'}>
+        <div className="flex flex-col items-center justify-center gap-1">
             {lines.map((l) => {
-                const [u, s, p, t] = l.tuple;
+                const t = TONES[l.label];
                 return (
-                    <div key={l.label} className={`leading-snug ${small ? 'text-[10.5px]' : 'text-xs'} ${LINE_COLORS[l.label]}`}>
-                        <div className="font-semibold">{l.label} ({t} Pcs)</div>
-                        <div className="font-normal">
-                            {u} {unit || 'Unit'} {parentMode && <>{s} {subUnit} </>}{p} Pcs
-                        </div>
+                    <div key={l.label} className="flex items-center justify-center whitespace-nowrap gap-1.5">
+                        {!hideLabel && (
+                            <span className={`font-extrabold uppercase text-[9px] ${t.l}`}>{l.label}</span>
+                        )}
+                        <span className={`text-[11px] font-bold ${t.v}`}>
+                            {qtyText(l.tuple, unit, subUnit, parentMode)}
+                        </span>
+                        <span className={`rounded-full font-extrabold px-1 py-px text-[10px] ${t.c}`}>
+                            ({fmt(l.tuple[3])})
+                        </span>
                     </div>
                 );
             })}
@@ -209,6 +224,7 @@ const SaleNetDeliveryRepo = () => {
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
         setDirectOnly(false);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount =
@@ -495,8 +511,8 @@ const SaleNetDeliveryRepo = () => {
     const summaryNet = summaryRows.reduce((s, r) => s + r.netAmount, 0);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1700px] mx-auto space-y-4">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -504,7 +520,7 @@ const SaleNetDeliveryRepo = () => {
                             <FaTruck size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Net Delivery Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Net Delivery Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Delivered order — Date, Company, Product, Route ও Delivery Man একই হলে এক row। কম Delivery = Return।
                             </p>
@@ -638,7 +654,7 @@ const SaleNetDeliveryRepo = () => {
                             </div>
                             <div>
                                 <div className="flex items-center justify-between">
-                                    <span className={labelCls}>Return</span>
+                                    <span className={labelCls}>Received</span>
                                     <label className="flex items-center gap-1 text-[11px] font-semibold text-teal-700 cursor-pointer select-none">
                                         <input
                                             type="checkbox"
@@ -659,7 +675,7 @@ const SaleNetDeliveryRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">Net Delivery</h2>
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
@@ -669,12 +685,12 @@ const SaleNetDeliveryRepo = () => {
                             <button
                                 type="button"
                                 onClick={() => setSelectedIds([])}
-                                className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full text-[10px] sm:text-xs font-bold bg-pink-50 text-pink-700 hover:bg-pink-100 cursor-pointer"
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             >
                                 Clear Selection ({selectedRows.length})
                             </button>
                         )}
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
                             </span>
@@ -722,7 +738,7 @@ const SaleNetDeliveryRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -779,22 +795,20 @@ const SaleNetDeliveryRepo = () => {
                                                         {r.route || 'N/A'}
                                                     </p>
                                                     <div className="mt-0.5">
-                                                        <p className="text-[9px] uppercase font-bold text-slate-400 mb-0.5">Order Qty</p>
+                                                        <p className="text-[9px] uppercase font-bold text-slate-400 mb-0.5">Ord Qty</p>
                                                         <QtyCell lines={r.lines} {...qtyProps} />
                                                     </div>
                                                     {r.returnQty > 0 && (
                                                         <div className="mt-0.5 text-center">
-                                                            <p className="text-[9px] uppercase font-bold text-slate-400 mb-0.5">Return Qty</p>
-                                                            <div className="flex justify-center">
-                                                                <QtyCell lines={r.retLines} row {...qtyProps} />
-                                                            </div>
+                                                            <p className="text-[9px] uppercase font-bold text-slate-400 mb-0.5">Not Rec Qty</p>
+                                                            <QtyCell lines={r.retLines} {...qtyProps} />
                                                         </div>
                                                     )}
                                                 </div>
                                                 <div className="shrink-0 text-right text-[11px] leading-snug text-slate-600 whitespace-nowrap tabular-nums">
                                                     <p>Grand Total: ৳{fmt(r.grandTotal)}</p>
-                                                    <p className="text-rose-600">Return: ৳{fmt(r.returnAmount)}</p>
-                                                    <p className="text-emerald-700 font-semibold">Net: ৳{fmt(r.netAmount)}</p>
+                                                    <p className="text-rose-600">Not Rec Amt: ৳{fmt(r.returnAmount)}</p>
+                                                    <p className="text-emerald-700 font-semibold">Net Amt: ৳{fmt(r.netAmount)}</p>
                                                     <div className="mt-1.5">
                                                         <p className="text-[9px] uppercase font-bold text-slate-400 mb-0.5">Net Qty</p>
                                                         <QtyCell lines={r.netLines} {...qtyProps} />
@@ -807,53 +821,55 @@ const SaleNetDeliveryRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-hidden rounded-xl border border-slate-200">
-                                <table className="w-full table-auto text-left text-[11px] xl:text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!whitespace-normal [&_td]:!whitespace-normal">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3 w-8">
+                                            <th className="px-3 py-3 w-10 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
                                                     onChange={handleSelectAll}
                                                     aria-label="Select all"
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">Delivered By</th>
                                             <th className="px-3 py-3">Route</th>
-                                            <th className="px-3 py-3">Order Qty</th>
-                                            <th className="px-3 py-3 text-right">Total</th>
-                                            <th className="px-3 py-3">Return Qty</th>
-                                            <th className="px-3 py-3 text-right">Ret. Amount</th>
-                                            <th className="px-3 py-3">Net Qty</th>
-                                            <th className="px-3 py-3 text-right">Net Amount</th>
+                                            <th className="px-3 py-3 text-center">Ord Qty</th>
+                                            <th className="px-3 py-3 text-center">Total</th>
+                                            <th className="px-3 py-3 text-center">Not Rec</th>
+                                            <th className="px-3 py-3 text-center">Not Rec ৳</th>
+                                            <th className="px-3 py-3 text-center">Net Qty</th>
+                                            <th className="px-3 py-3 text-right">Net Amt</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                                        {current.map((r) => {
+                                        {current.map((r, i) => {
                                             const checked = selectedIds.includes(r.rowId);
                                             const phone = (r.companyContact || getCompanyPhone(r.company));
                                             const qtyProps = { unit: r.unit, subUnit: r.subUnit, parentMode: r.parentMode };
                                             return (
-                                                <tr key={r.rowId} className={checked ? 'bg-pink-50/60' : 'hover:bg-slate-50'}>
-                                                    <td className="px-3 py-3 align-top">
+                                                <tr key={r.rowId} className={checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => handleSelectRow(r.rowId)}
                                                             aria-label="Select row"
-                                                            className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs font-medium text-slate-600">
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                    <td className="px-1 py-3 whitespace-nowrap text-[9px] md:text-[11px] font-medium text-slate-600">
                                                         {r.deliveryDate || 'N/A'}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap font-bold text-slate-800">{r.productName}</td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
+                                                    <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.productName}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <p className="text-xs font-semibold text-slate-700">{r.company || 'N/A'}</p>
                                                         {phone && (
                                                             <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
@@ -861,7 +877,7 @@ const SaleNetDeliveryRepo = () => {
                                                             </p>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
                                                         {r.deliveredBy || 'N/A'}
                                                         {r.deliveredBy && getDeliveryPhone(r) && (
                                                             <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
@@ -869,23 +885,23 @@ const SaleNetDeliveryRepo = () => {
                                                             </p>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">{r.route || 'N/A'}</td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">{r.route || 'N/A'}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <QtyCell lines={r.lines} {...qtyProps} />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold text-slate-700">
+                                                    <td className="px-3 py-3 text-center whitespace-nowrap text-xs font-semibold text-slate-700">
                                                         ৳{fmt(r.grandTotal)}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <QtyCell lines={r.retLines} {...qtyProps} />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold text-rose-600">
+                                                    <td className="px-3 py-3 text-center whitespace-nowrap text-xs font-semibold text-rose-600">
                                                         ৳{fmt(r.returnAmount)}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <QtyCell lines={r.netLines} {...qtyProps} />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap font-bold text-emerald-700">
+                                                    <td className="px-3 py-3 text-right whitespace-nowrap font-extrabold text-emerald-700">
                                                         ৳{fmt(r.netAmount)}
                                                     </td>
                                                 </tr>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaChevronDown } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaChevronDown, FaUndoAlt } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
 const n = (v) => Number(v) || 0;
@@ -48,25 +48,38 @@ const getTime = (v) => {
     return d ? d.getTime() : 0;
 };
 
-const LINE_COLORS = {
-    Main: 'text-orange-600',
-    Free: 'text-emerald-600',
-    'Others Free': 'text-amber-600',
+const TONES = {
+    Main: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
+    Free: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
+    'Others Free': { l: 'text-amber-500', v: 'text-amber-700', c: 'bg-amber-50 text-amber-600' },
 };
 
-// "Main: 2 Bundle 1 Pcs (11)" format
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (l) => {
+    const parts = [];
+    if (l.u > 0) parts.push(`${l.u} ${l.unit || 'Unit'}`);
+    if (l.parentMode && l.s > 0) parts.push(`${l.s} ${l.subUnit || 'Sub'}`);
+    if (l.p > 0) parts.push(`${l.p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
 const QtyCell = ({ lines, small = false }) => {
-    if (!lines || lines.length === 0) return <span className="text-gray-300">N/A</span>;
+    if (!lines || lines.length === 0) return <span className="text-slate-300 font-semibold text-xs">N/A</span>;
+    const hideLabel = lines.every((l) => l.label === 'Main');
     return (
-        <div className="space-y-0.5">
-            {lines.map((l, i) => (
-                <div key={i} className={`font-semibold leading-snug ${small ? 'text-[11px]' : 'text-xs'} ${LINE_COLORS[l.label]}`}>
-                    <span className="font-bold mr-1">{l.label}:</span>
-                    {l.u} {l.unit || 'Unit'} {l.parentMode && <>{l.s} {l.subUnit} </>}{l.p} Pcs
-                    <b className="ml-1 px-1.5 py-px rounded-md text-[10.5px] font-extrabold bg-indigo-100 text-indigo-700">({l.t})</b>
-                    {l.product && <span className="ml-1 text-[10px] text-gray-400 font-medium">- {l.product}</span>}
-                </div>
-            ))}
+        <div className="flex flex-col items-start gap-1">
+            {lines.map((l, i) => {
+                const t = TONES[l.label];
+                return (
+                    <div key={i} className="flex items-center gap-1.5 whitespace-nowrap">
+                        {!hideLabel && (
+                            <span className={`font-extrabold uppercase text-[9px] ${t.l}`}>{l.label}</span>
+                        )}
+                        <span className={`${small ? 'text-[10.5px]' : 'text-[11px]'} font-bold ${t.v}`}>{qtyText(l)}</span>
+                        <span className={`rounded-full font-extrabold px-1 py-px text-[10px] ${t.c}`}>({fmt(l.t)})</span>
+                    </div>
+                );
+            })}
         </div>
     );
 };
@@ -131,7 +144,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
                                 onChange(o.value);
                                 setOpen(false);
                             }}
-                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-indigo-50 ${value === o.value ? 'bg-indigo-50 text-indigo-700' : 'text-slate-800'}`}
+                            className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
                         >
                             {o.label}
                         </div>
@@ -141,6 +154,8 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
         </div>
     );
 };
+
+const fmt = (v) => n(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 const SaleCustomerReturnRepo = () => {
     const location = useLocation();
@@ -208,6 +223,7 @@ const SaleCustomerReturnRepo = () => {
 
     const handleClearFilters = () => {
         setFilters({ startDate: '', endDate: '', invoiceNo: '', customer: '', customerContact: '', type: '' });
+        setSelectedIds([]);
         setCurrentPage(1);
     };
 
@@ -359,7 +375,6 @@ const SaleCustomerReturnRepo = () => {
             invoiceNo: d.invoiceNo,
             customer: d.customer || '',
             phone: d.phone || '',
-            phone: d.phone || '',
             typeLabel: 'Damage Return',
             lines: buildSimpleLines(d.items, 'totalQty', 'freeQty'),
             amount,
@@ -447,7 +462,6 @@ const SaleCustomerReturnRepo = () => {
     const summarySalesRet = summaryRows.filter((r) => r.kind === 'sales').length;
     const summaryBulkRet = summaryRows.filter((r) => r.kind === 'bulk').length;
     const summaryDamageRet = summaryRows.filter((r) => r.kind === 'damage').length;
-    const fmt = (v) => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
     const handleInvoiceClick = (r) => {
         if (r.kind === 'sales') {
@@ -466,54 +480,49 @@ const SaleCustomerReturnRepo = () => {
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-6">
-            <div className="max-w-[1700px] mx-auto space-y-3 sm:space-y-5">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
 
-                {/* Title */}
-                <div className="bg-white/90 backdrop-blur-md rounded-2xl sm:rounded-3xl shadow-xl p-4 sm:p-6 md:p-8 border border-white">
-                    <h2 className="text-xl sm:text-3xl font-extrabold bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent leading-tight">
-                        Sales Return Report
-                    </h2>
-                    <p className="text-gray-500 text-xs sm:text-sm mt-1 leading-snug">
-                        Sales Return, Bulk Return ও Damage Return এর হিসাব — নতুন return সবার উপরে
-                    </p>
+                {/* Header */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center gap-2.5 sm:gap-3">
+                    <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                        <FaUndoAlt size={15} />
+                    </span>
+                    <div className="min-w-0">
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Sales Return Report</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                            Sales Return, Bulk Return ও Damage Return এর হিসাব — নতুন return সবার উপরে
+                        </p>
+                    </div>
                 </div>
 
-                <div className="bg-white/90 backdrop-blur-md rounded-2xl sm:rounded-3xl shadow-xl p-2.5 sm:p-4 md:p-5 border border-white space-y-3 sm:space-y-4">
-
-                    <div className="flex flex-wrap items-center gap-2 px-1 pt-1 sm:p-0">
-                        <h3 className="text-base sm:text-xl font-bold text-gray-800">Return Report</h3>
-                        <span className="px-2.5 sm:px-3 py-0.5 sm:py-1 bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-[10px] sm:text-xs rounded-full shadow-sm whitespace-nowrap">
-                            Showing: {filteredRows.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredRows.length)}` : 0} of {filteredRows.length} ({rows.length} total)
-                        </span>
-                    </div>
-
-                    {/* Filter Panel */}
-                    <div className="bg-white shadow-lg rounded-2xl p-3 sm:p-5 border border-indigo-100">
+                {/* Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+                    <div>
                         <div className="flex justify-between items-center gap-2">
                             <button
                                 type="button"
                                 onClick={() => setShowFilters((v) => !v)}
                                 aria-expanded={showFilters}
-                                className="h-9 flex items-center gap-2 text-sm font-bold text-gray-700 cursor-pointer"
+                                className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                             >
-                                <FaFilter className="text-indigo-600" size={13} />
+                                <FaFilter className="text-brand-600" size={13} />
                                 Filter & Search
                                 {activeCount > 0 && (
-                                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold">{activeCount}</span>
+                                    <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                                 )}
-                                <span className="text-xs font-medium text-indigo-600">{showFilters ? 'Hide' : 'Show'}</span>
+                                <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
-                                className="flex items-center gap-1.5 text-xs bg-gray-100 hover:bg-red-50 hover:text-red-600 text-gray-600 px-3 h-9 rounded-lg transition-all font-semibold cursor-pointer"
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                             >
                                 <FaRedo size={11} /> Clear
                             </button>
                         </div>
 
-                        <div className={`${showFilters ? 'block' : 'hidden'} mt-3 pt-3 border-t border-gray-100`}>
+                        <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                                 <div>
                                     <span className={labelCls}>Start Date</span>
@@ -563,37 +572,48 @@ const SaleCustomerReturnRepo = () => {
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    {/* Summary */}
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-indigo-50/60 border border-indigo-100 rounded-xl px-2.5 sm:px-4 py-2 sm:py-3">
-                        <span className={`${chip} ${isSelectionMode ? 'bg-pink-100 text-pink-700' : 'bg-indigo-100 text-indigo-700'}`}>
-                            {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Returns</span>
+                            <span className="hidden sm:inline">Return Report</span>
+                        </h2>
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                            {filteredRows.length} of {rows.length}
                         </span>
-                        <span className={`${chip} bg-violet-50 text-violet-700`}>
-                            <span className="sm:hidden">Sales: </span>
-                            <span className="hidden sm:inline">Sales Return: </span>
-                            {summarySalesRet}
-                        </span>
-                        <span className={`${chip} bg-fuchsia-50 text-fuchsia-700`}>
-                            <span className="sm:hidden">Bulk: </span>
-                            <span className="hidden sm:inline">Bulk Return: </span>
-                            {summaryBulkRet}
-                        </span>
-                        <span className={`${chip} bg-red-50 text-red-700`}>
-                            <span className="sm:hidden">Damage: </span>
-                            <span className="hidden sm:inline">Damage Return: </span>
-                            {summaryDamageRet}
-                        </span>
-                        <span className={`${chip} bg-rose-50 text-rose-700`}>
-                            <span className="sm:hidden">Amount: </span>
-                            <span className="hidden sm:inline">Total Return Amount: </span>
-                            ৳{fmt(summaryAmount)}
-                        </span>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
+                            <span className={`${chip} bg-violet-50 text-violet-700`}>
+                                <span className="sm:hidden">Sales: </span>
+                                <span className="hidden sm:inline">Sales Return: </span>
+                                {summarySalesRet}
+                            </span>
+                            <span className={`${chip} bg-fuchsia-50 text-fuchsia-700`}>
+                                <span className="sm:hidden">Bulk: </span>
+                                <span className="hidden sm:inline">Bulk Return: </span>
+                                {summaryBulkRet}
+                            </span>
+                            <span className={`${chip} bg-red-50 text-red-700`}>
+                                <span className="sm:hidden">Damage: </span>
+                                <span className="hidden sm:inline">Damage Return: </span>
+                                {summaryDamageRet}
+                            </span>
+                            <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                <span className="sm:hidden">Amount: </span>
+                                <span className="hidden sm:inline">Total Return Amount: </span>
+                                ৳{fmt(summaryAmount)}
+                            </span>
+                        </div>
                         {isSelectionMode && (
                             <button
                                 type="button"
                                 onClick={() => setSelectedIds([])}
-                                className="ml-auto h-7 px-2.5 rounded-lg bg-white border border-gray-200 hover:bg-red-50 hover:text-red-600 text-gray-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             >
                                 Clear Selection ({selectedRows.length})
                             </button>
@@ -612,7 +632,7 @@ const SaleCustomerReturnRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-gray-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -674,7 +694,7 @@ const SaleCustomerReturnRepo = () => {
                                                 </div>
                                                 <div className="shrink-0 text-right leading-tight whitespace-nowrap">
                                                     <p className="text-[8.5px] font-bold text-gray-400 uppercase">Return Amount</p>
-                                                    <p className="text-[13px] font-extrabold text-rose-600 mt-0.5">৳{r.amount.toFixed(2)}</p>
+                                                    <p className="text-[13px] font-extrabold text-rose-600 mt-0.5">৳{fmt(r.amount)}</p>
                                                 </div>
                                             </div>
                                             <div className="mt-1.5 pt-1.5 border-t border-gray-100">
@@ -686,74 +706,80 @@ const SaleCustomerReturnRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-2xl border border-gray-100 shadow-sm">
-                                <table className="w-full min-w-[950px] text-left border-collapse [&_th]:px-2 [&_th]:py-2.5 [&_th]:text-[11px] [&_td]:px-2 [&_td]:py-2.5 [&_td]:text-xs [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:align-top">
-                                    <thead>
-                                        <tr className="bg-gradient-to-r from-indigo-600 to-pink-600 text-white uppercase tracking-wide">
-                                            <th className="w-7 text-center">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                        <tr>
+                                            <th className="px-3 py-3 w-10 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
                                                     onChange={handleSelectAll}
                                                     aria-label="Select all"
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th>Date</th>
-                                            <th>Invoice</th>
-                                            <th>Customer</th>
-                                            <th>Return Type</th>
-                                            <th>Return Qty</th>
-                                            <th>Return Amount</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
+                                            <th className="px-3 py-3">Date</th>
+                                            <th className="px-3 py-3">Invoice</th>
+                                            <th className="px-3 py-3">Customer</th>
+                                            <th className="px-3 py-3">Return Type</th>
+                                            <th className="px-3 py-3">Return Qty</th>
+                                            <th className="px-3 py-3 text-right">Return Amount</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-gray-100 text-gray-700">
-                                        {currentRows.map((r) => (
-                                            <tr
-                                                key={r.rowId}
-                                                className={`transition duration-150 ${selectedIds.includes(r.rowId) ? 'bg-pink-50/70' : 'hover:bg-indigo-50/40'}`}
-                                            >
-                                                <td className="text-center">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={selectedIds.includes(r.rowId)}
-                                                        onChange={() => handleSelectRow(r.rowId)}
-                                                        aria-label="Select row"
-                                                        className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
-                                                    />
-                                                </td>
-                                                <td className="text-gray-600">
-                                                    <div className="font-medium">{r.date || 'N/A'}</div>
-                                                    {r.editedAt && (
-                                                        <div className="text-[11px] text-amber-600 font-semibold">
-                                                            Edited: {fmtDateTime(r.editedAt)}
-                                                        </div>
-                                                    )}
-                                                </td>
-                                                <td>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleInvoiceClick(r)}
-                                                        className="text-indigo-700 hover:text-pink-600 hover:underline font-bold cursor-pointer transition-colors"
-                                                    >
-                                                        {r.invoiceNo}
-                                                    </button>
-                                                </td>
-                                                <td className="text-gray-600">
-                                                    <div>{r.customer || 'N/A'}</div>
-                                                    {(r.phone || getPhoneByName(r.customer)) && (
-                                                        <div className="text-[11px] text-gray-400 mt-0.5">📞 {(r.phone || getPhoneByName(r.customer))}</div>
-                                                    )}
-                                                </td>
-                                                <td>
-                                                    <span className={`inline-block px-2 py-0.5 rounded-full font-semibold text-[11px] ${TYPE_BADGE[r.kind]}`}>
-                                                        {r.typeLabel}
-                                                    </span>
-                                                </td>
-                                                <td><QtyCell lines={r.lines} /></td>
-                                                <td className="font-bold text-rose-600">৳{r.amount.toFixed(2)}</td>
-                                            </tr>
-                                        ))}
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {currentRows.map((r, i) => {
+                                            const checked = selectedIds.includes(r.rowId);
+                                            const phone = r.phone || getPhoneByName(r.customer);
+                                            return (
+                                                <tr key={r.rowId} className={checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            onChange={() => handleSelectRow(r.rowId)}
+                                                            aria-label="Select row"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{indexOfFirstItem + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs text-slate-600">
+                                                        <div className="font-medium">{r.date || 'N/A'}</div>
+                                                        {r.editedAt && (
+                                                            <div className="text-[10px] text-amber-600 font-semibold mt-0.5">
+                                                                Edited: {fmtDateTime(r.editedAt)}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleInvoiceClick(r)}
+                                                            title="View Invoice"
+                                                            className="font-mono text-[11px] font-semibold text-brand-700 hover:underline cursor-pointer"
+                                                        >
+                                                            {r.invoiceNo || 'N/A'}
+                                                        </button>
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <div className="font-bold text-slate-800">{r.customer || 'N/A'}</div>
+                                                        {phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {phone}</div>}
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${TYPE_BADGE[r.kind]}`}>
+                                                            {r.typeLabel}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <QtyCell lines={r.lines} />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-right whitespace-nowrap font-extrabold text-rose-600">
+                                                        ৳{fmt(r.amount)}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>

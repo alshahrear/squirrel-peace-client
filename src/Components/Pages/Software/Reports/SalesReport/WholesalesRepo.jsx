@@ -572,8 +572,8 @@ const WholesalesRepo = () => {
     const adjText = (l) => `${l.value > 0 ? '+' : '-'}৳${fmt(Math.abs(l.value))}`;
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-none mx-auto space-y-4">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -581,7 +581,7 @@ const WholesalesRepo = () => {
                             <FaStore size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Wholesales Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Wholesales Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Order ও Delivery এর সময়ের হিসাব অনুযায়ী সব wholesale invoice
                             </p>
@@ -780,7 +780,7 @@ const WholesalesRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Wholesale</span>
@@ -793,12 +793,12 @@ const WholesalesRepo = () => {
                             <button
                                 type="button"
                                 onClick={() => setSelectedIds([])}
-                                className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full text-[10px] sm:text-xs font-bold bg-pink-50 text-pink-700 hover:bg-pink-100 cursor-pointer"
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             >
                                 Clear Selection ({selectedRows.length})
                             </button>
                         )}
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
                             </span>
@@ -855,7 +855,7 @@ const WholesalesRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -963,41 +963,28 @@ const WholesalesRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block rounded-xl border border-slate-200 [&_th]:!px-1.5 [&_th]:!py-2 [&_th]:!text-[10px] [&_td]:!px-1.5 [&_td]:!py-2 [&_td]:!text-[11px] [&_td]:!whitespace-normal [&_td]:!break-words [&_td_.text-xs]:!text-[10.5px] [&_td_.text-\[11px\]]:!text-[10px]">
-                                <table className="w-full table-fixed text-left">
-                                    <colgroup>
-                                        <col style={{ width: '3%' }} />
-                                        <col style={{ width: '10%' }} />
-                                        <col style={{ width: '8%' }} />
-                                        <col style={{ width: '11%' }} />
-                                        <col style={{ width: '11%' }} />
-                                        <col style={{ width: '11%' }} />
-                                        <col style={{ width: '8%' }} />
-                                        <col style={{ width: '7%' }} />
-                                        <col style={{ width: '6%' }} />
-                                        <col style={{ width: '10%' }} />
-                                        <col style={{ width: '8%' }} />
-                                        <col style={{ width: '7%' }} />
-                                    </colgroup>
-                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3 w-8">
+                                            <th className="px-3 py-3 w-10 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
                                                     onChange={handleSelectAll}
                                                     aria-label="Select all"
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Created By</th>
                                             <th className="px-3 py-3">Delivered By</th>
                                             <th className="px-3 py-3">Route</th>
-                                            <th className="px-3 py-3 text-right">Subtotal</th>
-                                            <th className="px-3 py-3 text-right">Discount</th>
+                                            <th className="px-3 py-3 text-center">Subtotal</th>
+                                            <th className="px-3 py-3 text-center">Discount</th>
                                             <th className="px-3 py-3">Extra</th>
                                             <th className="px-3 py-3 text-right">Grand Total</th>
                                             <th className="px-3 py-3">Status</th>
@@ -1012,17 +999,18 @@ const WholesalesRepo = () => {
                                             const adjLines = getAdjustmentLines(o);
                                             const discount = getDiscount(o);
                                             return (
-                                                <tr key={o._id || idx} className={checked ? 'bg-pink-50/60' : 'hover:bg-slate-50'}>
-                                                    <td className="px-3 py-3 align-top">
+                                                <tr key={o._id || idx} className={checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => handleSelectRow(o._id)}
                                                             aria-label="Select row"
-                                                            className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
+                                                    <td className="px-3 py-3 align-top text-slate-400 hidden md:table-cell">{start + idx + 1}</td>
+                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-[10px] md:text-xs text-slate-600">
                                                         <div className="font-medium">Ord: {o.orderDate || 'N/A'}</div>
                                                         <div className={`mt-0.5 ${o.deliveryDate ? '' : 'text-slate-400'}`}>
                                                             Del: {o.deliveryDate || 'N/A'}
@@ -1042,7 +1030,7 @@ const WholesalesRepo = () => {
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-xs text-slate-600">
+                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
                                                         <div>{o.createdBy || o.sr || 'N/A'}</div>
                                                         {o.createdBy && o.createdByRole && (
                                                             <div className="text-[11px] font-semibold text-violet-600 mt-0.5">({o.createdByRole})</div>
@@ -1072,10 +1060,10 @@ const WholesalesRepo = () => {
                                                     <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
                                                         {direct ? <NA /> : o.route || <NA />}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold text-slate-700">
+                                                    <td className="px-3 py-3 align-top text-center whitespace-nowrap text-xs font-semibold text-slate-700">
                                                         ৳{fmt(getSubTotal(o))}
                                                     </td>
-                                                    <td className={`px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold ${discount > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                                                    <td className={`px-3 py-3 align-top text-center whitespace-nowrap text-xs font-semibold ${discount > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
                                                         ৳{fmt(discount)}
                                                     </td>
                                                     <td className="px-3 py-3 align-top">

@@ -1,7 +1,7 @@
 // PurCompanyDueRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBuilding } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBuilding, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, ComboBox } from '../../Product/ProductUi';
 import { calcCompanyBalance } from '../../Contact/Company/CompanyAccountAc';
 
@@ -65,6 +65,27 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     );
 };
 
+const AddressCell = ({ name, address, limit = 22, onView }) => {
+    if (!address) return <span>N/A</span>;
+    const long = address.length > limit;
+    return (
+        <span className="inline-flex items-center gap-1.5 max-w-full">
+            <span className="truncate">{long ? `${address.slice(0, limit)}...` : address}</span>
+            {long && (
+                <button
+                    type="button"
+                    aria-label="View full address"
+                    title="View full address"
+                    onClick={() => onView({ name, address })}
+                    className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 cursor-pointer"
+                >
+                    <FaMapMarkerAlt size={10} />
+                </button>
+            )}
+        </span>
+    );
+};
+
 const PurCompanyDueRepo = () => {
     const location = useLocation();
 
@@ -80,6 +101,8 @@ const PurCompanyDueRepo = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [addressModal, setAddressModal] = useState(null);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const load = useCallback(async () => {
         try {
@@ -119,6 +142,7 @@ const PurCompanyDueRepo = () => {
     const handleFilterChange = (e) => setF({ [e.target.name]: e.target.value });
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount =
@@ -294,11 +318,66 @@ const PurCompanyDueRepo = () => {
     };
 
     // ---------- Summary ----------
-    const sPay = r2(filteredRows.reduce((s, r) => s + r.pay, 0));
-    const sGet = r2(filteredRows.reduce((s, r) => s + r.get, 0));
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r.key);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.key));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filteredRows;
+
+    const sPay = r2(summaryRows.reduce((s, r) => s + r.pay, 0));
+    const sGet = r2(summaryRows.reduce((s, r) => s + r.get, 0));
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            {addressModal && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
+                    onClick={() => setAddressModal(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 sm:p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
+                                    <FaMapMarkerAlt size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-800">Address</h3>
+                                    <p className="text-xs text-slate-500 truncate">{addressModal.name}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setAddressModal(null)}
+                                className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <FaTimes size={14} />
+                            </button>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700 leading-relaxed break-words max-h-[50vh] overflow-y-auto">
+                            {addressModal.address}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setAddressModal(null)}
+                            className="w-full px-5 min-h-[44px] bg-brand-600 text-white text-sm font-semibold rounded-full cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            )}
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -307,7 +386,7 @@ const PurCompanyDueRepo = () => {
                             <FaBuilding size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Company Due Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Purchase Company Due Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 প্রতিটি company এর Pay / Get amount — এক company এক row
                             </p>
@@ -399,7 +478,7 @@ const PurCompanyDueRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Company Due</span>
@@ -409,7 +488,9 @@ const PurCompanyDueRepo = () => {
                             {filteredRows.length} of {allRows.length}
                         </span>
                         <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
-                            <span className={`${chip} bg-slate-100 text-slate-600`}>Companies: {filteredRows.length}</span>
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Companies'}: {summaryRows.length}
+                            </span>
                             <span className={`${chip} bg-rose-50 text-rose-700`}>
                                 <span className="sm:hidden">Pay: </span>
                                 <span className="hidden sm:inline">Pay Amount: </span>
@@ -421,6 +502,15 @@ const PurCompanyDueRepo = () => {
                                 ৳{fmt(sGet)}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -434,7 +524,7 @@ const PurCompanyDueRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => (
                                     <div
                                         key={r.key}
@@ -473,11 +563,20 @@ const PurCompanyDueRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[760px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-[11px] md:text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-4">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">Phone</th>
                                             <th className="px-3 py-3">Address</th>
@@ -487,14 +586,27 @@ const PurCompanyDueRepo = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((r, i) => (
-                                            <tr key={r.key} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                            <tr key={r.key} className={selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(r.key)}
+                                                        onChange={() => handleSelectRow(r.key)}
+                                                        aria-label="Select"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.company || 'N/A'}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-slate-600">
                                                     {r.phone || <span className="text-slate-300 italic">N/A</span>}
                                                 </td>
-                                                <td className="px-3 py-3 text-slate-600 max-w-[320px] truncate" title={r.address}>
-                                                    {r.address || <span className="text-slate-300 italic">N/A</span>}
+                                                <td className="px-3 py-3 text-slate-600 whitespace-nowrap">
+                                                    {r.address ? (
+                                                        <AddressCell name={r.company} address={r.address} limit={24} onView={setAddressModal} />
+                                                    ) : (
+                                                        <span className="text-slate-300 italic">N/A</span>
+                                                    )}
                                                 </td>
                                                 <td className={`px-3 py-3 text-right whitespace-nowrap font-extrabold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
                                                     ৳{fmt(r.pay)}

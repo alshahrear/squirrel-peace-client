@@ -66,31 +66,54 @@ const REM_ON = { l: 'text-rose-400', v: 'text-rose-600', c: 'bg-rose-50 text-ros
 const REM_OFF = { l: 'text-slate-300', v: 'text-slate-400', c: 'bg-slate-100 text-slate-400' };
 
 // "Main  2 Bundle 1 Pcs (7)"
-const QtyLine = ({ line, unit, subUnit, parentMode, remaining = false, compact = false }) => {
-    const [u, s, p, t] = line.tuple;
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (tuple, unit, subUnit, parentMode) => {
+    const [u, s, p] = tuple;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
+const QtyLine = ({ line, unit, subUnit, parentMode, remaining = false, compact = false, showLabel = true }) => {
+    const t = line.tuple[3];
     const c = remaining ? (t > 0 ? REM_ON : REM_OFF) : LINE_TONES[line.label];
     const short = compact && line.label === 'Others Free' ? 'Others' : line.label;
     const stacked = !compact && line.label === 'Others Free';
     return (
-        <div className={`flex items-center whitespace-nowrap ${stacked ? 'flex-wrap gap-x-1.5' : compact ? 'gap-1' : 'gap-1.5'}`}>
-            <span className={`font-extrabold uppercase ${compact ? 'text-[8px] w-9' : stacked ? 'text-[10px] sm:text-[11px] w-full' : 'text-[10px] sm:text-[11px] w-16'} ${c.l}`}>{short}</span>
-            <span className={`${compact ? 'text-[10px] font-semibold' : 'text-[12px] sm:text-[13px] font-bold'} ${c.v}`}>
-                {u} {unit || 'Unit'} {parentMode && <>{s} {subUnit || 'Sub'} </>}{p} Pcs
+        <div className={`flex items-center whitespace-nowrap ${stacked && showLabel ? 'flex-wrap gap-x-1.5' : compact ? 'gap-1' : 'gap-1.5'}`}>
+            {showLabel && (
+                <span className={`font-extrabold uppercase ${compact ? 'text-[8px] w-9' : stacked ? 'text-[9px] w-full' : 'text-[9px]'} ${c.l}`}>{short}</span>
+            )}
+            <span className={`${compact ? 'text-[10px] font-semibold' : 'text-[11px] font-bold'} ${c.v}`}>
+                {qtyText(line.tuple, unit, subUnit, parentMode)}
             </span>
-            <span className={`rounded-full font-bold ${compact ? 'px-1 text-[9px]' : 'px-1.5 py-px text-[10px] sm:text-[11px] font-extrabold'} ${c.c}`}>({fmt(t)})</span>
+            <span className={`rounded-full font-bold ${compact ? 'px-1 text-[9px]' : 'px-1 py-px text-[10px] font-extrabold'} ${c.c}`}>({fmt(t)})</span>
         </div>
     );
 };
 
 const QtyCell = ({ lines, unit, subUnit, parentMode, remaining = false, compact = false }) => {
-    const shown = remaining ? lines.filter((l) => l.tuple[3] > 0) : lines;
-    if (remaining && shown.length === 0) {
-        return <span className="text-[11px] font-semibold text-slate-400 whitespace-nowrap">No Remaining</span>;
+    const nonZero = lines.filter((l) => l.tuple[3] > 0);
+    if (remaining && nonZero.length === 0) {
+        return <span className="text-[11px] font-semibold text-slate-400 whitespace-nowrap">No</span>;
     }
+    const shown = nonZero.length > 0 ? nonZero : lines.slice(0, 1);
+    const hideLabel = shown.length === 1 && shown[0].label === 'Main';
     return (
         <div className="flex flex-col gap-0.5">
             {shown.map((l) => (
-                <QtyLine key={l.label} line={l} unit={unit} subUnit={subUnit} parentMode={parentMode} remaining={remaining} compact={compact} />
+                <QtyLine
+                    key={l.label}
+                    line={l}
+                    unit={unit}
+                    subUnit={subUnit}
+                    parentMode={parentMode}
+                    remaining={remaining}
+                    compact={compact}
+                    showLabel={!hideLabel}
+                />
             ))}
         </div>
     );
@@ -459,7 +482,7 @@ const PurVsRecSumRepo = () => {
     const summaryRemaining = summaryRows.reduce((s, r) => s + r.remTotal, 0);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -468,7 +491,7 @@ const PurVsRecSumRepo = () => {
                             <FaClipboardList size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase vs Receive Summary</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Purchase vs Receive Summary</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 প্রতিটি product (company সহ) একবারই দেখাবে — মোট কত Order, কত Receive এবং কত Remaining
                             </p>
@@ -571,7 +594,7 @@ const PurVsRecSumRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Summary</span>
@@ -625,7 +648,7 @@ const PurVsRecSumRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -708,8 +731,8 @@ const PurVsRecSumRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-[11px] md:text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-10 text-center">
@@ -721,7 +744,7 @@ const PurVsRecSumRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">Ordered</th>
@@ -744,7 +767,7 @@ const PurVsRecSumRepo = () => {
                                                             className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-400 align-top">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 text-slate-400 align-top hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap align-top">
                                                         <div className="font-bold text-slate-800">{r.productName}</div>
                                                         {r.kind === 'others' && (

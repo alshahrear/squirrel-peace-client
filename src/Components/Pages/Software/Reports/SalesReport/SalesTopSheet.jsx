@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaClipboardList, FaTags } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaClipboardList } from 'react-icons/fa';
 import { FiPhone, FiBriefcase } from 'react-icons/fi';
-import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, DateInput, ComboBox, Switch } from '../../../Software/Product/ProductUi';
 
 const API = 'http://localhost:5000';
 
@@ -49,10 +49,20 @@ const getPerUnit = (it, total) => {
     return unitQty > 0 ? (total - n(it.pcsQty) - n(it.subQty) * n(it.pcsPerSub)) / unitQty : 0;
 };
 
-const LINE_COLORS = {
-    Main: 'text-orange-600',
-    Free: 'text-emerald-600',
-    'Others Free': 'text-amber-600',
+const TONES = {
+    Main: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
+    Free: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
+    'Others Free': { l: 'text-amber-500', v: 'text-amber-700', c: 'bg-amber-50 text-amber-600' },
+};
+
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (tuple, unit, subUnit, parentMode) => {
+    const [u, s, p] = tuple;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
 };
 
 const EMPTY_FILTERS = {
@@ -131,22 +141,31 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     );
 };
 
-// "Main: 2 Bundle 3 Pcs (11)"
-const QtyCell = ({ lines, unit, subUnit, parentMode, small = false }) => (
-    <div className="space-y-1">
-        {lines.map((l) => {
-            const [u, s, p, t] = l.tuple;
-            return (
-                <div key={l.label} className={`leading-snug ${small ? 'text-[10.5px]' : 'text-xs'} ${LINE_COLORS[l.label]}`}>
-                    <div className="font-semibold">{l.label} ({t} Pcs)</div>
-                    <div className="font-normal">
-                        {u} {unit || 'Unit'} {parentMode && <>{s} {subUnit} </>}{p} Pcs
+const QtyCell = ({ lines, unit, subUnit, parentMode }) => {
+    const nonZero = lines.filter((l) => l.tuple[3] > 0);
+    const shown = nonZero.length > 0 ? nonZero : lines.slice(0, 1);
+    const hideLabel = shown.length === 1 && shown[0].label === 'Main';
+    return (
+        <div className="flex flex-col items-center justify-center gap-1">
+            {shown.map((l) => {
+                const t = TONES[l.label];
+                return (
+                    <div key={l.label} className="flex items-center justify-center whitespace-nowrap gap-1.5">
+                        {!hideLabel && (
+                            <span className={`font-extrabold uppercase text-[9px] ${t.l}`}>{l.label}</span>
+                        )}
+                        <span className={`text-[11px] font-bold ${t.v}`}>
+                            {qtyText(l.tuple, unit, subUnit, parentMode)}
+                        </span>
+                        <span className={`rounded-full font-extrabold px-1 py-px text-[10px] ${t.c}`}>
+                            ({fmt(l.tuple[3])})
+                        </span>
                     </div>
-                </div>
-            );
-        })}
-    </div>
-);
+                );
+            })}
+        </div>
+    );
+};
 
 const Stat = ({ label, value, tone = 'slate' }) => {
     const tones = {
@@ -229,6 +248,12 @@ const SalesTopSheet = () => {
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
         setDirectOnly(false);
+        setSelectedIds([]);
+        setCurrentPage(1);
+    };
+    const togglePriceView = () => {
+        setIsPriceView((v) => !v);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount =
@@ -554,7 +579,7 @@ const SalesTopSheet = () => {
     const summaryGrand = summaryRows.reduce((s, r) => s + r.grandTotal, 0);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -563,7 +588,7 @@ const SalesTopSheet = () => {
                             <FaClipboardList size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Sales Top Sheet</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Sales Top Sheet</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 প্রতিটি product (company সহ) একবারই দেখাবে — মোট Qty, Subtotal, Discount এবং Grand Total
                             </p>
@@ -755,7 +780,7 @@ const SalesTopSheet = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Top Sheet</span>
@@ -764,27 +789,22 @@ const SalesTopSheet = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filteredRows.length} of {rows.length}
                         </span>
-                        <button
-                            type="button"
-                            onClick={() => setIsPriceView((v) => !v)}
-                            aria-pressed={isPriceView}
-                            className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[10px] sm:text-xs font-bold cursor-pointer border ${isPriceView
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                                }`}
-                        >
-                            <FaTags size={10} /> Price Wise
-                        </button>
+                        <label className="ml-auto lg:order-last flex items-center gap-2 cursor-pointer select-none">
+                            <span className="text-[11px] sm:text-xs font-semibold text-slate-600 whitespace-nowrap">Price wise</span>
+                            <span className="inline-flex origin-right scale-75 -ml-2">
+                                <Switch checked={isPriceView} onChange={togglePriceView} label="Sell price wise view" />
+                            </span>
+                        </label>
                         {isSelectionMode && (
                             <button
                                 type="button"
                                 onClick={() => setSelectedIds([])}
-                                className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full text-[10px] sm:text-xs font-bold bg-pink-50 text-pink-700 hover:bg-pink-100 cursor-pointer"
+                                className="lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             >
                                 Clear Selection ({selectedRows.length})
                             </button>
                         )}
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
                             </span>
@@ -822,7 +842,7 @@ const SalesTopSheet = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -879,51 +899,53 @@ const SalesTopSheet = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3 w-8">
+                                            <th className="px-3 py-3 w-10 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
                                                     onChange={handleSelectAll}
                                                     aria-label="Select all"
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Total Qty</th>
+                                            <th className="px-3 py-3 text-center">Total Qty</th>
                                             <th
-                                                onClick={() => setIsPriceView((v) => !v)}
-                                                className="px-3 py-3 cursor-pointer select-none hover:text-indigo-600"
-                                                title="Click to see price wise rows"
+                                                onClick={togglePriceView}
+                                                className="px-3 py-3 text-center cursor-pointer select-none hover:text-brand-700"
+                                                title="Click to see sell price wise rows"
                                             >
-                                                Sell Price {isPriceView && <span className="text-indigo-600">•</span>}
+                                                Sell Price {isPriceView ? '●' : '○'}
                                             </th>
-                                            <th className="px-3 py-3 text-right">Subtotal</th>
-                                            <th className="px-3 py-3 text-right">Discount</th>
+                                            <th className="px-3 py-3 text-center">Subtotal</th>
+                                            <th className="px-3 py-3 text-center">Discount</th>
                                             <th className="px-3 py-3 text-right">Grand Total</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                                        {current.map((r) => {
+                                        {current.map((r, i) => {
                                             const checked = selectedIds.includes(r.rowId);
                                             const phone = (r.companyContact || getCompanyPhone(r.company));
                                             return (
-                                                <tr key={r.rowId} className={checked ? 'bg-pink-50/60' : 'hover:bg-slate-50'}>
-                                                    <td className="px-3 py-3 align-top">
+                                                <tr key={r.rowId} className={checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => handleSelectRow(r.rowId)}
                                                             aria-label="Select row"
-                                                            className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap font-bold text-slate-800">{r.productName}</td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.productName}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <p className="text-xs font-semibold text-slate-700">{r.company || 'N/A'}</p>
                                                         {phone && (
                                                             <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
@@ -931,19 +953,19 @@ const SalesTopSheet = () => {
                                                             </p>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <QtyCell lines={r.lines} unit={r.unit} subUnit={r.subUnit} parentMode={r.parentMode} />
                                                     </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs font-semibold text-slate-600">
-                                                        ৳{n(r.sellPrice).toFixed(2)}
+                                                    <td className="px-3 py-3 text-center whitespace-nowrap text-xs font-semibold text-slate-600">
+                                                        ৳{fmt(r.sellPrice)}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold text-slate-700">
+                                                    <td className="px-3 py-3 text-center whitespace-nowrap text-xs font-semibold text-slate-700">
                                                         ৳{fmt(r.subtotal)}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold text-rose-600">
+                                                    <td className="px-3 py-3 text-center whitespace-nowrap text-xs font-semibold text-rose-600">
                                                         ৳{fmt(r.discount)}
                                                     </td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap font-bold text-indigo-600">
+                                                    <td className="px-3 py-3 text-right whitespace-nowrap font-extrabold text-indigo-700">
                                                         ৳{fmt(r.grandTotal)}
                                                     </td>
                                                 </tr>

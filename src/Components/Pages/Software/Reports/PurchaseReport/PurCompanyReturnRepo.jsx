@@ -67,6 +67,15 @@ const LINE_TONES = {
 };
 
 // "Main  2 Bundle 1 Pcs (11)"
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (l) => {
+    const parts = [];
+    if (l.u > 0) parts.push(`${l.u} ${l.unit || 'Unit'}`);
+    if (l.parentMode && l.s > 0) parts.push(`${l.s} ${l.subUnit || 'Sub'}`);
+    if (l.p > 0) parts.push(`${l.p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
 const QtyCell = ({ lines, compact = false }) => {
     if (!lines || lines.length === 0) return <span className="text-slate-300">N/A</span>;
     if (compact) {
@@ -90,22 +99,18 @@ const QtyCell = ({ lines, compact = false }) => {
             </div>
         );
     }
+    const hideLabel = lines.every((l) => l.label === 'Main');
     return (
         <div className="flex flex-col gap-1">
             {lines.map((l, i) => {
                 const c = LINE_TONES[l.label] || LINE_TONES.Main;
                 return (
                     <div key={i} className="flex items-center gap-1.5 whitespace-nowrap">
-                        <span className={`font-extrabold uppercase ${compact ? 'text-[8.5px] w-14' : 'text-[10px] w-[74px]'} ${c.l}`}>
-                            {l.label}
-                        </span>
-                        <span className={`${compact ? 'text-[11px] font-semibold' : 'text-[12px] sm:text-[13px] font-bold'} ${c.v}`}>
-                            {l.u} {l.unit || 'Unit'} {l.parentMode && <>{l.s} {l.subUnit || 'Sub'} </>}{l.p} Pcs
-                        </span>
-                        <span className={`rounded-full font-extrabold px-1.5 py-px text-[10px] sm:text-[11px] ${c.c}`}>({fmt(l.t)})</span>
-                        {l.product && (
-                            <span className="text-[10px] text-slate-400 font-medium truncate max-w-[140px]">- {l.product}</span>
+                        {!hideLabel && (
+                            <span className={`font-extrabold uppercase text-[9px] ${c.l}`}>{l.label}</span>
                         )}
+                        <span className={`text-[11px] font-bold ${c.v}`}>{qtyText(l)}</span>
+                        <span className={`rounded-full font-extrabold px-1 py-px text-[10px] ${c.c}`}>({fmt(l.t)})</span>
                     </div>
                 );
             })}
@@ -510,7 +515,7 @@ const PurCompanyReturnRepo = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -519,7 +524,7 @@ const PurCompanyReturnRepo = () => {
                             <FaUndoAlt size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Return Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Purchase Return Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Purchase Return, Bulk Return ও Damage Return এর হিসাব — নতুন return সবার উপরে
                             </p>
@@ -607,7 +612,7 @@ const PurCompanyReturnRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Returns</span>
@@ -663,7 +668,7 @@ const PurCompanyReturnRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -725,8 +730,8 @@ const PurCompanyReturnRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1050px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-[11px] md:text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-10 text-center">
@@ -738,7 +743,7 @@ const PurCompanyReturnRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Company</th>
@@ -761,14 +766,9 @@ const PurCompanyReturnRepo = () => {
                                                             className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs text-slate-600">
                                                         <div className="font-medium">{r.date || 'N/A'}</div>
-                                                        {r.editedAt && (
-                                                            <div className="text-[11px] text-amber-600 font-semibold mt-0.5">
-                                                                Edited: {fmtDateTime(r.editedAt)}
-                                                            </div>
-                                                        )}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         {invoiceBtn(r, 'font-mono text-xs font-semibold text-brand-700 hover:underline cursor-pointer')}

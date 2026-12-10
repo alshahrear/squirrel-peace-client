@@ -138,6 +138,7 @@ const SaleTodaysOrder = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -177,6 +178,7 @@ const SaleTodaysOrder = () => {
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount = Object.entries(filters).filter(
@@ -341,7 +343,21 @@ const SaleTodaysOrder = () => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
 
-    const summaryTotal = filteredOrders.reduce((s, o) => s + getTotal(o), 0);
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((o) => selectedIds.includes(o._id));
+    const handleSelectAll = () => {
+        const ids = current.map((o) => o._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+    const selectedRows = filteredOrders.filter((o) => selectedIds.includes(o._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filteredOrders;
+
+    const summaryTotal = summaryRows.reduce((s, o) => s + getTotal(o), 0);
 
     const handleInvoiceClick = (id) => navigate(`/sales-details/${id}`, { state: { fromReport: true } });
 
@@ -354,7 +370,7 @@ const SaleTodaysOrder = () => {
     const NA = <span className="text-slate-300 font-semibold">N/A</span>;
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             {addressModal && (
                 <div
                     className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30 p-4"
@@ -396,7 +412,7 @@ const SaleTodaysOrder = () => {
                     </div>
                 </div>
             )}
-            <div className="max-w-[1700px] mx-auto space-y-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -404,7 +420,7 @@ const SaleTodaysOrder = () => {
                             <FaShoppingCart size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Todays Sale</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Todays Sale</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 আজকের ({todayLabel}) সব New Order — যেগুলো এখনো Delivered হয়নি
                             </p>
@@ -554,7 +570,7 @@ const SaleTodaysOrder = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">New Orders</span>
@@ -563,9 +579,20 @@ const SaleTodaysOrder = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filteredOrders.length} of {todaysOrders.length}
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} bg-indigo-50 text-indigo-700`}>Today: {todayLabel}</span>
-                            <span className={`${chip} bg-slate-100 text-slate-700`}>Orders: {filteredOrders.length}</span>
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-700'}`}>
+                                {isSelectionMode ? 'Selected' : 'Orders'}: {summaryRows.length}
+                            </span>
                             <span className={`${chip} bg-indigo-50 text-indigo-700`}>
                                 <span className="sm:hidden">Total: </span>
                                 <span className="hidden sm:inline">Total Amount: </span>
@@ -585,7 +612,7 @@ const SaleTodaysOrder = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((o, i) => {
                                     const total = getTotal(o);
                                     const phone = (o.phone || (o.phone || getPhoneByName(o.customer)));
@@ -668,17 +695,27 @@ const SaleTodaysOrder = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Delivery Address</th>
                                             <th className="px-3 py-3">Created By</th>
                                             <th className="px-3 py-3">Delivery Man</th>
-                                            <th className="px-3 py-3 text-right">Total Amount</th>
+                                            <th className="px-3 py-3 text-center">Total Amount</th>
                                             <th className="px-3 py-3">Status</th>
                                         </tr>
                                     </thead>
@@ -687,9 +724,19 @@ const SaleTodaysOrder = () => {
                                             const total = getTotal(o);
                                             const phone = (o.phone || (o.phone || getPhoneByName(o.customer)));
                                             return (
-                                                <tr key={o._id || i} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600 font-medium">
-                                                        Order: {o.orderDate || 'N/A'}
+                                                <tr key={o._id || i} className={selectedIds.includes(o._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(o._id)}
+                                                            onChange={() => handleSelectRow(o._id)}
+                                                            aria-label="Select row"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs text-slate-600 font-medium">
+                                                        Ord: {o.orderDate || 'N/A'}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-bold text-slate-800">{o.customer || 'N/A'}</div>
@@ -725,7 +772,7 @@ const SaleTodaysOrder = () => {
                                                             <div className="text-[11px] text-slate-400 mt-0.5">📞 {getDeliveryPhone(o)}</div>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-right font-bold text-indigo-700">
+                                                    <td className="px-3 py-3 whitespace-nowrap text-center font-bold text-indigo-700">
                                                         ৳{fmt(Math.abs(total))}
                                                         {total < 0 && <div className="text-[10px] font-bold text-rose-600">Payable</div>}
                                                     </td>
