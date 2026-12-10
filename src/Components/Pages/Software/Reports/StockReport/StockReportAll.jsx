@@ -9,7 +9,6 @@ import StockDamReturnRepo from './StockDamReturnRepo';
 import StockDamReturnSummeryRepo from './StockDamReturnSummeryRepo';
 import { useClientAuth } from '../../../../../hooks/ClientAuthContext';
 import { hasAction } from '../../../../../hooks/permissionConfig';
-import TabBar from '../../../../../hooks/TabBar';
 
 const ALL_TABS = [
     { key: 'currentstock', label: 'Current Stock', icon: FaBoxes, Comp: StockCurrentRepo },
@@ -62,19 +61,43 @@ const StockReportAll = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [params]);
 
-    const tabs = TABS.map((t) => ({
-        key: t.key,
-        label: t.label,
-        icon: t.icon,
-        active: activeTab === t.key,
-        onClick: () => setActiveTab(t.key),
-    }));
-
     const ActiveComp = (TABS.find((t) => t.key === activeTab) || TABS[0])?.Comp;
 
     return (
         <div className="min-w-0">
-            <TabBar tabs={tabs} wrap />
+            <div className="px-2 sm:px-3 md:px-4 pt-2 sm:pt-3 md:pt-4">
+                <div className="max-w-[1600px] mx-auto">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-1 sm:p-1.5">
+                        <div className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                            <div
+                                role="tablist"
+                                className="grid grid-rows-2 grid-flow-col auto-cols-max gap-1 w-max md:flex md:flex-wrap md:w-auto md:gap-1.5"
+                            >
+                                {TABS.map((t) => {
+                                    const Icon = t.icon;
+                                    const active = activeTab === t.key;
+                                    return (
+                                        <button
+                                            key={t.key}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active}
+                                            onClick={() => setActiveTab(t.key)}
+                                            className={`h-8 sm:h-9 px-2.5 sm:px-3 inline-flex items-center gap-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${active
+                                                ? 'bg-brand-600 border-brand-600 text-white shadow-sm'
+                                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-700'
+                                                }`}
+                                        >
+                                            <Icon size={12} className={active ? 'text-white' : 'text-slate-400'} />
+                                            {t.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
             {ActiveComp ? (
                 <ActiveComp />
             ) : (

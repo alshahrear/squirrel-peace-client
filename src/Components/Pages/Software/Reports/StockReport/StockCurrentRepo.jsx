@@ -45,9 +45,10 @@ const getValue = (b) => {
 
 const EMPTY_FILTERS = { product: '', company: '', companyContact: '' };
 
-// "2 Box 1 Pcs" + "(11)"
-const QtyBlock = ({ label, total, info, tone = 'indigo', compact = false, right = false }) => {
+// 0 hole bad dibe: "2 Box", "2 Box 5 Pcs"
+const QtyBlock = ({ label, total, info, tone = 'orange', showLabel = true }) => {
     const TONES = {
+        orange: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
         indigo: { l: 'text-indigo-500', v: 'text-indigo-700', c: 'bg-indigo-50 text-indigo-600' },
         emerald: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
         violet: { l: 'text-violet-500', v: 'text-violet-700', c: 'bg-violet-50 text-violet-600' },
@@ -58,29 +59,16 @@ const QtyBlock = ({ label, total, info, tone = 'indigo', compact = false, right 
     let s = 0;
     let p = t;
     if (info && info.per > 0) [u, s, p] = splitQty(t, info.per, info.perSub);
-    const unit = (info && info.unit) || 'Unit';
-    const showSub = info && info.perSub > 0;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${info?.unit || 'Unit'}`);
+    if (s > 0) parts.push(`${s} ${info?.subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
     const c = TONES[tone];
-    if (compact) {
-        return (
-            <div className={`flex flex-col gap-0.5 min-w-0 ${right ? 'items-end' : 'items-start'}`}>
-                <div className="flex items-center gap-1.5 whitespace-nowrap">
-                    <span className={`text-[9px] font-extrabold uppercase leading-none ${c.l}`}>{label}</span>
-                    <span className={`rounded-full px-1.5 py-px text-[10px] font-extrabold leading-tight ${c.c}`}>({fmt(t)})</span>
-                </div>
-                <span className={`text-[12px] font-bold whitespace-nowrap ${c.v}`}>
-                    {u} {unit} {showSub && <>{s} {info.subUnit || 'Sub'} </>}{p} Pcs
-                </span>
-            </div>
-        );
-    }
     return (
-        <div className="flex items-center whitespace-nowrap gap-1.5">
-            <span className={`font-extrabold uppercase text-[10px] sm:text-[11px] w-9 sm:w-10 ${c.l}`}>{label}</span>
-            <span className={`text-[12px] sm:text-[13px] font-bold ${c.v}`}>
-                {u} {unit} {showSub && <>{s} {info.subUnit || 'Sub'} </>}{p} Pcs
-            </span>
-            <span className={`rounded-full px-1.5 py-px text-[10px] sm:text-[11px] font-extrabold ${c.c}`}>({fmt(t)})</span>
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>}
+            <span className={`text-[11px] font-bold ${c.v}`}>{parts.length ? parts.join(' ') : '0 Pcs'}</span>
+            <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${c.c}`}>({fmt(t)})</span>
         </div>
     );
 };
@@ -368,11 +356,13 @@ const StockCurrentRepo = () => {
     const selectedRows = filtered.filter((p) => selectedKeys.includes(p.key));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filtered;
+    const grandMain = summaryRows.reduce((s, p) => s + p.main, 0);
+    const grandFree = summaryRows.reduce((s, p) => s + p.free, 0);
     const grandTotal = summaryRows.reduce((s, p) => s + p.total, 0);
     const grandValue = summaryRows.reduce((s, p) => s + p.value, 0);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -381,7 +371,7 @@ const StockCurrentRepo = () => {
                             <FaBoxes size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Current Stock Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Current Stock Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Batch এর হিসাব অনুযায়ী প্রতিটি product এর বর্তমান stock
                             </p>
@@ -423,7 +413,7 @@ const StockCurrentRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Product</span>
                             <ComboBox
@@ -458,7 +448,7 @@ const StockCurrentRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Stocks</span>
@@ -482,6 +472,16 @@ const StockCurrentRepo = () => {
                                     }`}
                             >
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
+                            <span className="bg-orange-50 text-orange-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Main: </span>
+                                <span className="hidden sm:inline">Main Qty: </span>
+                                {fmt(grandMain)}
+                            </span>
+                            <span className="bg-emerald-50 text-emerald-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Free: </span>
+                                <span className="hidden sm:inline">Free Qty: </span>
+                                {fmt(grandFree)}
                             </span>
                             <span className="bg-violet-50 text-violet-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 <span className="sm:hidden">Qty: </span>
@@ -507,7 +507,7 @@ const StockCurrentRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -574,8 +574,8 @@ const StockCurrentRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-10 text-center">
@@ -587,12 +587,13 @@ const StockCurrentRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Qty</th>
-                                            <th className="px-3 py-3">Total Qty</th>
-                                            <th className="px-3 py-3 text-right">Stock Value</th>
+                                            <th className="px-3 py-3 text-center">Qty</th>
+                                            <th className="px-3 py-3 text-center">Total Qty</th>
+                                            <th className="px-3 py-3 text-center">Stock Value</th>
+                                            <th className="px-3 py-3 text-center">Status</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -611,32 +612,36 @@ const StockCurrentRepo = () => {
                                                             className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-bold text-slate-800">{p.productName}</div>
-                                                        <span className="inline-flex mt-0.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">
+                                                        <div className="text-[11px] font-semibold text-brand-700 mt-0.5">
                                                             {p.batchCount} batch{p.batchCount > 1 ? 'es' : ''}
-                                                        </span>
+                                                        </div>
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-medium text-slate-700">{p.company}</div>
                                                         {phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <div className="flex flex-col gap-1">
-                                                            <QtyBlock label="Main" total={p.main} info={p.info} tone="indigo" />
-                                                            <QtyBlock label="Free" total={p.free} info={p.info} tone="emerald" />
+                                                        <div className="flex flex-col items-center justify-center gap-1">
+                                                            {(p.main > 0 || p.free === 0) && (
+                                                                <QtyBlock label="Main" total={p.main} info={p.info} tone="orange" showLabel={p.free > 0} />
+                                                            )}
+                                                            {p.free > 0 && <QtyBlock label="Free" total={p.free} info={p.info} tone="emerald" />}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <QtyBlock label="Total" total={p.total} info={p.info} tone={out ? 'rose' : 'violet'} />
-                                                        {out && (
-                                                            <span className="inline-flex mt-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-bold">
-                                                                Out of stock
-                                                            </span>
-                                                        )}
+                                                        <QtyBlock label="Total" total={p.total} info={p.info} tone={out ? 'rose' : 'violet'} showLabel={false} />
                                                     </td>
-                                                    <td className="px-3 py-3 text-right font-extrabold text-emerald-700 whitespace-nowrap">৳{fmt(p.value)}</td>
+                                                    <td className="px-3 py-3 text-center font-extrabold text-indigo-700 whitespace-nowrap">৳{fmt(p.value)}</td>
+                                                    <td className="px-3 py-3 text-center whitespace-nowrap">
+                                                        <span
+                                                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${out ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`}
+                                                        >
+                                                            {out ? 'Out of stock' : 'In Stock'}
+                                                        </span>
+                                                    </td>
                                                 </tr>
                                             );
                                         })}

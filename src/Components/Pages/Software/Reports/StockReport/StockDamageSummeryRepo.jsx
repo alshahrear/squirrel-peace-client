@@ -27,23 +27,23 @@ const TONES = {
     violet: { l: 'text-violet-500', v: 'text-violet-700', c: 'bg-violet-50 text-violet-600' },
 };
 
-// "Main 2 Bundle 1 Pcs (7)"
-const QtyLine = ({ label, tone, total, info, compact = false }) => {
+// 0 hole bad dibe: "2 Bundle", "2 Bundle 5 Pcs"
+const QtyLine = ({ label, tone, total, info, showLabel = true }) => {
     const c = TONES[tone];
     const t = Number(total) || 0;
     let u = 0;
     let s = 0;
     let p = t;
     if (info && info.per > 0) [u, s, p] = splitQty(t, info.per, info.perSub);
-    const unit = (info && info.unit) || 'Unit';
-    const showSub = info && info.perSub > 0;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${info?.unit || 'Unit'}`);
+    if (s > 0) parts.push(`${s} ${info?.subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
     return (
-        <div className={`flex items-center whitespace-nowrap ${compact ? 'gap-1 justify-end' : 'gap-1.5'}`}>
-            <span className={`font-extrabold uppercase ${compact ? 'text-[8px] w-7' : 'text-[10px] sm:text-[11px] w-9 sm:w-10'} ${c.l}`}>{label}</span>
-            <span className={`${compact ? 'text-[10px] font-semibold' : 'text-[12px] sm:text-[13px] font-bold'} ${c.v}`}>
-                {u} {unit} {showSub && <>{s} {info.subUnit || 'Sub'} </>}{p} Pcs
-            </span>
-            <span className={`rounded-full font-bold ${compact ? 'px-1 text-[9px]' : 'px-1.5 py-px text-[10px] sm:text-[11px] font-extrabold'} ${c.c}`}>({fmt(t)})</span>
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>}
+            <span className={`text-[11px] font-bold ${c.v}`}>{parts.length ? parts.join(' ') : '0 Pcs'}</span>
+            <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${c.c}`}>({fmt(t)})</span>
         </div>
     );
 };
@@ -269,11 +269,13 @@ const StockDamageSummeryRepo = () => {
     const selectedRows = filtered.filter((p) => selectedKeys.includes(p.key));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filtered;
+    const grandMain = summaryRows.reduce((s, p) => s + p.main, 0);
+    const grandFree = summaryRows.reduce((s, p) => s + p.free, 0);
     const grandQty = summaryRows.reduce((s, p) => s + p.total, 0);
     const grandAmount = summaryRows.reduce((s, p) => s + p.amount, 0);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -282,7 +284,7 @@ const StockDamageSummeryRepo = () => {
                             <FaExclamationTriangle size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Damage Summary Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Damage Summary Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 বর্তমান Damage Stock এর product ও company অনুযায়ী মোট হিসাব
                             </p>
@@ -324,7 +326,7 @@ const StockDamageSummeryRepo = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Product</span>
                             <ComboBox
@@ -364,7 +366,7 @@ const StockDamageSummeryRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Damages</span>
@@ -379,6 +381,16 @@ const StockDamageSummeryRepo = () => {
                                     }`}
                             >
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
+                            <span className="bg-orange-50 text-orange-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Main: </span>
+                                <span className="hidden sm:inline">Main Qty: </span>
+                                {fmt(grandMain)}
+                            </span>
+                            <span className="bg-emerald-50 text-emerald-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span className="sm:hidden">Free: </span>
+                                <span className="hidden sm:inline">Free Qty: </span>
+                                {fmt(grandFree)}
                             </span>
                             <span className="bg-violet-50 text-violet-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 <span className="sm:hidden">Qty: </span>
@@ -413,7 +425,7 @@ const StockDamageSummeryRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -465,8 +477,8 @@ const StockDamageSummeryRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-10 text-center">
@@ -478,12 +490,12 @@ const StockDamageSummeryRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Qty</th>
-                                            <th className="px-3 py-3">Total Qty</th>
-                                            <th className="px-3 py-3 text-right">Sell Total</th>
+                                            <th className="px-3 py-3 text-center">Qty</th>
+                                            <th className="px-3 py-3 text-center">Total Qty</th>
+                                            <th className="px-3 py-3 text-center">Sell Total</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -500,22 +512,24 @@ const StockDamageSummeryRepo = () => {
                                                             className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{p.productName}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-medium text-slate-700">{p.company}</div>
                                                         {p.companyPhone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {p.companyPhone}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <div className="flex flex-col gap-1">
-                                                            <QtyLine label="Main" tone="orange" total={p.main} info={p.info} />
-                                                            <QtyLine label="Free" tone="emerald" total={p.free} info={p.info} />
+                                                        <div className="flex flex-col items-center justify-center gap-1">
+                                                            {(p.main > 0 || p.free === 0) && (
+                                                                <QtyLine label="Main" tone="orange" total={p.main} info={p.info} showLabel={p.free > 0} />
+                                                            )}
+                                                            {p.free > 0 && <QtyLine label="Free" tone="emerald" total={p.free} info={p.info} />}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <QtyLine label="Total" tone="violet" total={p.total} info={p.info} />
+                                                        <QtyLine label="Total" tone="violet" total={p.total} info={p.info} showLabel={false} />
                                                     </td>
-                                                    <td className="px-3 py-3 text-right font-extrabold text-rose-600 whitespace-nowrap">৳{fmt(p.amount)}</td>
+                                                    <td className="px-3 py-3 text-center font-extrabold text-rose-600 whitespace-nowrap">৳{fmt(p.amount)}</td>
                                                 </tr>
                                             );
                                         })}
