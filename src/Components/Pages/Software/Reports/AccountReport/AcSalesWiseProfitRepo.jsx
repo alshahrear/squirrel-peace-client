@@ -231,6 +231,28 @@ const ContactSelect = ({ label, placeholder, value, items, onType, onSelect, onC
     );
 };
 
+const TONES = {
+    orange: { l: 'text-orange-500', v: 'text-orange-600' },
+    emerald: { l: 'text-emerald-500', v: 'text-emerald-700' },
+    violet: { l: 'text-violet-500', v: 'text-violet-700' },
+};
+
+const QtyLine = ({ label, tone, value, showLabel = true }) => {
+    const c = TONES[tone];
+    return (
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>}
+            <span className={`text-[11px] font-bold ${c.v}`}>{fmt(value)} pcs</span>
+        </div>
+    );
+};
+
+const OthersPill = () => (
+    <span className="inline-flex items-center px-1.5 py-px rounded-full bg-amber-50 text-amber-700 text-[9.5px] font-bold whitespace-nowrap">
+        Others Free
+    </span>
+);
+
 const AcSalesWiseProfitRepo = () => {
     const [sales, setSales] = useState([]);
     const [batches, setBatches] = useState([]);
@@ -245,6 +267,7 @@ const AcSalesWiseProfitRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -333,12 +356,17 @@ const AcSalesWiseProfitRepo = () => {
                             b.companyContact ||
                             '',
                         qty: 0,
+                        mainQty: 0,
+                        freeQty: 0,
+                        others: kind !== 'main',
                         revenue: 0,
                         cost: 0,
                     });
                 }
                 const g = map.get(key);
                 g.qty += net;
+                if (getPool(a) === 'paid') g.mainQty += net;
+                else g.freeQty += net;
                 g.revenue += revenue;
                 g.cost += cost;
             });
@@ -429,9 +457,15 @@ const AcSalesWiseProfitRepo = () => {
         [rows, filters, companyItems] // eslint-disable-line react-hooks/exhaustive-deps
     );
 
-    const sumQty = useMemo(() => filtered.reduce((s, r) => s + r.qty, 0), [filtered]);
-    const sumRevenue = useMemo(() => r2(filtered.reduce((s, r) => s + r.revenue, 0)), [filtered]);
-    const sumProfit = useMemo(() => r2(filtered.reduce((s, r) => s + r.profit, 0)), [filtered]);
+    const selectedRows = filtered.filter((r) => selectedIds.includes(r.key));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+
+    const sumMain = summaryRows.reduce((s, r) => s + r.mainQty, 0);
+    const sumFree = summaryRows.reduce((s, r) => s + r.freeQty, 0);
+    const sumQty = summaryRows.reduce((s, r) => s + r.qty, 0);
+    const sumRevenue = r2(summaryRows.reduce((s, r) => s + r.revenue, 0));
+    const sumProfit = r2(summaryRows.reduce((s, r) => s + r.profit, 0));
 
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
@@ -442,6 +476,16 @@ const AcSalesWiseProfitRepo = () => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
 
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r.key);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     const setFilter = (name, value) => {
         setFilters((prev) => ({ ...prev, [name]: value }));
         setCurrentPage(1);
@@ -449,11 +493,12 @@ const AcSalesWiseProfitRepo = () => {
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const clearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -462,7 +507,7 @@ const AcSalesWiseProfitRepo = () => {
                             <FaChartLine size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Sales Wise Profit</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Sales Wise Profit</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Delivered sales থেকে product অনুযায়ী profit এর হিসাব</p>
                         </div>
                     </div>
@@ -594,7 +639,7 @@ const AcSalesWiseProfitRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Profit</span>
@@ -604,10 +649,23 @@ const AcSalesWiseProfitRepo = () => {
                             {filtered.length} of {rows.length}
                         </span>
                         <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className={`${chip} bg-orange-50 text-orange-700`}>
+                                <span className="sm:hidden">Main: </span>
+                                <span className="hidden sm:inline">Main Qty: </span>
+                                {fmt(sumMain)}
+                            </span>
+                            <span className={`${chip} bg-emerald-50 text-emerald-700`}>
+                                <span className="sm:hidden">Free: </span>
+                                <span className="hidden sm:inline">Free Qty: </span>
+                                {fmt(sumFree)}
+                            </span>
+                            <span className={`${chip} bg-violet-50 text-violet-700`}>
                                 <span className="sm:hidden">Qty: </span>
-                                <span className="hidden sm:inline">Sale Qty: </span>
-                                {fmt(sumQty)} pcs
+                                <span className="hidden sm:inline">Total Qty: </span>
+                                {fmt(sumQty)}
                             </span>
                             <span className={`${chip} bg-indigo-50 text-indigo-700`}>
                                 <span className="sm:hidden">Sale: </span>
@@ -620,6 +678,15 @@ const AcSalesWiseProfitRepo = () => {
                                 {sumProfit < 0 ? '-' : ''}৳{fmt(Math.abs(sumProfit))}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -633,7 +700,7 @@ const AcSalesWiseProfitRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => {
                                     const phone = getCompanyPhone(r.company, r);
                                     const isProfit = r.profit >= 0;
@@ -692,15 +759,25 @@ const AcSalesWiseProfitRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[950px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3 text-right">Sale Qty</th>
+                                            <th className="px-3 py-3 text-center">Qty</th>
+                                            <th className="px-3 py-3 text-center">Total Qty</th>
                                             <th className="px-3 py-3 text-right">Sale Price</th>
                                             <th className="px-3 py-3 text-right">Profit</th>
                                         </tr>
@@ -710,13 +787,25 @@ const AcSalesWiseProfitRepo = () => {
                                             const phone = getCompanyPhone(r.company, r);
                                             const isProfit = r.profit >= 0;
                                             return (
-                                                <tr key={r.key} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                                <tr key={r.key} className={selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(r.key)}
+                                                            onChange={() => handleSelectRow(r.key)}
+                                                            aria-label="Select"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <p className="font-bold text-slate-800">{r.product}</p>
                                                         {r.orderNo && (
-                                                            <p className="font-mono text-[11px] font-semibold text-brand-700 mt-0.5">#{r.orderNo}</p>
+                                                            <div className="flex items-center gap-1.5 mt-0.5">
+                                                                <p className="font-mono text-[11px] font-semibold text-brand-700">#{r.orderNo}</p>
+                                                                {r.others && <OthersPill />}
+                                                            </div>
                                                         )}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
@@ -727,7 +816,17 @@ const AcSalesWiseProfitRepo = () => {
                                                             </p>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{fmt(r.qty)} pcs</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <div className="flex flex-col items-center justify-center gap-1">
+                                                            {(r.mainQty > 0 || r.freeQty === 0) && (
+                                                                <QtyLine label="Main" tone="orange" value={r.mainQty} showLabel={r.freeQty > 0} />
+                                                            )}
+                                                            {r.freeQty > 0 && <QtyLine label="Free" tone="emerald" value={r.freeQty} />}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <QtyLine tone="violet" value={r.qty} showLabel={false} />
+                                                    </td>
                                                     <td className="px-3 py-3 text-right font-bold text-indigo-600 whitespace-nowrap">৳{fmt(r.revenue)}</td>
                                                     <td className="px-3 py-3 text-right whitespace-nowrap">
                                                         <div className="flex flex-col items-end gap-1">

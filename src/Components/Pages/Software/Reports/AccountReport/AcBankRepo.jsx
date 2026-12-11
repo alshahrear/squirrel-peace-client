@@ -204,6 +204,7 @@ const AcBankRepo = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const fetchData = useCallback(async (manual = false) => {
         try {
@@ -553,6 +554,7 @@ const AcBankRepo = () => {
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount = Object.values(filters).filter(Boolean).length;
@@ -615,8 +617,12 @@ const AcBankRepo = () => {
         });
     }, [rows, filters]);
 
-    const totalIn = useMemo(() => r2(filtered.filter((r) => r.isIn).reduce((s, r) => s + r.amount, 0)), [filtered]);
-    const totalOut = useMemo(() => r2(filtered.filter((r) => !r.isIn).reduce((s, r) => s + r.amount, 0)), [filtered]);
+    const selectedRows = filtered.filter((r) => selectedIds.includes(r.id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+
+    const totalIn = r2(summaryRows.filter((r) => r.isIn).reduce((s, r) => s + r.amount, 0));
+    const totalOut = r2(summaryRows.filter((r) => !r.isIn).reduce((s, r) => s + r.amount, 0));
     const net = r2(totalIn - totalOut);
 
     // ---------- Pagination ----------
@@ -624,12 +630,22 @@ const AcBankRepo = () => {
     const safePage = Math.min(currentPage, totalPages);
     const start = (safePage - 1) * itemsPerPage;
     const current = filtered.slice(start, start + itemsPerPage);
+
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.id));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r.id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -638,7 +654,7 @@ const AcBankRepo = () => {
                             <FaUniversity size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Bank Book</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Bank Book</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 শুধুমাত্র Bank এ আসা ও যাওয়া সব transaction এর তারিখ অনুযায়ী হিসাব
                             </p>
@@ -733,7 +749,7 @@ const AcBankRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Bank Book</span>
@@ -742,7 +758,10 @@ const AcBankRepo = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className={`${chip} bg-emerald-50 text-emerald-700`}>
                                 <span className="sm:hidden">In: </span>
                                 <span className="hidden sm:inline">Total In: </span>
@@ -758,6 +777,15 @@ const AcBankRepo = () => {
                                 <span className="hidden sm:inline">Net Effect: </span>
                                 {net < 0 ? '-' : ''}৳{fmt(Math.abs(net))}
                             </span>
+                            {isSelectionMode && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedIds([])}
+                                    className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                                >
+                                    Clear Selection ({selectedRows.length})
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -772,7 +800,7 @@ const AcBankRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => (
                                     <div key={r.id} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
                                         <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${r.isIn ? 'bg-emerald-500' : 'bg-rose-500'}`} />
@@ -818,11 +846,20 @@ const AcBankRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Source</th>
                                             <th className="px-3 py-3">Account</th>
@@ -832,13 +869,22 @@ const AcBankRepo = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((r, i) => (
-                                            <tr key={r.id} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{formatDate(r.ts)}</td>
+                                            <tr key={r.id} className={selectedIds.includes(r.id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(r.id)}
+                                                        onChange={() => handleSelectRow(r.id)}
+                                                        aria-label="Select row"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs font-medium text-slate-600">{formatDate(r.ts)}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap">
                                                     <SourcePill source={r.source} />
                                                 </td>
-                                                <td className="px-3 py-3">
+                                                <td className="px-3 py-3 whitespace-nowrap">
                                                     <div className="flex flex-col items-start gap-1">
                                                         <BankPill />
                                                         <span className="font-semibold text-slate-700 text-xs">{r.accName}</span>
@@ -858,7 +904,7 @@ const AcBankRepo = () => {
                                                         )}
                                                     </div>
                                                 </td>
-                                                <td className="px-3 py-3 min-w-[260px]">
+                                                <td className="px-3 py-3 min-w-[220px]">
                                                     <Desc text={r.description} className="text-xs font-medium text-slate-700 space-y-0.5" />
                                                 </td>
                                                 <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${r.isIn ? 'text-emerald-600' : 'text-rose-600'}`}>

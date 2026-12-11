@@ -277,6 +277,7 @@ const OpeningInvestment = () => {
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     // Multi-Field Search States
     const [searchType, setSearchType] = useState('');
@@ -391,6 +392,7 @@ const OpeningInvestment = () => {
         setCurrentPage(1);
         setSearchStartDate('');
         setSearchEndDate('');
+        setSelectedIds([]);
         showToast('Filters cleared successfully!', 'success');
     };
 
@@ -548,6 +550,20 @@ const OpeningInvestment = () => {
         }
     };
 
+    // Selection
+    const selectedRows = filteredInvestments.filter((i) => selectedIds.includes(i._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filteredInvestments;
+
+    const isAllSelected = currentInvestments.length > 0 && currentInvestments.every((i) => selectedIds.includes(i._id));
+    const handleSelectAll = () => {
+        const ids = currentInvestments.map((i) => i._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     const openBreakdown = () => {
         setShowBreakdown(true);
         setTimeout(() => setBreakdownVisible(true), 10);
@@ -562,7 +578,7 @@ const OpeningInvestment = () => {
     const getInvestmentBreakdown = () => {
         const groups = {};
 
-        filteredInvestments.forEach((item) => {
+        summaryRows.forEach((item) => {
             const type = item.accountType?.trim() || 'Others';
             const amount = getRemainingAmount(item);
 
@@ -604,22 +620,22 @@ const OpeningInvestment = () => {
     };
 
     const breakdown = getInvestmentBreakdown();
-    const grandTotal = filteredInvestments.reduce((sum, item) => sum + getRemainingAmount(item), 0);
+    const grandTotal = summaryRows.reduce((sum, item) => sum + getRemainingAmount(item), 0);
 
     const noteBtn = (item, full = false) => (
         <button
             type="button"
             onClick={() => handleViewNote(item.note)}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-9 px-3 text-xs' : 'h-6 px-2 text-[10px] flex-1'
+            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-7 px-2.5 text-[11px]' : 'h-6 px-2 text-[10px] flex-1'
                 }`}
         >
-            <FiEye className={full ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+            <FiEye className="w-3 h-3" />
             Note
         </button>
     );
 
     return (
-        <div ref={topSectionRef} className="min-h-screen p-3 sm:p-5 md:p-8 relative">
+        <div ref={topSectionRef} className="min-h-screen p-2 sm:p-3 md:p-4 relative">
             <PopStyle />
 
             {/* Toast */}
@@ -703,7 +719,7 @@ const OpeningInvestment = () => {
                 </div>
             )}
 
-            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
+            <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-6">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-center gap-3 min-w-0">
@@ -711,7 +727,7 @@ const OpeningInvestment = () => {
                             <IoWalletOutline size={20} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Opening Investment</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Opening Investment</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage all opening investments and account records</p>
                         </div>
                     </div>
@@ -774,7 +790,7 @@ const OpeningInvestment = () => {
                         </button>
                     </div>
 
-                    <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                    <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput
@@ -879,7 +895,7 @@ const OpeningInvestment = () => {
                 </div>
 
                 {/* List */}
-                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3 scroll-mt-20">
+                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3 scroll-mt-20">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Investments</span>
@@ -889,7 +905,13 @@ const OpeningInvestment = () => {
                             {filteredInvestments.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredInvestments.length)}` : 0} of {filteredInvestments.length}
                             <span className="hidden sm:inline"> ({investments.length} total)</span>
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span
                                 className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${grandTotal < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
                                     }`}
@@ -897,10 +919,19 @@ const OpeningInvestment = () => {
                                 Total: {money(grandTotal)}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={openBreakdown}
-                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                            className={`${isSelectionMode ? '' : 'ml-auto '}shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer`}
                         >
                             <FiPieChart className="w-3.5 h-3.5" />
                             Breakdown
@@ -918,7 +949,7 @@ const OpeningInvestment = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentInvestments.map((item, index) => {
                                     const remaining = getRemainingAmount(item);
                                     return (
@@ -973,11 +1004,20 @@ const OpeningInvestment = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Account Type</th>
                                             <th className="px-3 py-3">Account Name</th>
@@ -991,14 +1031,23 @@ const OpeningInvestment = () => {
                                         {currentInvestments.map((item, index) => {
                                             const remaining = getRemainingAmount(item);
                                             return (
-                                                <tr key={item._id || index} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                                <tr key={item._id || index} className={selectedIds.includes(item._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(item._id)}
+                                                            onChange={() => handleSelectRow(item._id)}
+                                                            aria-label="Select"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{indexOfFirstItem + index + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{item.date}</td>
                                                     <td className="px-3 py-3">
                                                         <TypePill type={item.accountType} />
                                                     </td>
-                                                    <td className="px-3 py-3 font-bold text-slate-800">{item.accountName || item.bankName || 'Cash'}</td>
-                                                    <td className="px-3 py-3 text-xs text-slate-500">
+                                                    <td className="px-3 py-3 font-bold text-slate-800 whitespace-nowrap">{item.accountName || item.bankName || 'Cash'}</td>
+                                                    <td className="px-3 py-3 text-xs text-slate-500 whitespace-nowrap">
                                                         {item.accountNumber ? (
                                                             <div className="space-y-0.5">
                                                                 <p className="flex items-center gap-1">

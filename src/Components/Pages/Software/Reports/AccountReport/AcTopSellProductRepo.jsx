@@ -73,6 +73,7 @@ const AcTopSellProductRepo = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const [categories, setCategories] = useState([]);
 
@@ -174,6 +175,7 @@ const AcTopSellProductRepo = () => {
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount = Object.values(filters).filter(Boolean).length;
@@ -257,7 +259,10 @@ const AcTopSellProductRepo = () => {
         return out;
     }, [categories, products]);
 
-    const grandTotal = useMemo(() => r2(filtered.reduce((s, r) => s + r.total, 0)), [filtered]);
+    const selectedRows = filtered.filter((r) => selectedIds.includes(r._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+    const grandTotal = r2(summaryRows.reduce((s, r) => s + r.total, 0));
     const topProduct = filtered.length > 0 && filtered[0].total > 0 ? filtered[0] : null;
     const maxTotal = topProduct ? topProduct.total : 0;
 
@@ -270,8 +275,18 @@ const AcTopSellProductRepo = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r._id));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -280,7 +295,7 @@ const AcTopSellProductRepo = () => {
                             <FaTrophy size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Top Sell Products</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Top Sell Products</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 যে product বেশি টাকার বিক্রি হয়েছে (Return / Bulk Return / Damage বাদ দিয়ে)
                             </p>
@@ -392,7 +407,7 @@ const AcTopSellProductRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Ranking</span>
@@ -414,11 +429,18 @@ const AcTopSellProductRepo = () => {
                                     {topProduct ? topProduct.productName : 'N/A'}
                                 </span>
                             </span>
-                            <span className={`${chip} bg-sky-50 text-sky-700`}>
-                                <span className="sm:hidden">Products: </span>
-                                <span className="hidden sm:inline">Total Products: </span>
-                                {filtered.length}
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
                             </span>
+                            {isSelectionMode && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedIds([])}
+                                    className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                                >
+                                    Clear Selection ({selectedRows.length})
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -433,7 +455,7 @@ const AcTopSellProductRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r, i) => {
                                     const rank = start + i + 1;
                                     const isTop = rank <= 3 && r.total > 0;
@@ -495,10 +517,19 @@ const AcTopSellProductRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[800px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
                                             <th className="px-3 py-3">Rank</th>
                                             <th className="px-3 py-3">Product Name</th>
                                             <th className="px-3 py-3">SKU</th>
@@ -513,7 +544,16 @@ const AcTopSellProductRepo = () => {
                                             const isTop = rank <= 3 && r.total > 0;
                                             const pct = maxTotal > 0 ? Math.max((r.total / maxTotal) * 100, r.total > 0 ? 3 : 0) : 0;
                                             return (
-                                                <tr key={r._id} className="hover:bg-slate-50">
+                                                <tr key={r._id} className={selectedIds.includes(r._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(r._id)}
+                                                            onChange={() => handleSelectRow(r._id)}
+                                                            aria-label="Select row"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <RankBadge rank={rank} top={isTop} />
                                                     </td>

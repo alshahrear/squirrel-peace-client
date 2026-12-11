@@ -164,6 +164,7 @@ const RouteExpense = () => {
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     // Filters, Form & Edit States
     const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -318,6 +319,7 @@ const RouteExpense = () => {
 
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
 
@@ -393,6 +395,20 @@ const RouteExpense = () => {
         }
     };
 
+    // Selection
+    const selectedRows = filteredRouteExpenses.filter((r) => selectedIds.includes(r._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filteredRouteExpenses;
+
+    const isAllSelected = currentRouteExpenses.length > 0 && currentRouteExpenses.every((r) => selectedIds.includes(r._id));
+    const handleSelectAll = () => {
+        const ids = currentRouteExpenses.map((r) => r._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     const hasAccountDetails = (r) => Boolean(r.bankName || r.accountNumber || r.accountBranch || r.accountName);
 
     // Breakdown modal
@@ -409,7 +425,7 @@ const RouteExpense = () => {
     const getExpenseBreakdown = () => {
         const groups = {};
 
-        filteredRouteExpenses.forEach((r) => {
+        summaryRows.forEach((r) => {
             const type = r.accountType?.trim() || 'Others';
             const amount = Number(r.amount) || 0;
 
@@ -443,22 +459,22 @@ const RouteExpense = () => {
     };
 
     const breakdown = getExpenseBreakdown();
-    const grandTotal = filteredRouteExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const grandTotal = summaryRows.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
     const noteBtn = (routeExpense, full = false) => (
         <button
             type="button"
             onClick={() => handleViewNote(routeExpense.note)}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-9 px-3 text-xs' : 'h-6 px-2 text-[10px] flex-1'
+            className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-7 px-2.5 text-[11px]' : 'h-6 px-2 text-[10px] flex-1'
                 }`}
         >
-            <FiEye className={full ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+            <FiEye className="w-3 h-3" />
             Note
         </button>
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8 relative">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4 relative">
             <PopStyle />
 
             {/* Breakdown Modal */}
@@ -522,7 +538,7 @@ const RouteExpense = () => {
                 </div>
             )}
 
-            <div className="max-w-none mx-auto space-y-4 sm:space-y-6">
+            <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-6">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-center gap-3 min-w-0">
@@ -530,7 +546,7 @@ const RouteExpense = () => {
                             <FiNavigation size={20} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Route Expense Management</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Route Expense Management</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage and track all route expense records</p>
                         </div>
                     </div>
@@ -684,7 +700,7 @@ const RouteExpense = () => {
                 </div>
 
                 {/* List */}
-                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3 scroll-mt-20">
+                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3 scroll-mt-20">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Route Expenses</span>
@@ -694,15 +710,30 @@ const RouteExpense = () => {
                             {filteredRouteExpenses.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredRouteExpenses.length)}` : 0} of {filteredRouteExpenses.length}
                             <span className="hidden sm:inline"> ({routeExpenses.length} total)</span>
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className="bg-rose-50 text-rose-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 Total: ৳{fmt(grandTotal)}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={openBreakdown}
-                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                            className={`${isSelectionMode ? '' : 'ml-auto '}shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer`}
                         >
                             <FiPieChart className="w-3.5 h-3.5" />
                             Breakdown
@@ -720,7 +751,7 @@ const RouteExpense = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentRouteExpenses.map((r, index) => {
                                     const title = accountTitle(r);
                                     return (
@@ -807,26 +838,20 @@ const RouteExpense = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block rounded-xl border border-slate-200 [&_th]:!px-2 [&_th]:!py-2.5 [&_th]:!text-[11px] [&_td]:!px-2 [&_td]:!py-2.5 [&_td]:!text-[12px] [&_td_.text-xs]:!text-[12px] [&_td_.text-\[11px\]]:!text-[11px] [&_td_.text-\[10px\]]:!text-[11px] [&_td_span]:!whitespace-normal">
-                                <table className="w-full table-fixed text-left">
-                                    <colgroup>
-                                        <col style={{ width: '3%' }} />
-                                        <col style={{ width: '8%' }} />
-                                        <col style={{ width: '10%' }} />
-                                        <col style={{ width: '6%' }} />
-                                        <col style={{ width: '6%' }} />
-                                        <col style={{ width: '11%' }} />
-                                        <col style={{ width: '9%' }} />
-                                        <col style={{ width: '9%' }} />
-                                        <col style={{ width: '7%' }} />
-                                        <col style={{ width: '7%' }} />
-                                        <col style={{ width: '7%' }} />
-                                        <col style={{ width: '8%' }} />
-                                        <col style={{ width: '9%' }} />
-                                    </colgroup>
-                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
+                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Type</th>
@@ -845,10 +870,19 @@ const RouteExpense = () => {
                                         {currentRouteExpenses.map((r, index) => {
                                             const title = accountTitle(r);
                                             return (
-                                                <tr key={r._id || index} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
-                                                    <td className="px-3 py-3 break-words text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
-                                                    <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 break-all">
+                                                <tr key={r._id || index} className={selectedIds.includes(r._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(r._id)}
+                                                            onChange={() => handleSelectRow(r._id)}
+                                                            aria-label="Select"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{indexOfFirstItem + index + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
                                                         {r.invoiceNumber || 'N/A'}
                                                     </td>
                                                     <td className="px-3 py-3">
@@ -857,19 +891,19 @@ const RouteExpense = () => {
                                                     <td className="px-3 py-3">
                                                         <DscPill value={r.dailyStatementCollection} />
                                                     </td>
-                                                    <td className="px-3 py-3 break-words">
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="text-xs font-semibold text-sky-700">{r.deliveredBy || 'N/A'}</div>
                                                         {r.deliveredByPhone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {r.deliveredByPhone}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600 break-words">{r.routeName || 'N/A'}</td>
-                                                    <td className="px-3 py-3 font-bold text-slate-800 break-words">{r.routeExpenseCategory || 'N/A'}</td>
+                                                    <td className="px-3 py-3 text-xs text-slate-600 whitespace-nowrap">{r.routeName || 'N/A'}</td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800 whitespace-nowrap">{r.routeExpenseCategory || 'N/A'}</td>
                                                     <td className="px-3 py-3">
-                                                        <div className="flex flex-col items-start gap-1 break-words">
-                                                            {title && <span className="font-semibold text-slate-700 text-xs">{title}</span>}
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            {title && <span className="font-semibold text-slate-700 text-xs whitespace-nowrap">{title}</span>}
                                                             <TypePill type={r.accountType} />
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-500 break-all">
+                                                    <td className="px-3 py-3 text-xs text-slate-500 whitespace-nowrap">
                                                         {hasAccountDetails(r) ? (
                                                             <div className="space-y-0.5">
                                                                 {r.accountNumber && (
@@ -886,7 +920,9 @@ const RouteExpense = () => {
                                                     <td className="px-3 py-3 text-right font-bold text-rose-600 whitespace-nowrap">৳{fmt(r.amount)}</td>
                                                     <td className="px-3 py-3 text-center">{noteBtn(r, true)}</td>
                                                     <td className="px-3 py-3 text-center">
-                                                        <RowMenu items={menuItems(r)} />
+                                                        <div className="inline-block [&_button]:!h-7 [&_button]:!min-h-0 [&_button]:!px-2.5 [&_button]:!py-0 [&_button]:!text-[11px] [&_button]:!gap-1 [&_svg]:!w-3 [&_svg]:!h-3">
+                                                            <RowMenu items={menuItems(r)} />
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             );

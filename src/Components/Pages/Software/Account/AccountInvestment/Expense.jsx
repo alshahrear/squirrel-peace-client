@@ -136,6 +136,7 @@ const Expense = () => {
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     // Filters, Form & Edit States
     const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -264,6 +265,7 @@ const Expense = () => {
 
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
 
@@ -324,6 +326,20 @@ const Expense = () => {
         }
     };
 
+    // Selection
+    const selectedRows = filteredExpenses.filter((e) => selectedIds.includes(e._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filteredExpenses;
+
+    const isAllSelected = currentExpenses.length > 0 && currentExpenses.every((e) => selectedIds.includes(e._id));
+    const handleSelectAll = () => {
+        const ids = currentExpenses.map((e) => e._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     const hasAccountDetails = (expense) =>
         Boolean(expense.bankName || expense.accountNumber || expense.accountBranch || expense.accountName);
 
@@ -341,7 +357,7 @@ const Expense = () => {
     const getExpenseBreakdown = () => {
         const groups = {};
 
-        filteredExpenses.forEach((expense) => {
+        summaryRows.forEach((expense) => {
             const type = expense.accountType?.trim() || 'Others';
             const amount = Number(expense.amount) || 0;
 
@@ -375,7 +391,7 @@ const Expense = () => {
     };
 
     const breakdown = getExpenseBreakdown();
-    const grandTotal = filteredExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const grandTotal = summaryRows.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
     const noteBtn = (expense, full = false) => (
         <button
@@ -390,7 +406,7 @@ const Expense = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8 relative">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4 relative">
             <PopStyle />
 
             {/* Breakdown Modal */}
@@ -462,7 +478,7 @@ const Expense = () => {
                             <FiTrendingDown size={20} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Expense Management</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Expense Management</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage and track all expense records</p>
                         </div>
                     </div>
@@ -583,7 +599,7 @@ const Expense = () => {
                 </div>
 
                 {/* List */}
-                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3 scroll-mt-20">
+                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3 scroll-mt-20">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Expenses</span>
@@ -593,15 +609,30 @@ const Expense = () => {
                             {filteredExpenses.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredExpenses.length)}` : 0} of {filteredExpenses.length}
                             <span className="hidden sm:inline"> ({expenses.length} total)</span>
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className="bg-rose-50 text-rose-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 Total: ৳{fmt(grandTotal)}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={openBreakdown}
-                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                            className={`${isSelectionMode ? '' : 'ml-auto '}shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer`}
                         >
                             <FiPieChart className="w-3.5 h-3.5" />
                             Breakdown
@@ -619,7 +650,7 @@ const Expense = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentExpenses.map((expense, index) => {
                                     const title = accountTitle(expense);
                                     return (
@@ -692,11 +723,20 @@ const Expense = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1100px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Expense Type</th>
@@ -712,8 +752,17 @@ const Expense = () => {
                                         {currentExpenses.map((expense, index) => {
                                             const title = accountTitle(expense);
                                             return (
-                                                <tr key={expense._id || index} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                                <tr key={expense._id || index} className={selectedIds.includes(expense._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(expense._id)}
+                                                            onChange={() => handleSelectRow(expense._id)}
+                                                            aria-label="Select"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{indexOfFirstItem + index + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{expense.date || 'N/A'}</td>
                                                     <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
                                                         {expense.invoiceNumber || 'N/A'}

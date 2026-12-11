@@ -149,7 +149,7 @@ const noteBtn = (r, full = false) => (
     <button
         type="button"
         onClick={() => handleViewNote(r.note)}
-        className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-9 px-3 text-xs' : 'h-6 px-2 text-[10px] w-full'
+        className={`inline-flex items-center justify-center gap-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold cursor-pointer whitespace-nowrap ${full ? 'h-6 px-2 text-[10px]' : 'h-6 px-2 text-[10px] w-full'
             }`}
     >
         <FiEye className={full ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
@@ -167,6 +167,7 @@ const AcTransferRepo = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const fetchData = useCallback(async (manual = false) => {
         try {
@@ -245,6 +246,7 @@ const AcTransferRepo = () => {
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount = Object.values(filters).filter(Boolean).length;
@@ -266,24 +268,38 @@ const AcTransferRepo = () => {
         });
     }, [rows, filters]);
 
+    const selectedRows = filtered.filter((r) => selectedIds.includes(r._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+
     const sumFrom = (type) =>
-        r2(filtered.filter((r) => !type || r.transferFrom === type).reduce((s, r) => s + (Number(r.amount) || 0), 0));
-    const totalAmount = useMemo(() => sumFrom(), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
-    const cashOut = useMemo(() => sumFrom('Cash'), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
-    const mobileOut = useMemo(() => sumFrom('Mobile Banking'), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
-    const bankOut = useMemo(() => sumFrom('Bank'), [filtered]); // eslint-disable-line react-hooks/exhaustive-deps
+        r2(summaryRows.filter((r) => !type || r.transferFrom === type).reduce((s, r) => s + (Number(r.amount) || 0), 0));
+    const totalAmount = sumFrom();
+    const cashOut = sumFrom('Cash');
+    const mobileOut = sumFrom('Mobile Banking');
+    const bankOut = sumFrom('Bank');
 
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = (safePage - 1) * itemsPerPage;
     const current = filtered.slice(start, start + itemsPerPage);
+
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r._id));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -292,7 +308,7 @@ const AcTransferRepo = () => {
                             <FaExchangeAlt size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Transfer Report</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Transfer Report</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">সব Transfer এর তারিখ অনুযায়ী হিসাব</p>
                         </div>
                     </div>
@@ -407,7 +423,7 @@ const AcTransferRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Transfers</span>
@@ -416,7 +432,10 @@ const AcTransferRepo = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className={`${chip} bg-indigo-50 text-indigo-700`}>
                                 <span className="sm:hidden">Total: </span>
                                 <span className="hidden sm:inline">Total Transferred: </span>
@@ -437,6 +456,15 @@ const AcTransferRepo = () => {
                                 <span className="hidden sm:inline">From Bank: </span>
                                 ৳{fmt(bankOut)}
                             </span>
+                            {isSelectionMode && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedIds([])}
+                                    className="h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                                >
+                                    Clear Selection ({selectedRows.length})
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -451,7 +479,7 @@ const AcTransferRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r, i) => (
                                     <div key={r._id || i} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
                                         <span className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-indigo-500" />
@@ -487,11 +515,20 @@ const AcTransferRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">From Account</th>
                                             <th className="px-3 py-3">To Account</th>
@@ -501,16 +538,25 @@ const AcTransferRepo = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((r, i) => (
-                                            <tr key={r._id || i} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
-                                                <td className="px-3 py-3">
+                                            <tr key={r._id || i} className={selectedIds.includes(r._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(r._id)}
+                                                        onChange={() => handleSelectRow(r._id)}
+                                                        aria-label="Select row"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
+                                                <td className="px-3 py-3 whitespace-nowrap">
                                                     <div className="flex flex-col items-start gap-1">
                                                         <TypePill type={r.transferFrom} />
                                                         {r.fromAccount && <span className="font-semibold text-slate-700 text-xs">{r.fromAccount}</span>}
                                                     </div>
                                                 </td>
-                                                <td className="px-3 py-3">
+                                                <td className="px-3 py-3 whitespace-nowrap">
                                                     <div className="flex flex-col items-start gap-1">
                                                         <TypePill type={r.transferTo} />
                                                         {r.toAccount && <span className="font-semibold text-slate-700 text-xs">{r.toAccount}</span>}

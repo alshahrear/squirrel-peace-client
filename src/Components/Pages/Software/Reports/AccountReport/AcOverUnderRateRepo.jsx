@@ -329,6 +329,28 @@ const CompanySelect = ({ value, companies, onChange }) => {
     );
 };
 
+const TONES = {
+    orange: { l: 'text-orange-500', v: 'text-orange-600' },
+    emerald: { l: 'text-emerald-500', v: 'text-emerald-700' },
+    violet: { l: 'text-violet-500', v: 'text-violet-700' },
+};
+
+const QtyLine = ({ label, tone, value, showLabel = true }) => {
+    const c = TONES[tone];
+    return (
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>}
+            <span className={`text-[11px] font-bold ${c.v}`}>{fmt(value)} pcs</span>
+        </div>
+    );
+};
+
+const OthersPill = () => (
+    <span className="inline-flex items-center px-1.5 py-px rounded-full bg-amber-50 text-amber-700 text-[9.5px] font-bold whitespace-nowrap">
+        Others Free
+    </span>
+);
+
 const AcOverUnderRateRepo = () => {
     const navigate = useNavigate();
 
@@ -346,6 +368,7 @@ const AcOverUnderRateRepo = () => {
 
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
@@ -481,6 +504,9 @@ const AcOverUnderRateRepo = () => {
                             product: nameItem?.productName || b?.productName || 'N/A',
                             company: nameItem?.company || b?.company || '',
                             qty: 0,
+                            mainQty: 0,
+                            freeQty: 0,
+                            others: kind !== 'main',
                             revenue: 0,
                             cost: 0,
                             over: 0,
@@ -489,6 +515,8 @@ const AcOverUnderRateRepo = () => {
                     }
                     const g = map.get(pk);
                     g.qty += net;
+                    if (getPool(a) === 'paid') g.mainQty += net;
+                    else g.freeQty += net;
                     g.revenue += r;
                     g.cost += c;
                     if (r > 0) {
@@ -505,6 +533,9 @@ const AcOverUnderRateRepo = () => {
                         product: g.product,
                         company: g.company,
                         qty: g.qty,
+                        mainQty: g.mainQty,
+                        freeQty: g.freeQty,
+                        others: g.others,
                         over: r2(g.over),
                         under: r2(g.under),
                         profit: r2(r2(g.revenue) - r2(g.cost)),
@@ -527,6 +558,9 @@ const AcOverUnderRateRepo = () => {
                         product: it.productName || 'N/A',
                         company: it.company || '',
                         qty,
+                        mainQty: qty,
+                        freeQty: 0,
+                        others: false,
                         over: diff > 0 ? diff : 0,
                         under: diff < 0 ? r2(-diff) : 0,
                         profit: null,
@@ -715,16 +749,22 @@ const AcOverUnderRateRepo = () => {
         });
     }, [rows, filters, directOnly, rateFilter, getCompanyPhone]);
 
+    const selectedRows = filtered.filter((r) => selectedIds.includes(r.key));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+
     const totals = useMemo(() => {
-        const t = { qty: 0, over: 0, under: 0, profit: 0 };
-        filtered.forEach((r) => {
+        const t = { main: 0, free: 0, qty: 0, over: 0, under: 0, profit: 0 };
+        summaryRows.forEach((r) => {
+            t.main += r.mainQty;
+            t.free += r.freeQty;
             t.qty += r.qty;
             t.over += r.over;
             t.under += r.under;
             t.profit += r.profit || 0;
         });
-        return { qty: t.qty, over: r2(t.over), under: r2(t.under), profit: r2(t.profit) };
-    }, [filtered]);
+        return { main: t.main, free: t.free, qty: t.qty, over: r2(t.over), under: r2(t.under), profit: r2(t.profit) };
+    }, [summaryRows]);
 
     const activeCount =
         Object.entries(filters).filter(
@@ -743,6 +783,16 @@ const AcOverUnderRateRepo = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
+    // ===== Selection =====
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r.key);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     // ===== Handlers =====
     const setFilter = (name, value) => {
         setFilters((prev) => ({ ...prev, [name]: value }));
@@ -751,6 +801,7 @@ const AcOverUnderRateRepo = () => {
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setDirectOnly(false);
         setRateFilter([...RATE_OPTIONS]);
         setIsRateOpen(false);
@@ -765,7 +816,7 @@ const AcOverUnderRateRepo = () => {
     const profitTone = (v) => (v >= 0 ? 'text-emerald-600' : 'text-rose-600');
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -774,7 +825,7 @@ const AcOverUnderRateRepo = () => {
                             <FaBalanceScale size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Over Rate & Under Rate</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Over Rate & Under Rate</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 প্রতিটা product এ কত over rate আর কত under rate এ বিক্রি হয়েছে
                             </p>
@@ -1027,7 +1078,7 @@ const AcOverUnderRateRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Rate Records</span>
@@ -1037,10 +1088,23 @@ const AcOverUnderRateRepo = () => {
                             {filtered.length} of {rows.length}
                         </span>
                         <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className={`${chip} bg-orange-50 text-orange-700`}>
+                                <span className="sm:hidden">Main: </span>
+                                <span className="hidden sm:inline">Main Qty: </span>
+                                {fmt(totals.main)}
+                            </span>
+                            <span className={`${chip} bg-emerald-50 text-emerald-700`}>
+                                <span className="sm:hidden">Free: </span>
+                                <span className="hidden sm:inline">Free Qty: </span>
+                                {fmt(totals.free)}
+                            </span>
+                            <span className={`${chip} bg-violet-50 text-violet-700`}>
                                 <span className="sm:hidden">Qty: </span>
-                                <span className="hidden sm:inline">Sell Qty: </span>
-                                {fmt(totals.qty)} pcs
+                                <span className="hidden sm:inline">Total Qty: </span>
+                                {fmt(totals.qty)}
                             </span>
                             <span className={`${chip} bg-emerald-50 text-emerald-700`}>
                                 <span className="sm:hidden">Over: </span>
@@ -1058,6 +1122,15 @@ const AcOverUnderRateRepo = () => {
                                 {totals.profit < 0 ? '-' : ''}৳{fmt(Math.abs(totals.profit))}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -1071,7 +1144,7 @@ const AcOverUnderRateRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => {
                                     const barTone =
                                         r.over > 0 ? 'bg-emerald-500' : r.under > 0 ? 'bg-rose-500' : 'bg-slate-300';
@@ -1119,7 +1192,7 @@ const AcOverUnderRateRepo = () => {
                                                         </p>
                                                     )}
                                                     <p className="text-[10px] text-slate-500 leading-tight">
-                                                        <span className="uppercase text-slate-400 font-bold">Order: </span>
+                                                        <span className="uppercase text-slate-400 font-bold">Ord: </span>
                                                         {r.orderDate || 'N/A'}
                                                         <span className="uppercase text-slate-400 font-bold ml-2">Del: </span>
                                                         {r.deliveryDate || 'N/A'}
@@ -1162,29 +1235,48 @@ const AcOverUnderRateRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1150px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">SR / Route</th>
                                             <th className="px-3 py-3">Status</th>
-                                            <th className="px-3 py-3 text-right">Sell Qty</th>
-                                            <th className="px-3 py-3 text-right">Over Rate</th>
-                                            <th className="px-3 py-3 text-right">Under Rate</th>
+                                            <th className="px-3 py-3 text-center">Qty</th>
+                                            <th className="px-3 py-3 text-center">Total Qty</th>
+                                            <th className="px-3 py-3 text-center">Over Rate</th>
+                                            <th className="px-3 py-3 text-center">Under Rate</th>
                                             <th className="px-3 py-3 text-right">Profit</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((r, i) => (
-                                            <tr key={r.key} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                            <tr key={r.key} className={selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(r.key)}
+                                                        onChange={() => handleSelectRow(r.key)}
+                                                        aria-label="Select"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
                                                     <p className="font-medium">
-                                                        <span className="uppercase text-slate-400 font-bold text-[10px]">Order: </span>
+                                                        <span className="uppercase text-slate-400 font-bold text-[10px]">Ord: </span>
                                                         {r.orderDate || 'N/A'}
                                                     </p>
                                                     <p className="mt-0.5">
@@ -1204,6 +1296,7 @@ const AcOverUnderRateRepo = () => {
                                                             #{r.orderNo}
                                                         </button>
                                                         {r.directSales && <DirectPill />}
+                                                        {r.others && <OthersPill />}
                                                     </div>
                                                     <p className="text-[11px] text-slate-400 mt-0.5">{r.customer}{r.customerPhone ? ` (${r.customerPhone})` : ''}</p>
                                                 </td>
@@ -1225,13 +1318,23 @@ const AcOverUnderRateRepo = () => {
                                                 <td className="px-3 py-3 whitespace-nowrap">
                                                     <StatusPill status={r.status} />
                                                 </td>
-                                                <td className="px-3 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{fmt(r.qty)} pcs</td>
-                                                <td className="px-3 py-3 text-right whitespace-nowrap">
+                                                <td className="px-3 py-3 whitespace-nowrap">
+                                                    <div className="flex flex-col items-center justify-center gap-1">
+                                                        {(r.mainQty > 0 || r.freeQty === 0) && (
+                                                            <QtyLine label="Main" tone="orange" value={r.mainQty} showLabel={r.freeQty > 0} />
+                                                        )}
+                                                        {r.freeQty > 0 && <QtyLine label="Free" tone="emerald" value={r.freeQty} />}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3 py-3 whitespace-nowrap">
+                                                    <QtyLine tone="violet" value={r.qty} showLabel={false} />
+                                                </td>
+                                                <td className="px-3 py-3 text-center whitespace-nowrap">
                                                     <span className={`inline-flex items-center gap-1 font-bold ${r.over > 0 ? 'text-emerald-600' : 'text-slate-400'}`}>
                                                         {r.over > 0 && <FiTrendingUp className="w-3 h-3" />}৳{fmt(r.over)}
                                                     </span>
                                                 </td>
-                                                <td className="px-3 py-3 text-right whitespace-nowrap">
+                                                <td className="px-3 py-3 text-center whitespace-nowrap">
                                                     <span className={`inline-flex items-center gap-1 font-bold ${r.under > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
                                                         {r.under > 0 && <FiTrendingDown className="w-3 h-3" />}৳{fmt(r.under)}
                                                     </span>
