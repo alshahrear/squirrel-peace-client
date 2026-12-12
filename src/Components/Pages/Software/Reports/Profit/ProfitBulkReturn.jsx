@@ -46,6 +46,7 @@ const ProfitBulkReturn = () => {
     const itemsPerPage = 30;
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const fetchAll = useCallback(async () => {
         const get = (u) =>
@@ -178,9 +179,13 @@ const ProfitBulkReturn = () => {
         });
     }, [rows, filters]);
 
-    const totalSell = useMemo(() => filtered.reduce((s, i) => s + i.sell, 0), [filtered]);
-    const totalCost = useMemo(() => filtered.reduce((s, i) => s + (i.cost !== null ? i.cost : 0), 0), [filtered]);
-    const totalLoss = useMemo(() => filtered.reduce((s, i) => s + i.loss, 0), [filtered]);
+    const selectedRows = filtered.filter((i) => selectedIds.includes(i._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+
+    const totalSell = summaryRows.reduce((s, i) => s + i.sell, 0);
+    const totalCost = summaryRows.reduce((s, i) => s + (i.cost !== null ? i.cost : 0), 0);
+    const totalLoss = summaryRows.reduce((s, i) => s + i.loss, 0);
 
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
@@ -189,6 +194,15 @@ const ProfitBulkReturn = () => {
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
+
+    const isAllSelected = current.length > 0 && current.every((i) => selectedIds.includes(i._id));
+    const handleSelectAll = () => {
+        const ids = current.map((i) => i._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     const handleFilterChange = (e) => {
         setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -200,6 +214,7 @@ const ProfitBulkReturn = () => {
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const patch = (obj) => {
@@ -215,7 +230,7 @@ const ProfitBulkReturn = () => {
         i.cost !== null ? `Cost ৳${i.cost.toFixed(2)} - Sell ৳${i.sell.toFixed(2)}` : `Sell ৳${i.sell.toFixed(2)}`;
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -224,7 +239,7 @@ const ProfitBulkReturn = () => {
                             <FaUndoAlt size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Bulk Return Net</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Bulk Return Net</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Bulk return এর Profit / Loss এর হিসাব</p>
                         </div>
                     </div>
@@ -313,13 +328,19 @@ const ProfitBulkReturn = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">Bulk Return Records</h2>
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
                         <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className="bg-orange-50 text-orange-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 Sell: ৳{fmt(totalSell)}
                             </span>
@@ -332,6 +353,15 @@ const ProfitBulkReturn = () => {
                                 Profit Loss: {lossText(totalLoss)}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -345,7 +375,7 @@ const ProfitBulkReturn = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((item, index) => (
                                     <div
                                         key={item._id || index}
@@ -396,10 +426,19 @@ const ProfitBulkReturn = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Collected By</th>
@@ -410,7 +449,16 @@ const ProfitBulkReturn = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((item, index) => (
-                                            <tr key={item._id || index} className="hover:bg-slate-50 align-middle">
+                                            <tr key={item._id || index} className={selectedIds.includes(item._id) ? 'bg-brand-50/50 align-middle' : 'hover:bg-slate-50 align-middle'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(item._id)}
+                                                        onChange={() => handleSelectRow(item._id)}
+                                                        aria-label="Select"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                </td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{item.returnDate || 'N/A'}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap">
                                                     <div className="font-bold text-slate-800">{item.customer}</div>

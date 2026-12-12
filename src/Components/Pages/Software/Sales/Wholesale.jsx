@@ -2,10 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaPlus, FaChevronDown, FaFilter, FaRedo, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
+import { FaPlus, FaChevronDown, FaFilter, FaRedo, FaMapMarkerAlt, FaTimes, FaClock, FaEye, FaEdit, FaTrash, FaCheck, FaUndoAlt, FaEllipsisV } from 'react-icons/fa';
+import { createPortal } from 'react-dom';
 import useCan from '../../../../hooks/useCan';
-import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
 const EXTRA_OPTIONS = ['Free', 'Others Free', 'Damage', 'Sales Return', 'Bulk Return', 'Previous Get', 'Previous Pay'];
 
@@ -140,13 +141,13 @@ const ExtraDropdown = ({ tags, compact = false }) => {
                     }
                     setOpen((p) => !p);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer ${compact ? 'px-2 py-0.5 text-[9px]' : 'px-2.5 py-1 text-xs'}`}
+                className={`inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer ${compact ? 'px-2 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-xs'}`}
             >
                 Extra
                 <span className={`rounded-full bg-brand-50 text-brand-700 font-bold ${compact ? 'px-1 text-[8px]' : 'px-1.5 text-[10px]'}`}>{tags.length}</span>
                 <FaChevronDown size={compact ? 7 : 9} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
-            {open && (
+            {open && createPortal(
                 <div
                     style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom }}
                     className="z-[100] min-w-[150px] max-w-[220px] bg-white rounded-xl border border-slate-200 shadow-lg p-2 flex flex-col gap-1.5"
@@ -154,9 +155,87 @@ const ExtraDropdown = ({ tags, compact = false }) => {
                     {tags.map((t) => (
                         <Pill key={t.label} tone={t.tone}>{t.label}</Pill>
                     ))}
-                </div>
+                </div>,
+                document.body
             )}
         </div>
+    );
+};
+
+const DotMenu = ({ items }) => {
+    const [open, setOpen] = useState(false);
+    const [pos, setPos] = useState({ right: 0, top: 0, bottom: undefined });
+    const btnRef = useRef(null);
+    const menuRef = useRef(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const h = (e) => {
+            if (btnRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
+            setOpen(false);
+        };
+        const close = () => setOpen(false);
+        document.addEventListener('mousedown', h);
+        document.addEventListener('touchstart', h);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            document.removeEventListener('mousedown', h);
+            document.removeEventListener('touchstart', h);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [open]);
+
+    const toggle = () => {
+        if (!open) {
+            const r = btnRef.current.getBoundingClientRect();
+            const h = items.length * 36 + 12;
+            const up = r.bottom + h > window.innerHeight;
+            setPos({
+                right: Math.max(8, window.innerWidth - r.right),
+                top: up ? undefined : r.bottom + 4,
+                bottom: up ? window.innerHeight - r.top + 4 : undefined,
+            });
+        }
+        setOpen((p) => !p);
+    };
+
+    return (
+        <>
+            <button
+                ref={btnRef}
+                type="button"
+                aria-label="Action"
+                onClick={toggle}
+                className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+                <FaEllipsisV size={12} />
+            </button>
+            {open && createPortal(
+                <div
+                    ref={menuRef}
+                    style={{ position: 'fixed', right: pos.right, top: pos.top, bottom: pos.bottom }}
+                    className="z-[100] min-w-[160px] bg-white rounded-xl border border-slate-200 shadow-lg py-1"
+                >
+                    {items.map((a) => (
+                        <button
+                            key={a.label}
+                            type="button"
+                            onClick={() => {
+                                setOpen(false);
+                                a.onClick();
+                            }}
+                            className={`w-full flex items-center gap-2.5 px-3 h-9 text-xs font-semibold text-left hover:bg-slate-50 cursor-pointer ${a.tone === 'rose' ? 'text-rose-600' : a.tone === 'emerald' ? 'text-emerald-600' : 'text-slate-700'}`}
+                        >
+                            {a.icon}
+                            {a.label}
+                        </button>
+                    ))}
+                </div>,
+                document.body
+            )}
+        </>
     );
 };
 
@@ -164,10 +243,10 @@ const renderReceived = (item) => {
     const payable = getPayable(item);
     let main;
     if (payable <= 0) main = <Pill tone="slate">No Bill</Pill>;
-    else if (!isDelivered(item) || !item.paidAmount) main = <Pill tone="rose">Not Received</Pill>;
+    else if (!isDelivered(item) || !item.paidAmount) main = <Pill tone="rose">Not Rec</Pill>;
     else
         main = (
-            <span className="font-bold text-sm">
+            <span className="font-bold text-xs">
                 <span className="text-emerald-600">৳{item.paidAmount}</span>
                 <span className="text-rose-600"> ({getDue(item)})</span>
             </span>
@@ -551,17 +630,17 @@ const Wholesale = () => {
     const menuItems = (item) => {
         const delivered = isDelivered(item);
         return [
-            { label: 'View Details', onClick: () => handleViewDetails(item._id) },
+            { label: 'View Details', icon: <FaEye size={12} />, tone: 'emerald', onClick: () => handleViewDetails(item._id) },
             {
                 label: 'Return',
-                tone: 'warn',
+                icon: <FaUndoAlt size={12} />,
                 hidden: !(delivered && (multiReturnEnabled || (item.returnHistory || []).length === 0)),
                 onClick: () => handleReturn(item._id),
             },
-            { label: 'Delivery', tone: 'success', hidden: delivered, onClick: () => handleDelivery(item) },
-            { label: 'Edit', tone: 'brand', hidden: hasReturned(item), onClick: () => handleEdit(item) },
-            { label: 'Delete', tone: 'danger', onClick: () => handleDelete(item._id) },
-        ];
+            { label: 'Delivery', icon: <FaCheck size={12} />, tone: 'emerald', hidden: delivered, onClick: () => handleDelivery(item) },
+            { label: 'Edit', icon: <FaEdit size={12} />, hidden: hasReturned(item), onClick: () => handleEdit(item) },
+            { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(item._id) },
+        ].filter((a) => !a.hidden);
     };
 
     // ---------- filtering ----------
@@ -671,7 +750,7 @@ const Wholesale = () => {
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             {addressModal && (
                 <div
@@ -718,20 +797,20 @@ const Wholesale = () => {
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Wholesale Management</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Manage and track all wholesale sales orders</p>
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Wholesale Management</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Manage and track all wholesale sales orders</p>
                     </div>
                     <button
                         type="button"
                         onClick={() => (coCan.canAdd ? navigate('/create-order') : denyMsg('Add'))}
-                        className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
+                        className="h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 w-full sm:w-auto cursor-pointer"
                     >
                         <FaPlus size={12} /> New Order
                     </button>
                 </div>
 
                 {/* Filter */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -759,7 +838,7 @@ const Wholesale = () => {
                     </div>
 
                     <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -965,7 +1044,7 @@ const Wholesale = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-2 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     {loading ? (
                         <ListSkeleton />
                     ) : filteredOrders.length === 0 ? (
@@ -973,7 +1052,7 @@ const Wholesale = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentOrders.map((item, index) => {
                                     const sel = selectedIds.includes(item._id);
                                     const tags = extraTags(item);
@@ -1075,22 +1154,8 @@ const Wholesale = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block rounded-xl border border-slate-200 [&_th]:!px-1.5 [&_th]:!py-2 [&_th]:!text-[10px] [&_td]:!px-1.5 [&_td]:!py-2 [&_td]:!text-[11px] [&_td_.text-xs]:!text-[10.5px] [&_td_.text-sm]:!text-[11px] [&_td_.text-\[11px\]]:!text-[10px]">
-                                <table className="w-full table-fixed text-left">
-                                    <colgroup>
-                                        <col style={{ width: '3%' }} />
-                                        <col style={{ width: '9%' }} />
-                                        <col style={{ width: '10%' }} />
-                                        <col style={{ width: '9%' }} />
-                                        <col style={{ width: '12%' }} />
-                                        <col style={{ width: '11%' }} />
-                                        <col style={{ width: '10%' }} />
-                                        <col style={{ width: '6%' }} />
-                                        <col style={{ width: '8%' }} />
-                                        <col style={{ width: '7%' }} />
-                                        <col style={{ width: '7%' }} />
-                                        <col style={{ width: '8%' }} />
-                                    </colgroup>
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1 [&_td]:!px-1 [&_th]:!py-1.5 [&_td]:!py-1.5">
                                     <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="w-10 px-3 py-3 text-center">
@@ -1099,11 +1164,11 @@ const Wholesale = () => {
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Invoice</th>
-                                            <th className="px-3 py-3">Delivery Address</th>
-                                            <th className="px-3 py-3">Created By</th>
-                                            <th className="px-3 py-3">Delivery Man</th>
+                                            <th className="px-3 py-3">Address</th>
+                                            <th className="px-3 py-3">Created</th>
+                                            <th className="px-3 py-3">Delivered</th>
                                             <th className="px-3 py-3">Total</th>
-                                            <th className="px-3 py-3">Received (Due)</th>
+                                            <th className="px-3 py-3">Rec (Due)</th>
                                             <th className="px-3 py-3">Extra</th>
                                             <th className="px-3 py-3">Status</th>
                                             <th className="px-3 py-3 text-center">Action</th>
@@ -1117,54 +1182,59 @@ const Wholesale = () => {
                                             const phone = getPhoneOf(item);
                                             return (
                                                 <tr key={item._id || index} className={`align-middle ${sel ? 'bg-brand-50/60' : 'hover:bg-slate-50'}`}>
-                                                    <td className="px-3 py-3 text-center">
-                                                        <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-4 h-4 accent-brand-600 cursor-pointer" />
+                                                    <td className="text-center">
+                                                        <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-3.5 h-3.5 accent-brand-600 cursor-pointer" />
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs">
-                                                        <div className="font-medium text-slate-700">Ord: {item.orderDate || 'N/A'}</div>
-                                                        <div className="mt-1">
-                                                            {item.deliveryDate ? <span className="text-slate-500">Del: {item.deliveryDate}</span> : <Pill tone="amber">Not Del</Pill>}
+                                                    <td>
+                                                        <div className="flex items-center justify-center gap-0.5 text-[11px] text-orange-600 font-semibold">
+                                                            <FaClock className="text-orange-500" size={10} />
+                                                            Ord: {item.orderDate || 'N/A'}
+                                                        </div>
+                                                        <div className={`text-[11px] font-semibold mt-0.5 ${item.deliveryDate ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                                            {item.deliveryDate ? `Del: ${item.deliveryDate}` : 'Not Del'}
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 break-words">
+                                                    <td>
                                                         <div className="font-bold text-slate-800">{item.customer}</div>
-                                                        {phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {phone}</div>}
+                                                        {phone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 break-all">
-                                                        <button type="button" onClick={() => handleViewDetails(item._id)} className="font-medium text-brand-700 hover:underline cursor-pointer">
+                                                    <td>
+                                                        <button type="button" onClick={() => handleViewDetails(item._id)} className="inline-block bg-brand-50 text-brand-700 px-1 py-0.5 rounded-md text-xs font-semibold hover:underline cursor-pointer">
                                                             {item.invoiceNo || item.orderNo}
                                                         </button>
                                                         {item.directSales && (
-                                                            <div className="mt-1">
-                                                                <Pill tone="green">⚡ Direct Delivery</Pill>
+                                                            <div className="mt-0.5">
+                                                                <Pill tone="green">⚡ Direct</Pill>
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600">
-                                                        <div className="truncate" title={getAddr(item)}>
-                                                            <AddressCell name={item.customer} address={getAddr(item)} limit={24} onView={setAddressModal} />
+                                                    <td className="text-xs text-slate-600">
+                                                        <div title={getAddr(item)}>
+                                                            <AddressCell name={item.customer} address={getAddr(item)} limit={16} onView={setAddressModal} />
                                                         </div>
                                                         {item.route && <div className="text-[11px] font-semibold text-sky-600 mt-0.5">({item.route})</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600 break-words">
+                                                    <td className="text-xs text-slate-600">
                                                         <div>{item.createdBy || item.sr || 'N/A'}</div>
-                                                        {item.createdBy && item.createdByRole && <div className="text-[11px] font-semibold text-violet-600 mt-0.5">({item.createdByRole})</div>}
-                                                        {getCreatorPhone(item) && <div className="text-[11px] text-slate-400 mt-0.5">📞 {getCreatorPhone(item)}</div>}
+                                                        {item.createdBy && item.createdByRole && <div className="text-[11px] font-semibold text-violet-600">({item.createdByRole})</div>}
+                                                        {getCreatorPhone(item) && <div className="text-[11px] text-slate-400">📞 {getCreatorPhone(item)}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600 break-words">
+                                                    <td className="text-xs text-slate-600">
                                                         <div>{item.deliveredBy || 'N/A'}</div>
-                                                        {getUserPhone(item.deliveredById) && <div className="text-[11px] text-slate-400 mt-0.5">📞 {getUserPhone(item.deliveredById)}</div>}
+                                                        {getUserPhone(item.deliveredById) && <div className="text-[11px] text-slate-400">📞 {getUserPhone(item.deliveredById)}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3">{renderAmount(item)}</td>
-                                                    <td className="px-3 py-3">{renderReceived(item)}</td>
-                                                    <td className="px-3 py-3">
+                                                    <td>{renderAmount(item)}</td>
+                                                    <td>{renderReceived(item)}</td>
+                                                    <td>
                                                         <ExtraDropdown tags={tags} />
                                                     </td>
-                                                    <td className="px-3 py-3">
-                                                        <Pill tone={delivered ? 'green' : 'slate'}>{getStatus(item)}</Pill>
+                                                    <td>
+                                                        <Pill tone={delivered ? 'green' : 'rose'}>
+                                                            {delivered ? 'Del' : getStatus(item) === 'New Order' ? 'New Ord' : getStatus(item)}
+                                                        </Pill>
                                                     </td>
-                                                    <td className="px-3 py-3 text-center">
-                                                        <RowMenu items={menuItems(item)} />
+                                                    <td className="text-center">
+                                                        <DotMenu items={menuItems(item)} />
                                                     </td>
                                                 </tr>
                                             );

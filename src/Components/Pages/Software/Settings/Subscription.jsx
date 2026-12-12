@@ -1589,15 +1589,17 @@ const Subscription = () => {
                 </div>
 
                 {/* Payment history */}
-                <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
-                    <SectionTitle icon={<FaHistory className="text-brand-600" size={14} />}>পেমেন্ট হিস্ট্রি</SectionTitle>
+                <div className="bg-white/70 rounded-3xl border border-slate-200 p-1.5 sm:p-3">
+                    <div className="px-1.5 pt-1.5 sm:p-0 sm:px-1.5 sm:pt-1.5">
+                        <SectionTitle icon={<FaHistory className="text-brand-600" size={14} />}>পেমেন্ট হিস্ট্রি</SectionTitle>
+                    </div>
                     {historyLoading && <p className="text-center text-sm text-slate-400 py-6">Loading...</p>}
                     {!historyLoading && history.length === 0 && (
                         <p className="text-center text-sm text-slate-400 py-6">No payment history yet.</p>
                     )}
 
                     {/* Mobile: 5 ta card, tarpor scroll */}
-                    <div key={`m-${safePage}`} className="md:hidden space-y-2 max-h-[742px] overflow-y-auto">
+                    <div key={`m-${safePage}`} className="hidden space-y-2 max-h-[742px] overflow-y-auto">
                         {currentHistory.map((h) => (
                             <div
                                 key={h._id}
@@ -1641,8 +1643,8 @@ const Subscription = () => {
                     </div>
 
                     {/* Desktop: 5 ta row, tarpor scroll */}
-                    <div key={`d-${safePage}`} className="hidden md:block max-h-[366px] overflow-auto rounded-2xl border border-slate-200 bg-white">
-                        <table className="w-full min-w-[720px] text-left border-collapse">
+                    <div key={`d-${safePage}`} className="block max-h-[366px] overflow-auto rounded-xl border border-slate-200 bg-white">
+                        <table className="w-full text-left border-collapse text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 md:[&_th]:!px-2 md:[&_td]:!px-2">
                             <thead className="sticky top-0 z-10 bg-slate-50">
                                 <tr className="h-11 bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
                                     <th className="px-4">Date</th>
@@ -1654,7 +1656,7 @@ const Subscription = () => {
                                     <th className="px-4 text-center">Receipt</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                            <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                                 {currentHistory.map((h) => (
                                     <tr
                                         key={h._id}
@@ -1706,7 +1708,7 @@ const Subscription = () => {
 
                     {/* Pagination: 30 tar beshi hole dekhabe */}
                     {history.length > HISTORY_PER_PAGE && (
-                        <div className="mt-3 pt-3 flex flex-col sm:flex-row justify-between items-center gap-3 border-t border-slate-200">
+                        <div className="mt-2 px-1 py-1 flex flex-col sm:flex-row justify-between items-center gap-3">
                             <span className="text-xs text-slate-500 font-medium">
                                 Page <span className="font-bold text-slate-700">{safePage}</span> of <span className="font-bold text-slate-700">{totalPages}</span>
                             </span>

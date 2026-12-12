@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaPlus, FaTimes, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaPlus, FaTimes, FaChevronDown, FaFilter, FaRedo, FaClock, FaEye, FaEdit, FaTrash, FaCheck } from 'react-icons/fa';
 import { getBatchCostPerPcs } from '../../Software/Inventory/Stock/StockBatch';
 import useCan from '../../../../hooks/useCan';
-import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from './PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -109,6 +109,72 @@ const QtyBox = ({ title, titleCls, info, totalCls }) => (
         </div>
     </div>
 );
+
+const splitQty = (total, perUnit, perSub, parentMode) => {
+    if (perUnit > 0) {
+        const u = Math.floor(total / perUnit);
+        let rest = total - u * perUnit;
+        let s = 0;
+        if (parentMode && perSub > 0) {
+            s = Math.floor(rest / perSub);
+            rest -= s * perSub;
+        }
+        return [u, s, r2(rest)];
+    }
+    return [0, 0, total];
+};
+
+const TONES = {
+    orange: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
+    emerald: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
+    violet: { l: 'text-violet-500', v: 'text-violet-700', c: 'bg-violet-50 text-violet-600' },
+};
+
+const qtyText = (q, unit, subUnit, parentMode) => {
+    const [u, s, p] = q;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
+const QtyLine = ({ label, tone, q, unit, subUnit, parentMode, showLabel = true }) => {
+    const c = TONES[tone];
+    return (
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>}
+            <span className={`text-[11px] font-bold ${c.v}`}>{qtyText(q, unit, subUnit, parentMode)}</span>
+            <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${c.c}`}>({fmt(q[3])})</span>
+        </div>
+    );
+};
+
+const buildItemQty = (row) =>
+    (row.items || [])
+        .map((it) => {
+            const main = [it.unitQty, it.subQty, it.pcsQty, it.totalPcs].map((v) => Number(v) || 0);
+            const free = [it.freeUnitQty, it.freeSubQty, it.freePcsQty, it.freeTotalQty].map((v) => Number(v) || 0);
+            const perSub = Number(it.pcsPerSub) || 0;
+            const base = main[0] > 0 ? main : free;
+            const perUnit =
+                Number(it.pcsPerUnit) > 0
+                    ? Number(it.pcsPerUnit)
+                    : base[0] > 0
+                        ? (base[3] - base[2] - base[1] * perSub) / base[0]
+                        : 0;
+            const all = main[3] + free[3];
+            const parentMode = it.parentMode === true;
+            return {
+                main,
+                free,
+                total: [...splitQty(all, perUnit, perSub, parentMode), all],
+                unit: it.unit,
+                subUnit: it.subUnit,
+                parentMode,
+            };
+        })
+        .filter((q) => q.total[3] > 0);
 
 const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     const [open, setOpen] = useState(false);
@@ -376,15 +442,12 @@ const PurchaseBulkReturn = () => {
     };
 
     const menuItems = (item) => [
-        {
-            label: 'Approval',
-            tone: 'success',
-            hidden: !(!item.fromPurchase && (item.status || 'Approved') !== 'Approved'),
-            onClick: () => handleApprove(item),
-        },
-        { label: 'View', onClick: () => handleView(item) },
-        { label: 'Edit', tone: 'brand', onClick: () => handleEdit(item) },
-        { label: 'Delete', tone: 'danger', onClick: () => handleDelete(item._id) },
+        ...(!item.fromPurchase && (item.status || 'Approved') !== 'Approved'
+            ? [{ label: 'Approval', icon: <FaCheck size={12} />, tone: 'emerald', onClick: () => handleApprove(item) }]
+            : []),
+        { label: 'View Details', icon: <FaEye size={12} />, tone: 'emerald', onClick: () => handleView(item) },
+        { label: 'Edit', icon: <FaEdit size={12} />, onClick: () => handleEdit(item) },
+        { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(item._id) },
     ];
 
     const filteredReturns = returns.filter((item) => {
@@ -490,12 +553,11 @@ const PurchaseBulkReturn = () => {
         const cost = calcCost(item);
         const st = costStatus(cost.diff);
         return (
-            <button type="button" onClick={() => openCostModal(item)} className="flex items-center gap-1 cursor-pointer">
-                <span className={`rounded-md border font-bold ${compact ? 'px-1.5 py-px text-[10px]' : 'px-2 py-1 text-[11px]'} ${st.box}`}>
+            <button type="button" onClick={() => openCostModal(item)} className="flex items-center justify-center gap-1 mx-auto cursor-pointer">
+                <span className={`rounded-md border font-bold hover:shadow-md transition-shadow ${compact ? 'px-1.5 py-px text-[10px]' : 'px-2 py-1 text-[11px]'} ${st.box}`}>
                     {fmt(Math.abs(cost.diff))}
                     <span className={`ml-1 px-1.5 rounded-full ${compact ? 'text-[8px]' : 'text-[9px]'} ${st.tag}`}>{st.label}</span>
                 </span>
-                <span className={`rounded-full bg-brand-50 border border-brand-100 text-brand-700 font-bold hover:bg-brand-100 ${compact ? 'px-1.5 py-px text-[10px]' : 'px-2 py-1 text-[11px]'}`}>Details</span>
             </button>
         );
     };
@@ -503,32 +565,32 @@ const PurchaseBulkReturn = () => {
     const PaymentCell = ({ item }) =>
         item.payment ? (
             <div className="text-[11px] font-bold mt-0.5">
-                <span className="text-emerald-600">Received: ৳{fmt(item.payment.amount)}</span>
+                <span className="text-emerald-600">Recv: ৳{fmt(item.payment.amount)}</span>
                 <span className="text-rose-600 ml-1">(Due: {fmt(Math.max((Number(item.returnAmount) || 0) - (Number(item.payment.amount) || 0), 0))})</span>
             </div>
         ) : (
-            <div className="mt-0.5"><Pill tone="slate">Not Received</Pill></div>
+            <div className="mt-0.5"><Pill tone="slate">Not Recv</Pill></div>
         );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Purchase Bulk Return</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Manage and track all purchase bulk returns</p>
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Purchase Bulk Return</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Manage and track all purchase bulk returns</p>
                     </div>
                     <button
                         type="button"
                         onClick={() => (canAdd ? navigate('/purchase-bulk-return-form') : denyMsg('Add'))}
-                        className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
+                        className="h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 w-full sm:w-auto cursor-pointer"
                     >
                         <FaPlus size={12} /> New Bulk Return
                     </button>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -556,7 +618,7 @@ const PurchaseBulkReturn = () => {
                     </div>
 
                     <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -612,17 +674,17 @@ const PurchaseBulkReturn = () => {
                         )}
                     </div>
                     <div className={`${isSummaryOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-3 gap-3`}>
-                        <QtyBox title="Return Quantity" titleCls="text-orange-600" totalCls="text-brand-700" info={qtyInfo} />
-                        <QtyBox title="Return Free Quantity" titleCls="text-emerald-600" totalCls="text-emerald-700" info={freeInfo} />
+                        <QtyBox title="Ret Qty" titleCls="text-orange-600" totalCls="text-brand-700" info={qtyInfo} />
+                        <QtyBox title="Ret Free Qty" titleCls="text-emerald-600" totalCls="text-emerald-700" info={freeInfo} />
                         <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-                            <div className="text-[10px] font-bold uppercase text-rose-600">Return Amount</div>
+                            <div className="text-[10px] font-bold uppercase text-rose-600">Ret Amt</div>
                             <div className="text-lg font-bold text-rose-600 mt-0.5">৳{fmt(totalReturnAmount)}</div>
                         </div>
                     </div>
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     {loading ? (
                         <ListSkeleton />
                     ) : filteredReturns.length === 0 ? (
@@ -630,7 +692,7 @@ const PurchaseBulkReturn = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentReturns.map((item, index) => {
                                     const sel = selectedIds.includes(item._id);
                                     const approved = item.fromPurchase || (item.status || 'Approved') === 'Approved';
@@ -697,8 +759,8 @@ const PurchaseBulkReturn = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1150px] text-left text-xs">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="w-10 px-3 py-3 text-center">
@@ -706,10 +768,10 @@ const PurchaseBulkReturn = () => {
                                             </th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Invoice No</th>
-                                            <th className="px-3 py-3">Return Qty</th>
-                                            <th className="px-3 py-3">Free Qty</th>
-                                            <th className="px-3 py-3">Amount</th>
+                                            <th className="px-3 py-3">Invoice</th>
+                                            <th className="px-3 py-3">Qty</th>
+                                            <th className="px-3 py-3">Total Qty</th>
+                                            <th className="px-3 py-3">Amt</th>
                                             <th className="px-3 py-3">Status</th>
                                             <th className="px-3 py-3">Cost Calc</th>
                                             <th className="px-3 py-3 text-center">Action</th>
@@ -723,19 +785,41 @@ const PurchaseBulkReturn = () => {
                                                     <td className="px-3 py-3 text-center">
                                                         <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-medium text-slate-600">{item.returnDate || 'N/A'}</td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="flex items-center justify-center gap-1 text-[11px] text-orange-600 font-semibold">
+                                                            <FaClock className="text-orange-500" size={10} />
+                                                            {item.returnDate || 'N/A'}
+                                                        </div>
+                                                    </td>
                                                     <td className="px-3 py-3 font-bold text-slate-800">
                                                         <div>{item.company}</div>
                                                         {item.phone && <div className="text-[11px] font-medium text-slate-500">📞 {item.phone}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-medium">
-                                                        <div>{item.invoiceNo}</div>
+                                                        <span className="inline-block bg-brand-50 text-brand-700 px-2 py-1 rounded-lg text-xs font-semibold">{item.invoiceNo}</span>
                                                         {item.fromPurchase && <div className="mt-0.5"><Pill tone="brand">From Purchase</Pill></div>}
                                                     </td>
-                                                    <td className="px-3 py-3 font-semibold text-orange-600 whitespace-nowrap">{renderLines(buildLines(item, 'unitQty', 'subQty', 'pcsQty', 'totalPcs'), 'text-brand-700')}</td>
-                                                    <td className="px-3 py-3 font-semibold text-emerald-600 whitespace-nowrap">{renderLines(buildLines(item, 'freeUnitQty', 'freeSubQty', 'freePcsQty', 'freeTotalQty'), 'text-emerald-700')}</td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="divide-y divide-slate-100">
+                                                            {buildItemQty(item).map((q, i) => (
+                                                                <div key={i} className="flex flex-col items-center gap-1 py-1">
+                                                                    {q.main[3] > 0 && <QtyLine label="Main" tone="orange" q={q.main} showLabel={q.free[3] > 0} unit={q.unit} subUnit={q.subUnit} parentMode={q.parentMode} />}
+                                                                    {q.free[3] > 0 && <QtyLine label="Free" tone="emerald" q={q.free} unit={q.unit} subUnit={q.subUnit} parentMode={q.parentMode} />}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="divide-y divide-slate-100">
+                                                            {buildItemQty(item).map((q, i) => (
+                                                                <div key={i} className={`flex flex-col justify-center py-1 ${q.main[3] > 0 && q.free[3] > 0 ? 'min-h-[42px]' : ''}`}>
+                                                                    <QtyLine label="Total" tone="violet" q={q.total} showLabel={false} unit={q.unit} subUnit={q.subUnit} parentMode={q.parentMode} />
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <div className="font-bold text-orange-600">৳{Number(item.returnAmount).toFixed(2)}</div>
+                                                        <div className="font-bold text-orange-600">৳{fmt(item.returnAmount)}</div>
                                                         <PaymentCell item={item} />
                                                     </td>
                                                     <td className="px-3 py-3">{statusPill(item)}</td>

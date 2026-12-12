@@ -45,11 +45,36 @@ const QtyBlock = ({ total, info, valueClass = 'text-slate-800', chipClass = 'bg-
     if (!total || total <= 0) return <span className="text-slate-300 font-bold">—</span>;
     const q = qtyText(total, info);
     return (
-        <div className="flex flex-col items-start gap-1 leading-tight">
-            <span className={`text-sm font-bold ${valueClass}`}>{q.text}</span>
+        <div className="flex flex-col items-center gap-1 leading-tight">
+            <span className={`text-xs font-bold ${valueClass}`}>{q.text}</span>
             {q.chip && (
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-bold ${chipClass}`}>({q.pcs})</span>
             )}
+        </div>
+    );
+};
+
+const QtyStack = ({ main, free = 0, info, isTotal = false }) => {
+    const rows = isTotal
+        ? [{ k: 'total', label: 'Total', v: main, lbl: 'text-violet-500', tone: 'text-violet-700', chip: 'bg-violet-50 text-violet-600' }]
+        : [
+            { k: 'main', label: 'Main', v: main, lbl: 'text-orange-500', tone: 'text-orange-600', chip: 'bg-orange-50 text-orange-600' },
+            { k: 'free', label: 'Free', v: free, lbl: 'text-emerald-500', tone: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-600' },
+        ].filter((x) => x.v > 0);
+    if (!rows.length) return <span className="text-slate-300 font-bold">—</span>;
+    return (
+        <div className="flex flex-col items-center justify-center gap-1">
+            {rows.map((x) => {
+                const q = qtyText(x.v, info);
+                const showLabel = !isTotal && (rows.length > 1 || x.k === 'free');
+                return (
+                    <div key={x.k} className="flex items-center justify-center gap-1 whitespace-nowrap">
+                        {showLabel && <span className={`text-[9px] font-extrabold uppercase ${x.lbl}`}>{x.label}</span>}
+                        <span className={`text-[11px] font-bold ${x.tone}`}>{q.text}</span>
+                        <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${x.chip}`}>({fmt(x.v)})</span>
+                    </div>
+                );
+            })}
         </div>
     );
 };
@@ -540,7 +565,7 @@ const DamageStockProducts = () => {
         );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             {/* Overall History Modal */}
             {historyOpen && (
@@ -623,7 +648,7 @@ const DamageStockProducts = () => {
             <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
                 {/* Header + totals */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Products</h2>
+                    <h2 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Damage Products</h2>
                 </div>
 
                 {/* Filters */}
@@ -641,7 +666,7 @@ const DamageStockProducts = () => {
                             <FaRedo size={11} /> Clear all
                         </button>
                     </div>
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Product</span>
                             <ComboBox
@@ -762,7 +787,7 @@ const DamageStockProducts = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentItems.map((p) => (
                                     <div key={p.key} className="relative rounded-xl border border-slate-200 bg-white pl-3 pr-2 py-2 shadow-sm">
                                         <span className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-rose-400" />
@@ -786,17 +811,16 @@ const DamageStockProducts = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left border-collapse">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead>
                                         <tr className="bg-slate-50 text-slate-600 text-xs font-semibold whitespace-nowrap">
                                             <th className="py-3 px-3 w-12">#</th>
                                             <th className="py-3 px-3">Product</th>
                                             <th className="py-3 px-3">Company</th>
-                                            <th className="py-3 px-3">Main Qty</th>
-                                            <th className="py-3 px-3">Free Qty</th>
+                                            <th className="py-3 px-3">Qty</th>
                                             <th className="py-3 px-3">Total Qty</th>
-                                            <th className="py-3 px-3 text-right">Estimate Damage Value</th>
+                                            <th className="py-3 px-3">Estimate Damage Value</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
@@ -809,17 +833,14 @@ const DamageStockProducts = () => {
                                                     {getProductPhone(p) && <div className="text-xs text-slate-400 mt-0.5">📞 {getProductPhone(p)}</div>}
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <QtyBlock total={p.main} info={p.info} valueClass="text-brand-700" chipClass="bg-brand-50 border-brand-200 text-brand-600" />
+                                                    <QtyStack main={p.main} free={p.free} info={p.info} />
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <QtyBlock total={p.free} info={p.info} valueClass="text-emerald-700" chipClass="bg-emerald-50 border-emerald-200 text-emerald-600" />
+                                                    <QtyStack main={p.total} info={p.info} isTotal />
                                                 </td>
-                                                <td className="py-3 px-3 whitespace-nowrap">
-                                                    <QtyBlock total={p.total} info={p.info} />
-                                                </td>
-                                                <td className="py-3 px-3 text-right font-bold text-rose-600 whitespace-nowrap"><EstText p={p} /></td>
+                                                <td className="py-3 px-3 font-bold text-rose-600 whitespace-nowrap"><EstText p={p} /></td>
                                             </tr>
-                                        ))}
+                                    ))}
                                     </tbody>
                                 </table>
                             </div>

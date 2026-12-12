@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaChevronDown, FaBell } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaChevronDown, FaBell, FaBoxes } from 'react-icons/fa';
 import { ComboBox, PopStyle } from '../../Product/ProductUi';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -75,6 +75,37 @@ const QtyBlock = ({ total, info, valueClass = 'text-slate-800', chipClass = 'bg-
                     ({pcsText})
                 </span>
             ) : null}
+        </div>
+    );
+};
+
+const QtyStack = ({ main, free = 0, info, isTotal = false, out = false }) => {
+    const rows = isTotal
+        ? [{ k: 'total', label: 'Total', v: main, lbl: 'text-violet-500', tone: out ? 'text-rose-600' : 'text-violet-700', chip: out ? 'bg-rose-50 text-rose-600' : 'bg-violet-50 text-violet-600' }]
+        : [
+            { k: 'main', label: 'Main', v: main, lbl: 'text-orange-500', tone: 'text-orange-600', chip: 'bg-orange-50 text-orange-600' },
+            { k: 'free', label: 'Free', v: free, lbl: 'text-emerald-500', tone: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-600' },
+        ].filter((x) => x.v > 0);
+    if (!rows.length) return <span className="text-slate-300 font-bold">—</span>;
+    return (
+        <div className="flex flex-col items-center justify-center gap-1">
+            {rows.map((x) => {
+                const pcsText = `${fmt(x.v)} pcs`;
+                let text = pcsText;
+                if (info && info.per > 1) {
+                    const [u, s, p] = splitQty(x.v, info.per, info.perSub);
+                    const t = fmtQty(u, s, p, info.unit, info.subUnit);
+                    text = t === '—' ? pcsText : t;
+                }
+                const showLabel = !isTotal && (rows.length > 1 || x.k === 'free');
+                return (
+                    <div key={x.k} className="flex items-center justify-center gap-1 whitespace-nowrap">
+                        {showLabel && <span className={`text-[9px] font-extrabold uppercase ${x.lbl}`}>{x.label}</span>}
+                        <span className={`text-[11px] font-bold ${x.tone}`}>{text}</span>
+                        <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${x.chip}`}>({fmt(x.v)})</span>
+                    </div>
+                );
+            })}
         </div>
     );
 };
@@ -814,7 +845,7 @@ const StockProducts = () => {
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             {/* Overall History Modal */}
             {historyOpen && (
@@ -939,11 +970,16 @@ const StockProducts = () => {
                 </div>
             )}
 
-            <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header + totals */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-                    <div className="flex items-center justify-between gap-3 mb-3">
-                        <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Products</h2>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                                <FaBoxes size={15} />
+                            </span>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Stock Products</h1>
+                        </div>
                         <button
                             type="button"
                             onClick={openHistory}
@@ -962,7 +998,7 @@ const StockProducts = () => {
                 </div>
 
                 {/* Filters */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -972,7 +1008,7 @@ const StockProducts = () => {
                         >
                             <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
@@ -989,14 +1025,14 @@ const StockProducts = () => {
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
-                                className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600"
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                             >
-                                <FaRedo size={11} /> Clear all
+                                <FaRedo size={11} /> Clear
                             </button>
                         </div>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         {/* Product */}
                         <div>
                             <span className={labelCls}>Product</span>
@@ -1068,10 +1104,10 @@ const StockProducts = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4">
-                    <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3 px-1">
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800">Product Stock</h3>
-                        <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h3 className="text-base font-semibold text-slate-800">Product Stock</h3>
+                        <span className="px-2 sm:px-3 py-0.5 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full">
                             {isSelectionMode ? `${fmt(summaryRows.length)} selected` : `${filtered.length} products`}
                         </span>
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
@@ -1112,7 +1148,7 @@ const StockProducts = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1">
+                            <div className="hidden space-y-1">
                                 <label className="flex items-center gap-2 px-1 text-[11px] text-slate-500 h-7">
                                     <input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} className="w-4 h-4 accent-brand-600" />
                                     Select all
@@ -1163,23 +1199,22 @@ const StockProducts = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left border-collapse">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full border-collapse text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead>
                                         <tr className="bg-slate-50 text-slate-600 text-xs font-semibold whitespace-nowrap">
                                             <th className="py-3 px-3 w-10 text-center">
                                                 <input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} aria-label="Select all" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                             </th>
-                                            <th className="py-3 px-3 w-12">#</th>
+                                            <th className="py-3 px-3 w-12 hidden md:table-cell">#</th>
                                             <th className="py-3 px-3">Product</th>
                                             <th className="py-3 px-3">Company</th>
-                                            <th className="py-3 px-3">Main Qty</th>
-                                            <th className="py-3 px-3">Free Qty</th>
+                                            <th className="py-3 px-3">Qty</th>
                                             <th className="py-3 px-3">Total Qty</th>
-                                            <th className="py-3 px-3 text-right">Stock Value</th>
+                                            <th className="py-3 px-3">Stock Value</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                                    <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                                         {currentItems.map((p, i) => (
                                             <tr key={p.key} className={`${selectedKeys.includes(p.key) ? 'bg-brand-50/60' : 'hover:bg-slate-50/70'} transition-colors`}>
                                                 <td className="py-3 px-3 text-center">
@@ -1191,31 +1226,23 @@ const StockProducts = () => {
                                                         className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                     />
                                                 </td>
-                                                <td className="py-3 px-3 text-slate-400 font-medium">{indexOfFirstItem + i + 1}</td>
-                                                <td className="py-3 px-3">
+                                                <td className="py-3 px-3 text-slate-400 font-medium hidden md:table-cell">{indexOfFirstItem + i + 1}</td>
+                                                <td className="py-3 px-3 whitespace-nowrap">
                                                     <div className="font-semibold text-slate-800">{p.productName}</div>
                                                     <div className="text-[11px] text-slate-400">{p.batchCount} batch{p.batchCount > 1 ? 'es' : ''}</div>
                                                 </td>
-                                                <td className="py-3 px-3 text-slate-600">
+                                                <td className="py-3 px-3 text-slate-600 whitespace-nowrap">
                                                     <div>{p.company}</div>
                                                     {p.companyContact && <div className="text-xs text-slate-400 mt-0.5">{p.companyContact}</div>}
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <QtyBlock total={p.main} info={p.info} valueClass="text-brand-700" chipClass="bg-brand-50 border-brand-200 text-brand-600" />
+                                                    <QtyStack main={p.main} free={p.free} info={p.info} />
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <QtyBlock total={p.free} info={p.info} valueClass="text-emerald-700" chipClass="bg-emerald-50 border-emerald-200 text-emerald-600" />
-                                                </td>
-                                                <td className="py-3 px-3 whitespace-nowrap">
-                                                    <QtyBlock
-                                                        total={p.total}
-                                                        info={p.info}
-                                                        valueClass={p.total > 0 ? 'text-slate-800' : 'text-rose-600'}
-                                                        chipClass={p.total > 0 ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-rose-50 border-rose-200 text-rose-500'}
-                                                    />
+                                                    <QtyStack main={p.total} info={p.info} isTotal out={p.total <= 0} />
                                                     {p.total <= 0 && <span className="text-[10px] font-bold text-rose-500">Out of stock</span>}
                                                 </td>
-                                                <td className="py-3 px-3 text-right font-bold text-emerald-700 whitespace-nowrap">৳{fmt(p.value)}</td>
+                                                <td className="py-3 px-3 font-bold text-emerald-700 whitespace-nowrap">৳{fmt(p.value)}</td>
                                             </tr>
                                         ))}
                                     </tbody>

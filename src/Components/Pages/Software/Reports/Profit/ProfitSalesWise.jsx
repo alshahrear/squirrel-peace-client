@@ -141,6 +141,7 @@ const ProfitSalesWise = () => {
     const [openRows, setOpenRows] = useState({});
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
@@ -345,9 +346,13 @@ const ProfitSalesWise = () => {
         });
     }, [rows, filters, directOnly, rateFilter]);
 
+    const selectedRows = filtered.filter((r) => selectedIds.includes(r.key));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+
     const totals = useMemo(() => {
         const t = { pcs: 0, cost: 0, revenue: 0, profit: 0, over: 0, under: 0 };
-        filtered.forEach((r) => {
+        summaryRows.forEach((r) => {
             t.pcs += r.pcs;
             t.cost += r.cost;
             t.revenue += r.revenue;
@@ -356,13 +361,21 @@ const ProfitSalesWise = () => {
             t.under += r.under;
         });
         return { pcs: t.pcs, cost: r2(t.cost), revenue: r2(t.revenue), profit: r2(t.profit), over: r2(t.over), under: r2(t.under) };
-    }, [filtered]);
+    }, [summaryRows]);
 
     // ===== Pagination =====
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = (safePage - 1) * itemsPerPage;
     const current = filtered.slice(start, start + itemsPerPage);
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r.key);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
@@ -379,6 +392,7 @@ const ProfitSalesWise = () => {
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setDirectOnly(false);
         setRateFilter([]);
         setIsRateOpen(false);
@@ -459,7 +473,7 @@ const ProfitSalesWise = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -468,7 +482,7 @@ const ProfitSalesWise = () => {
                             <FaChartLine size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Sales Wise Profit</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Sales Wise Profit</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">প্রতিটা sales order থেকে কত cost, কত sell আর কত profit হয়েছে</p>
                         </div>
                     </div>
@@ -634,7 +648,7 @@ const ProfitSalesWise = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Profits</span>
@@ -644,6 +658,20 @@ const ProfitSalesWise = () => {
                             {filtered.length} of {rows.length}
                         </span>
                         <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
+                            {isSelectionMode && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedIds([])}
+                                    className="h-6 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[10px] sm:text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                                >
+                                    Clear Selection ({selectedRows.length})
+                                </button>
+                            )}
                             <span className="bg-orange-50 text-orange-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 <span className="sm:hidden">Sold: </span>
                                 <span className="hidden sm:inline">Net Sold: </span>
@@ -691,7 +719,7 @@ const ProfitSalesWise = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => {
                                     const isOpen = !!openRows[r.key];
                                     const amts = [
@@ -777,11 +805,20 @@ const ProfitSalesWise = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1100px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">SR</th>
@@ -799,13 +836,25 @@ const ProfitSalesWise = () => {
                                         const isOpen = !!openRows[r.key];
                                         return (
                                             <tbody key={r.key} className="border-t border-slate-100 text-slate-700">
-                                                <tr className={isOpen ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{showDate(r.ts, r.dateRaw)}</td>
+                                                <tr className={isOpen || selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(r.key)}
+                                                            onChange={() => handleSelectRow(r.key)}
+                                                            aria-label="Select"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">
+                                                        <div>{showDate(r.ts, r.dateRaw)}</div>
+                                                        <div className="mt-1">{toggleBtn(r, isOpen)}</div>
+                                                    </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="font-bold text-slate-800">{r.customer}</div>
                                                         {r.phone && <div className="text-[11px] text-slate-400">📞 {r.phone}</div>}
-                                                        <div className="flex items-center gap-2 mt-0.5">
+                                                        <div className="mt-0.5">
                                                             <button
                                                                 type="button"
                                                                 onClick={() => navigate(`/sales-details/${r.saleId}`)}
@@ -814,7 +863,6 @@ const ProfitSalesWise = () => {
                                                             >
                                                                 #{r.orderNo}
                                                             </button>
-                                                            {toggleBtn(r, isOpen)}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-medium">{r.directSales ? <DirectPill /> : <>{r.sr || 'N/A'}{phoneOfUser(r.srId) ? <span className="block text-[11px] text-slate-400">📞 {phoneOfUser(r.srId)}</span> : null}</>}</td>
@@ -830,7 +878,9 @@ const ProfitSalesWise = () => {
                                                 {isOpen &&
                                                     r.products.map((p) => (
                                                         <tr key={p.key} className="bg-slate-50/70 text-[13px] border-l-4 border-brand-200">
-                                                            <td className="px-3 py-2" colSpan={2}></td>
+                                                            <td className="px-3 py-2"></td>
+                                                            <td className="px-3 py-2 hidden md:table-cell"></td>
+                                                            <td className="px-3 py-2"></td>
                                                             <td className="px-3 py-2 font-semibold text-slate-700 whitespace-nowrap">{p.name}</td>
                                                             <td className="px-3 py-2" colSpan={2}></td>
                                                             <td className="px-3 py-2 text-right font-semibold text-orange-600 whitespace-nowrap">{fmt(p.pcs)} pcs</td>

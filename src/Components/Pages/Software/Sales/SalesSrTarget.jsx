@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaFilter, FaRedo, FaClock, FaEdit, FaTrash } from 'react-icons/fa';
 import SalesSrTargetForm, { MonthField, displayMonthYear } from './SalesSrTargetForm';
 import useCan from '../../../../hooks/useCan';
-import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
-import { labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
+import { labelCls, Pill, Pager, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
 // "23/10/2026, 8:03:51 pm" -> "23 Oct 2026"
 const formatCreatedDate = (value) => {
@@ -202,8 +202,8 @@ const SalesSrTarget = () => {
     };
 
     const menuItems = (t) => [
-        { label: 'Edit', tone: 'brand', onClick: () => handleEdit(t) },
-        { label: 'Delete', tone: 'danger', onClick: () => handleDelete(t._id) },
+        { label: 'Edit', icon: <FaEdit size={12} />, onClick: () => handleEdit(t) },
+        { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(t._id) },
     ];
 
     // ---------------- Filter / Pagination ----------------
@@ -270,14 +270,14 @@ const SalesSrTarget = () => {
     });
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Sales SR Target</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Set monthly sales targets for every SR and keep track of them.</p>
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Sales SR Target</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Set monthly sales targets for every SR and keep track of them.</p>
                     </div>
                     {isFormOpen ? (
                         <button
@@ -298,7 +298,7 @@ const SalesSrTarget = () => {
                                 setEditingTarget(null);
                                 setIsFormOpen(true);
                             }}
-                            className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
+                            className="h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 w-full sm:w-auto cursor-pointer"
                         >
                             <FaPlus size={12} /> Add SR Target
                         </button>
@@ -328,7 +328,7 @@ const SalesSrTarget = () => {
                 )}
 
                 {/* Filters */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -356,7 +356,7 @@ const SalesSrTarget = () => {
                     </div>
 
                     <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -403,7 +403,7 @@ const SalesSrTarget = () => {
                 {/* History */}
                 <div
                     ref={tableSectionRef}
-                    className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3 scroll-mt-4"
+                    className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3 scroll-mt-4"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-base font-bold text-slate-800">SR Target History</h2>
@@ -417,7 +417,7 @@ const SalesSrTarget = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-2">
+                            <div className="hidden space-y-2">
                                 {currentTargets.map((t) => {
                                     const st = statsById[t._id] || {};
                                     const reached = st.extra > 0 || (Number(t.targetAmount) > 0 && st.remaining === 0);
@@ -482,17 +482,17 @@ const SalesSrTarget = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[980px] text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
+                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">SR</th>
-                                            <th className="px-3 py-3">Targeted Month</th>
-                                            <th className="px-3 py-3">Targeted Amount</th>
-                                            <th className="px-3 py-3 min-w-[170px]">Grand Sale Amount</th>
+                                            <th className="px-3 py-3">Month</th>
+                                            <th className="px-3 py-3">Target Amt</th>
+                                            <th className="px-3 py-3">Sale Amt</th>
                                             <th className="px-3 py-3">Remaining</th>
-                                            <th className="px-3 py-3 text-center">Note</th>
+                                            <th className="px-3 py-3">Note</th>
                                             <th className="px-3 py-3 text-center">Action</th>
                                         </tr>
                                     </thead>
@@ -500,42 +500,42 @@ const SalesSrTarget = () => {
                                         {currentTargets.map((t) => {
                                             const st = statsById[t._id] || {};
                                             const reached = st.extra > 0 || (Number(t.targetAmount) > 0 && st.remaining === 0);
+                                            const phone = srPh(t.srId).replace(/[() ]/g, '');
                                             return (
                                                 <tr key={t._id} className="align-middle hover:bg-slate-50">
-                                                    <td className="px-3 py-3 whitespace-nowrap text-slate-500">
-                                                        {t.createdAt ? formatCreatedDate(t.createdAt) : <span className="text-slate-300">N/A</span>}
-                                                    </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
-                                                        <div className="font-bold text-slate-800">{t.sr || 'N/A'}</div>
-                                                        {srPh(t.srId) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {srPh(t.srId).replace(/[() ]/g, '')}</div>}
-                                                    </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
-                                                        <Pill tone="slate">{displayMonthYear(t.targetMonth)}</Pill>
-                                                    </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-800">৳ {fmtMoney(t.targetAmount)}</td>
                                                     <td className="px-3 py-3">
-                                                        <div className="flex items-center justify-between gap-2 mb-1">
-                                                            <span className="font-semibold text-brand-700 whitespace-nowrap">৳ {fmtMoney(st.grand)}</span>
-                                                            <span className="text-[11px] font-bold text-slate-400">{Math.round(st.percent || 0)}%</span>
+                                                        <div className="flex items-center justify-center gap-1 text-[11px] text-orange-600 font-semibold">
+                                                            <FaClock className="text-orange-500" size={10} />
+                                                            {formatCreatedDate(t.createdAt) || 'N/A'}
                                                         </div>
-                                                        <Progress percent={st.percent} done={reached} />
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-semibold">
+                                                    <td className="px-3 py-3 font-bold text-slate-800">
+                                                        {t.sr || 'N/A'}
+                                                        {phone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {phone}</div>}
+                                                    </td>
+                                                    <td className="px-3 py-3"><Pill tone="slate">{displayMonthYear(t.targetMonth)}</Pill></td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800">৳{fmtMoney(t.targetAmount)}</td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="w-[140px] mx-auto">
+                                                            <div className="flex items-center justify-between gap-2 mb-1">
+                                                                <span className="text-[11px] font-bold text-brand-700">৳{fmtMoney(st.grand)}</span>
+                                                                <span className="text-[10px] font-bold text-slate-400">{Math.round(st.percent || 0)}%</span>
+                                                            </div>
+                                                            <Progress percent={st.percent} done={reached} />
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-3 font-bold">
                                                         {st.extra > 0 ? (
                                                             <span className="text-emerald-600">
-                                                                ৳ {fmtMoney(st.extra)} <span className="text-xs font-bold">(Extra)</span>
+                                                                ৳{fmtMoney(st.extra)} <span className="text-[10px]">(Extra)</span>
                                                             </span>
                                                         ) : (
-                                                            <span className="text-rose-600">৳ {fmtMoney(st.remaining)}</span>
+                                                            <span className="text-rose-600">৳{fmtMoney(st.remaining)}</span>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-center">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenModal(t.note)}
-                                                            className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
-                                                        >
-                                                            <FaStickyNote size={11} /> View
+                                                    <td className="px-3 py-3">
+                                                        <button type="button" onClick={() => handleOpenModal(t.note)} className="h-7 px-2 inline-flex items-center gap-1 text-[11px] font-semibold rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer">
+                                                            <FaStickyNote size={10} /> View
                                                         </button>
                                                     </td>
                                                     <td className="px-3 py-3 text-center"><RowMenu items={menuItems(t)} /></td>

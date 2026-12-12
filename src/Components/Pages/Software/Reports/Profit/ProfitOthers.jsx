@@ -80,6 +80,7 @@ const ProfitOthers = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const fetchAll = useCallback(async () => {
         try {
@@ -193,15 +194,19 @@ const ProfitOthers = () => {
         });
     }, [rows, filters]);
 
+    const selectedRows = filtered.filter((r) => selectedIds.includes(r.key));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+
     const totals = useMemo(() => {
         const t = { stock: 0, ret: 0, profit: 0 };
-        filtered.forEach((r) => {
+        summaryRows.forEach((r) => {
             t.stock += r.stockTotal;
             t.ret += r.retTotal;
             t.profit += r.profit;
         });
         return { stock: r2(t.stock), ret: r2(t.ret), profit: r2(t.profit) };
-    }, [filtered]);
+    }, [summaryRows]);
 
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
@@ -211,12 +216,22 @@ const ProfitOthers = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
+    const handleSelectAll = () => {
+        const ids = current.map((r) => r.key);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     const handleFilterChange = (e) => {
         setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
         setCurrentPage(1);
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const companyOptions = useMemo(() => {
@@ -276,7 +291,7 @@ const ProfitOthers = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -285,7 +300,7 @@ const ProfitOthers = () => {
                             <FaBoxOpen size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Others Profit</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Others Profit</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Approved Damage Return (company te return) theke profit / loss
                             </p>
@@ -373,7 +388,7 @@ const ProfitOthers = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Profits</span>
@@ -382,7 +397,13 @@ const ProfitOthers = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className="bg-violet-50 text-violet-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 <span className="sm:hidden">Stock: </span>
                                 <span className="hidden sm:inline">Total Stock Cost: </span>
@@ -402,6 +423,15 @@ const ProfitOthers = () => {
                                 ৳{fmt(Math.abs(totals.profit))}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -415,7 +445,7 @@ const ProfitOthers = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => (
                                     <div
                                         key={r.key}
@@ -478,11 +508,20 @@ const ProfitOthers = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Company</th>
                                             <th className="px-3 py-3">Invoice</th>
@@ -496,8 +535,17 @@ const ProfitOthers = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((r, i) => (
-                                            <tr key={r.key} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                            <tr key={r.key} className={selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(r.key)}
+                                                        onChange={() => handleSelectRow(r.key)}
+                                                        aria-label="Select"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{r.dateRaw || 'N/A'}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.company}</td>
                                                 <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">

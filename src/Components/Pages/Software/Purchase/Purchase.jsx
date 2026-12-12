@@ -2,10 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaPlus, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaPlus, FaChevronDown, FaFilter, FaRedo, FaClock, FaEye, FaEdit, FaTrash, FaCheck, FaUndoAlt } from 'react-icons/fa';
+import { createPortal } from 'react-dom';
 import useCan from '../../../../hooks/useCan';
-import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from './PurchaseUi';
 
 const EXTRA_OPTIONS = ['Free', 'Others Free', 'Purchase Return', 'Bulk Return', 'Damage', 'Previous Pay', 'Previous Get'];
 
@@ -123,7 +124,7 @@ const ExtraDropdown = ({ tags, compact = false }) => {
                 <span className={`rounded-full bg-brand-50 text-brand-700 font-bold ${compact ? 'px-1 text-[8px]' : 'px-1.5 text-[10px]'}`}>{tags.length}</span>
                 <FaChevronDown size={compact ? 7 : 9} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
-            {open && (
+            {open && createPortal(
                 <div
                     style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom }}
                     className="z-[100] min-w-[150px] max-w-[220px] bg-white rounded-xl border border-slate-200 shadow-lg p-2 flex flex-col gap-1.5"
@@ -131,7 +132,8 @@ const ExtraDropdown = ({ tags, compact = false }) => {
                     {tags.map((t) => (
                         <Pill key={t.label} tone={t.tone}>{t.label}</Pill>
                     ))}
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );
@@ -141,7 +143,7 @@ const renderPaid = (item) => {
     if ((Number(item.payableAmount) || 0) <= 0) return <Pill tone="slate">No Bill</Pill>;
     if (!isReceived(item) || !item.paidAmount) return <Pill tone="rose">Not Paid</Pill>;
     return (
-        <span className="font-bold text-sm">
+        <span className="font-bold text-xs">
             <span className="text-emerald-600">৳{item.paidAmount}</span>
             <span className="text-rose-600"> ({getDue(item)})</span>
         </span>
@@ -421,19 +423,19 @@ const Purchase = () => {
         const rec = isReceived(item);
         const editable = !soldPurchaseIds.has(String(item._id)) && (item.returnHistory || []).length === 0;
         return [
-            { label: 'View Details', onClick: () => handleViewDetails(item._id) },
+            { label: 'View Details', icon: <FaEye size={12} />, tone: 'emerald', onClick: () => handleViewDetails(item._id) },
             {
                 label: 'Return',
-                tone: 'warn',
+                icon: <FaUndoAlt size={12} />,
                 hidden: !(rec && (multiReturnEnabled || (item.returnHistory || []).length === 0)),
                 onClick: () => handleReturn(item._id),
             },
-            { label: 'Receive', tone: 'success', hidden: rec, onClick: () => handleReceive(item) },
-            { label: 'Edit', tone: 'brand', hidden: !(editable && !rec), onClick: () => handleEdit(item) },
-            { label: 'Purchase Edit', tone: 'brand', hidden: !(editable && rec), onClick: () => handleEditOrder(item) },
-            { label: 'Receive Edit', tone: 'success', hidden: !(editable && rec), onClick: () => handleEditReceived(item) },
-            { label: 'Delete', tone: 'danger', onClick: () => handleDelete(item._id) },
-        ];
+            { label: 'Receive', icon: <FaCheck size={12} />, tone: 'emerald', hidden: rec, onClick: () => handleReceive(item) },
+            { label: 'Edit', icon: <FaEdit size={12} />, hidden: !(editable && !rec), onClick: () => handleEdit(item) },
+            { label: 'Purchase Edit', icon: <FaEdit size={12} />, hidden: !(editable && rec), onClick: () => handleEditOrder(item) },
+            { label: 'Receive Edit', icon: <FaEdit size={12} />, tone: 'emerald', hidden: !(editable && rec), onClick: () => handleEditReceived(item) },
+            { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(item._id) },
+        ].filter((a) => !a.hidden);
     };
 
     const filteredPurchases = purchases.filter((item) => {
@@ -521,26 +523,26 @@ const Purchase = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Purchase Management</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Manage and track all purchase orders and records</p>
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Purchase Management</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Manage and track all purchase orders and records</p>
                     </div>
                     <button
                         type="button"
                         onClick={() => (pAdd.canAdd ? navigate('/add-purchase') : denyMsg('Add'))}
-                        className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
+                        className="h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 w-full sm:w-auto cursor-pointer"
                     >
                         <FaPlus size={12} /> New Purchase
                     </button>
                 </div>
 
                 {/* Filter */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -568,7 +570,7 @@ const Purchase = () => {
                     </div>
 
                     <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -695,7 +697,7 @@ const Purchase = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     {loading ? (
                         <ListSkeleton />
                     ) : filteredPurchases.length === 0 ? (
@@ -703,7 +705,7 @@ const Purchase = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentPurchases.map((item, index) => {
                                     const sel = selectedIds.includes(item._id);
                                     const tags = extraTags(item);
@@ -772,16 +774,16 @@ const Purchase = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[980px] text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
+                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="w-10 px-3 py-3 text-center">
                                                 <input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} aria-label="Select all" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                             </th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Invoice No</th>
+                                            <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Total</th>
                                             <th className="px-3 py-3">Paid (Due)</th>
                                             <th className="px-3 py-3">Extra</th>
@@ -792,27 +794,32 @@ const Purchase = () => {
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {currentPurchases.map((item, index) => {
                                             const sel = selectedIds.includes(item._id);
-                                            const tags = extraTags(item);
+                                            const phone = companyPhone(item);
                                             return (
                                                 <tr key={item._id || index} className={`align-middle ${sel ? 'bg-brand-50/60' : 'hover:bg-slate-50'}`}>
                                                     <td className="px-3 py-3 text-center">
                                                         <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-xs">
-                                                        <div className="font-medium text-slate-700">Pur: {item.purchaseDate || 'N/A'}</div>
-                                                        <div className="mt-1">
-                                                            {item.receiveDate ? <span className="text-slate-500">Rec: {item.receiveDate}</span> : <Pill tone="amber">Not Rec</Pill>}
+                                                    <td className="px-3 py-3">
+                                                        <div className="flex items-center justify-center gap-1 text-[11px] text-orange-600 font-semibold">
+                                                            <FaClock className="text-orange-500" size={10} />
+                                                            Pur: {item.purchaseDate || 'N/A'}
+                                                        </div>
+                                                        <div className={`text-[11px] font-semibold mt-0.5 ${item.receiveDate ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                                            {item.receiveDate ? `Rec: ${item.receiveDate}` : 'Not Rec'}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 font-bold text-slate-800">
                                                         {item.company}
-                                                        {companyPhone(item) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {companyPhone(item)}</div>}
+                                                        {phone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {phone}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 font-medium whitespace-nowrap">{item.invoiceNo}</td>
-                                                    <td className="px-3 py-3 font-bold text-brand-700 whitespace-nowrap">৳{item.payableAmount}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">{renderPaid(item)}</td>
                                                     <td className="px-3 py-3">
-                                                        <ExtraDropdown tags={tags} />
+                                                        <span className="inline-block bg-brand-50 text-brand-700 px-2 py-1 rounded-lg text-xs font-semibold">{item.invoiceNo}</span>
+                                                    </td>
+                                                    <td className="px-3 py-3 font-bold text-brand-700">৳{item.payableAmount}</td>
+                                                    <td className="px-3 py-3">{renderPaid(item)}</td>
+                                                    <td className="px-3 py-3">
+                                                        <ExtraDropdown tags={extraTags(item)} />
                                                     </td>
                                                     <td className="px-3 py-3">
                                                         <Pill tone={isReceived(item) ? 'green' : 'slate'}>{statusLabel(item)}</Pill>

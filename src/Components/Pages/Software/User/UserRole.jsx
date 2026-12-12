@@ -229,7 +229,7 @@ const UserRole = () => {
         'inline-flex items-center gap-1 px-3 h-9 rounded-xl text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-700 hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer';
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             {/* Toast দেখায় Main.jsx এর Toaster */}
 
             {menu && menuItem && (
@@ -257,18 +257,18 @@ const UserRole = () => {
                 </div>
             )}
 
-            <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
+            <div className="max-w-5xl mx-auto space-y-4">
                 {/* Create / Update */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
-                    <div className="flex items-center gap-3 mb-5">
-                        <div className="w-10 h-10 shrink-0 bg-brand-600 text-white rounded-xl flex items-center justify-center">
-                            <FaShieldAlt size={16} />
-                        </div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
+                    <div className="flex items-center gap-2.5 sm:gap-3 mb-4">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaShieldAlt size={15} />
+                        </span>
                         <div className="min-w-0">
-                            <h2 className="text-xl sm:text-2xl font-bold text-slate-800">
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">
                                 {editingId ? 'Update Role' : 'Create New Role'}
-                            </h2>
-                            <p className="text-slate-500 text-xs sm:text-sm mt-0.5">Add permissions or update existing roles for your system</p>
+                            </h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Add permissions or update existing roles for your system</p>
                         </div>
                     </div>
 
@@ -308,11 +308,11 @@ const UserRole = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 flex-wrap">
-                            <h3 className="text-lg font-bold text-slate-800">Assigned Roles</h3>
-                            <span className="px-3 py-1 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-base font-semibold text-slate-800">Assigned Roles</h3>
+                            <span className="px-2 sm:px-3 py-0.5 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full">
                                 Total {roles.length} roles
                             </span>
                         </div>
@@ -381,20 +381,20 @@ const UserRole = () => {
                             ))}
                         </div>
                     ) : (
-                        <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                            <table className="w-full min-w-[320px] text-left border-collapse">
+                        <div className="overflow-x-auto rounded-xl border border-slate-200">
+                            <table className="w-full text-left text-xs border-collapse [&_td]:!align-middle [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                 <thead>
                                     <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
-                                        <th className="py-3 px-4 w-14">#</th>
+                                        <th className="py-3 px-4 w-14 hidden md:table-cell">#</th>
                                         <th className="py-3 px-4">Role Name</th>
                                         <th className="py-3 px-4 text-center w-36">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                                <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                                     {currentRoles.length > 0 ? (
                                         currentRoles.map((item, index) => (
                                             <tr key={item._id} className="hover:bg-slate-50 transition-colors">
-                                                <td className="py-3 px-4 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                                <td className="py-3 px-4 text-slate-400 hidden md:table-cell">{indexOfFirstItem + index + 1}</td>
                                                 <td className="py-3 px-4">
                                                     <span className="px-3 py-1 bg-brand-50 text-brand-700 rounded-full font-semibold text-xs">
                                                         {item.role}

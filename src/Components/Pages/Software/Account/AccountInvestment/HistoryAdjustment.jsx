@@ -156,6 +156,7 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const { canEdit, canDelete } = useCan('account_investment');
 
@@ -208,6 +209,7 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
         setEndDateRaw('');
         setStartDateDisplay('');
         setEndDateDisplay('');
+        setSelectedIds([]);
         showToast('Filters cleared successfully!', 'success');
     };
 
@@ -255,11 +257,15 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
         return modeMatch && dateMatch;
     });
 
-    const totalDeposit = filteredHistory
+    const selectedRows = filteredHistory.filter((item) => selectedIds.includes(item._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filteredHistory;
+
+    const totalDeposit = summaryRows
         .filter((item) => item.mode === 'Deposit')
         .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
-    const totalWithdraw = filteredHistory
+    const totalWithdraw = summaryRows
         .filter((item) => item.mode === 'Withdraw')
         .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
@@ -269,6 +275,14 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
     const indexOfLastItem = safePage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentHistory = filteredHistory.slice(indexOfFirstItem, indexOfLastItem);
+    const isAllSelected = currentHistory.length > 0 && currentHistory.every((item) => selectedIds.includes(item._id));
+    const handleSelectAll = () => {
+        const ids = currentHistory.map((item) => item._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     const handlePageChange = (pageNumber) => {
         if (pageNumber >= 1 && pageNumber <= totalPages) {
@@ -474,7 +488,23 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
 
             {/* রেকর্ডস */}
             <div className="flex flex-col gap-2">
-                <h3 className="text-sm font-bold text-slate-700 px-0.5">Adjustment Records</h3>
+                <div className="flex flex-wrap items-center gap-2 px-0.5">
+                    <h3 className="text-sm font-bold text-slate-700">Adjustment Records</h3>
+                    <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}
+                    >
+                        {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                    </span>
+                    {isSelectionMode && (
+                        <button
+                            type="button"
+                            onClick={() => setSelectedIds([])}
+                            className="ml-auto h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                        >
+                            Clear Selection ({selectedRows.length})
+                        </button>
+                    )}
+                </div>
 
                 {loading ? (
                     <div className="space-y-2" aria-busy="true">
@@ -487,7 +517,7 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
                 ) : (
                     <>
                         {/* Mobile cards */}
-                        <div className="md:hidden space-y-1.5">
+                        <div className="hidden space-y-1.5">
                             {currentHistory.map((item, index) => {
                                 const isDep = item.mode === 'Deposit';
                                 return (
@@ -521,14 +551,24 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
                         </div>
 
                         {/* Desktop table */}
-                        <div className="hidden md:block max-h-[50vh] overflow-auto rounded-xl border border-slate-200">
-                            <table className="w-full text-left text-sm">
+                        <div className="block max-h-[50vh] overflow-auto rounded-xl border border-slate-200">
+                            <table className="w-full text-left text-xs [&_td]:!align-middle [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                     <tr>
-                                        <th className="px-3 py-3">#</th>
+                                        <th className="px-3 py-3 w-10 text-center">
+                                            <input
+                                                type="checkbox"
+                                                checked={isAllSelected}
+                                                onChange={handleSelectAll}
+                                                aria-label="Select all"
+                                                className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                            />
+                                        </th>
+                                        <th className="px-3 py-3 hidden md:table-cell">#</th>
                                         <th className="px-3 py-3">Date</th>
                                         <th className="px-3 py-3">Mode</th>
                                         <th className="px-3 py-3 text-right">Amount</th>
+                                        <th className="px-3 py-3 text-center">Note</th>
                                         <th className="px-3 py-3 text-center">Action</th>
                                     </tr>
                                 </thead>
@@ -536,8 +576,17 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
                                     {currentHistory.map((item, index) => {
                                         const isDep = item.mode === 'Deposit';
                                         return (
-                                            <tr key={item._id || index} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                            <tr key={item._id || index} className={selectedIds.includes(item._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(item._id)}
+                                                        onChange={() => handleSelectRow(item._id)}
+                                                        aria-label="Select"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                                            </td>
+                                                <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{indexOfFirstItem + index + 1}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{item.date}</td>
                                                 <td className="px-3 py-3">
                                                     <ModePill mode={item.mode} />
@@ -548,11 +597,9 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
                                                         {isDep ? '+' : '-'}৳{fmt(item.amount)}
                                                     </span>
                                                 </td>
-                                                <td className="px-3 py-3">
-                                                    <div className="flex items-center justify-center gap-1.5">
-                                                        {noteBtn(item, true)}
-                                                        <RowMenu items={menuItems(item)} />
-                                                    </div>
+                                                <td className="px-3 py-3 text-center">{noteBtn(item, true)}</td>
+                                                <td className="px-3 py-3 text-center">
+                                                    <RowMenu items={menuItems(item)} />
                                                 </td>
                                             </tr>
                                         );

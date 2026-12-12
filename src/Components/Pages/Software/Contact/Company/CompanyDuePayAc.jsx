@@ -1,4 +1,5 @@
 import React from 'react';
+import { FaClock } from 'react-icons/fa';
 import { LedgerTable, MethodPill, GetPayPill, fmt } from '../LedgerUi';
 
 const MOBILE_STRIPE = { Get: 'bg-sky-500', Pay: 'bg-rose-500' };
@@ -12,22 +13,39 @@ const formatDateOnly = (value) => {
 
 const COLUMNS = [
     { key: 'company', label: 'Company', cls: 'font-bold text-slate-900', cell: (r) => r.company },
-    { key: 'date', label: 'Date', cell: (r) => formatDateOnly(r.date) || 'N/A' },
-    { key: 'inv', label: 'Invoice', cls: 'font-medium text-slate-600', cell: (r) => r.invoiceNo || 'N/A' },
-    { key: 'method', label: 'Payment Method', cell: (r) => <MethodPill>{r.method}</MethodPill> },
+    {
+        key: 'date',
+        label: 'Date',
+        cell: (r) => (
+            <div className="flex items-center gap-1 text-[11px] text-emerald-700 font-semibold">
+                <FaClock className="text-emerald-500" size={10} />
+                {formatDateOnly(r.date) || 'N/A'}
+            </div>
+        ),
+    },
+    {
+        key: 'inv',
+        label: 'Invoice',
+        cell: (r) => (
+            <span className="inline-block bg-brand-50 text-brand-700 px-2 py-1 rounded-lg text-xs font-semibold">
+                {r.invoiceNo || 'N/A'}
+            </span>
+        ),
+    },
+    { key: 'method', label: 'Pay Method', cell: (r) => <MethodPill>{r.method}</MethodPill> },
     {
         key: 'account',
-        label: 'Payment Account',
+        label: 'Pay Ac',
         cell: (r) => r.account || <span className="text-slate-400 italic">N/A</span>,
     },
-    { key: 'amount', label: 'Amount', cls: 'font-semibold text-emerald-600', cell: (r) => `৳ ${fmt(r.total)}` },
+    { key: 'amount', label: 'Amt', cls: 'font-semibold text-emerald-600', cell: (r) => `৳ ${fmt(r.total)}` },
     { key: 'status', label: 'Status', cell: (r) => <GetPayPill status={r.status} /> },
 ];
 
 const CompanyDuePayAc = ({ rows = [], loading = false }) => (
     <>
         {/* Mobile compact cards */}
-        <div className="md:hidden p-1.5 space-y-1.5">
+        <div className="hidden p-1.5 space-y-1.5">
             {loading ? (
                 <div className="py-8 text-center text-xs text-slate-400">Loading...</div>
             ) : rows.length === 0 ? (
@@ -73,7 +91,7 @@ const CompanyDuePayAc = ({ rows = [], loading = false }) => (
         </div>
 
         {/* Desktop table */}
-        <div className="hidden md:block">
+        <div className="block w-full min-w-0 [&_tbody_td]:!h-[68px] md:[&_tbody_td]:!h-[56px]">
             <LedgerTable columns={COLUMNS} rows={rows} loading={loading} emptyText="No records found for this company!" />
         </div>
     </>

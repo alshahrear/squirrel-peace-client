@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaChevronDown, FaFilter, FaRedo, FaEye, FaEdit, FaTrash } from 'react-icons/fa';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import useCan from '../../../../../hooks/useCan';
-import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
 
 const parseToLocalDate = (dateStr) => {
@@ -329,7 +329,6 @@ const DamageStockInvoice = () => {
 
     const selectedRows = damageOrders.filter((i) => selectedIds.includes(i._id));
     const isSelectionMode = selectedRows.length > 0;
-
     const totalPages = Math.ceil(damageOrders.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const indexOfLastItem = safePage * itemsPerPage;
@@ -438,9 +437,11 @@ const DamageStockInvoice = () => {
     };
 
     const menuItems = (item) => [
-        { label: 'View', onClick: () => handleViewDetails(item._id) },
-        { label: 'Edit', tone: 'brand', hidden: lockedIds.has(String(item._id)), onClick: () => handleEdit(item) },
-        { label: 'Delete', tone: 'danger', onClick: () => handleDelete(item) },
+        { label: 'View', icon: <FaEye size={12} />, tone: 'emerald', onClick: () => handleViewDetails(item._id) },
+        ...(lockedIds.has(String(item._id))
+            ? []
+            : [{ label: 'Edit', icon: <FaEdit size={12} />, onClick: () => handleEdit(item) }]),
+        { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(item) },
     ];
 
     // Amount + status (table + card e same)
@@ -543,13 +544,13 @@ const DamageStockInvoice = () => {
     })();
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Invoice</h1>
-                    <p className="text-sm text-slate-500 mt-0.5">Delivered orders with damage products</p>
+                    <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Damage Invoice</h1>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Delivered orders with damage products</p>
                 </div>
 
                 {/* Filter */}
@@ -576,7 +577,7 @@ const DamageStockInvoice = () => {
                         </button>
                     </div>
 
-                    <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={(e) => setFilter(e.target.name, e.target.value)} placeholder="Start date" />
@@ -679,7 +680,7 @@ const DamageStockInvoice = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentOrders.map((item, index) => {
                                     const sel = selectedIds.includes(item._id);
                                     const hl = highlightId === String(item._id);
@@ -728,8 +729,8 @@ const DamageStockInvoice = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[800px] text-left text-xs">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="w-10 px-3 py-3 text-center">

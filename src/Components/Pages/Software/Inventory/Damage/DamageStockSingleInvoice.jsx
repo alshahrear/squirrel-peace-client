@@ -729,12 +729,12 @@ const DamageStockSingleInvoice = () => {
     const th = 'py-2.5 px-3';
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
                 {/* Header + totals */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Single Invoice</h2>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Invoice wise damage products, company return & available stock</p>
+                    <h2 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Damage Single Invoice</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Invoice wise damage products, company return & available stock</p>
                 </div>
 
                 {/* Filter */}
@@ -761,7 +761,7 @@ const DamageStockSingleInvoice = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -896,7 +896,7 @@ const DamageStockSingleInvoice = () => {
                             <div className="text-slate-500 font-semibold">কোনো damage invoice পাওয়া যায়নি</div>
                             <div className="text-xs text-slate-400 mt-1">Search বদলে আবার চেষ্টা করুন</div>
                         </div>
-                    ) : !isDesktop ? (
+                    ) : false ? (
                         /* ===== Mobile cards ===== */
                         <div className="space-y-1.5">
                             {currentOrders.map((inv) => {
@@ -995,8 +995,8 @@ const DamageStockSingleInvoice = () => {
                         </div>
                     ) : (
                         /* ===== Desktop table ===== */
-                        <div className="overflow-x-auto rounded-xl border border-slate-200">
-                            <table className="w-full min-w-[1000px] text-left border-collapse">
+                        <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                            <table className="w-full min-w-[1000px] text-left border-collapse [zoom:0.88] md:[zoom:1]">
                                 <thead>
                                     <tr className="bg-slate-50 text-slate-600 text-xs font-semibold whitespace-nowrap">
                                         <th className="py-3 px-3">Date</th>

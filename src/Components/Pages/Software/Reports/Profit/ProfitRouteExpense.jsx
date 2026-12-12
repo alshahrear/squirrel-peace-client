@@ -105,6 +105,7 @@ const ProfitRouteExpense = () => {
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const [deliveryMen, setDeliveryMen] = useState([]);
     const [routes, setRoutes] = useState([]);
@@ -219,6 +220,21 @@ const ProfitRouteExpense = () => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
+    // Selection
+    const selectedRows = filtered.filter((i) => selectedIds.includes(i._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+    const summaryTotal = summaryRows.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+
+    const isAllSelected = current.length > 0 && current.every((i) => selectedIds.includes(i._id));
+    const handleSelectAll = () => {
+        const ids = current.map((i) => i._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
     const handleFilterChange = (e) => {
         setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
         setCurrentPage(1);
@@ -229,6 +245,7 @@ const ProfitRouteExpense = () => {
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount = Object.entries(filters).filter(([k, v]) => v && k !== 'deliveredById').length;
@@ -255,7 +272,7 @@ const ProfitRouteExpense = () => {
     // Breakdown
     const breakdown = useMemo(() => {
         const groups = {};
-        filtered.forEach((i) => {
+        summaryRows.forEach((i) => {
             const type = i.accountType?.trim() || 'Others';
             const amount = Number(i.amount) || 0;
             if (!groups[type]) groups[type] = { total: 0, subGroups: {} };
@@ -277,7 +294,7 @@ const ProfitRouteExpense = () => {
             if (subKey) groups[type].subGroups[subKey] = (groups[type].subGroups[subKey] || 0) + amount;
         });
         return groups;
-    }, [filtered]);
+    }, [summaryRows]);
 
     const openBreakdown = () => {
         setShowBreakdown(true);
@@ -301,7 +318,7 @@ const ProfitRouteExpense = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             {/* Breakdown Modal */}
             {showBreakdown && (
                 <div
@@ -333,17 +350,17 @@ const ProfitRouteExpense = () => {
                                 <div className="text-center py-10 text-slate-400 text-sm">No data to show!</div>
                             ) : (
                                 Object.entries(breakdown).map(([type, data]) => (
-                                    <div key={type} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                                    <div key={type} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                                         <div className="flex items-center justify-between gap-2">
                                             <TypePill type={type} />
-                                            <span className="font-bold text-rose-600 text-sm whitespace-nowrap">৳{fmt(data.total)}</span>
+                                            <span className="font-extrabold text-sm text-rose-600 whitespace-nowrap">৳{fmt(data.total)}</span>
                                         </div>
                                         {Object.keys(data.subGroups).length > 0 && (
-                                            <div className="mt-2 space-y-1 pl-3 border-l-2 border-brand-100">
+                                            <div className="mt-2.5 space-y-1">
                                                 {Object.entries(data.subGroups).map(([k, v]) => (
-                                                    <div key={k} className="flex items-center justify-between gap-3 text-xs text-slate-600">
-                                                        <span className="font-medium break-words min-w-0">{k}</span>
-                                                        <span className="font-semibold text-slate-700 whitespace-nowrap">৳{fmt(v)}</span>
+                                                    <div key={k} className="flex items-center justify-between gap-3 p-2 rounded-lg bg-white border border-slate-100 text-xs">
+                                                        <span className="font-semibold text-slate-700 break-words min-w-0">{k}</span>
+                                                        <span className="font-bold text-slate-700 whitespace-nowrap">৳{fmt(v)}</span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -354,7 +371,7 @@ const ProfitRouteExpense = () => {
                         </div>
                         <div className="px-4 sm:px-5 py-3 bg-brand-50/60 border-t border-slate-200 flex items-center justify-between">
                             <span className="text-sm font-bold text-slate-700">Grand Total</span>
-                            <span className="text-base sm:text-lg font-extrabold text-rose-700">৳{fmt(totalAmount)}</span>
+                            <span className="text-base sm:text-lg font-extrabold text-rose-700">৳{fmt(summaryTotal)}</span>
                         </div>
                     </div>
                 </div>
@@ -368,7 +385,7 @@ const ProfitRouteExpense = () => {
                             <FaRoute size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Route Expense Net</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Route Expense Net</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">শুধু Inside route expense এর হিসাব</p>
                         </div>
                     </div>
@@ -478,7 +495,7 @@ const ProfitRouteExpense = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Route Expenses</span>
@@ -487,17 +504,32 @@ const ProfitRouteExpense = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {insideRouteExpenses.length}
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'
+                                    }`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className="bg-rose-50 text-rose-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 <span className="sm:hidden">Expense: </span>
                                 <span className="hidden sm:inline">Total Route Expense (Inside): </span>
-                                ৳{fmt(totalAmount)}
+                                ৳{fmt(summaryTotal)}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={openBreakdown}
-                            className="ml-auto shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                            className={`${isSelectionMode ? '' : 'ml-auto '}shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer`}
                         >
                             <FiPieChart className="w-3.5 h-3.5" />
                             Breakdown
@@ -515,7 +547,7 @@ const ProfitRouteExpense = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((routeExpense, index) => {
                                     const title = accountTitle(routeExpense);
                                     return (
@@ -586,11 +618,20 @@ const ProfitRouteExpense = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Delivered By</th>
@@ -598,24 +639,34 @@ const ProfitRouteExpense = () => {
                                             <th className="px-3 py-3">Category</th>
                                             <th className="px-3 py-3">Account</th>
                                             <th className="px-3 py-3">Details</th>
-                                            <th className="px-3 py-3 text-center">Note</th>
                                             <th className="px-3 py-3 text-right">Amount</th>
+                                            <th className="px-3 py-3 text-center">Note</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((routeExpense, index) => {
                                             const title = accountTitle(routeExpense);
                                             return (
-                                                <tr key={routeExpense._id || index} className="hover:bg-slate-50">
-                                                    <td className="px-3 py-3 text-slate-400">{start + index + 1}</td>
+                                                <tr key={routeExpense._id || index} className={selectedIds.includes(routeExpense._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(routeExpense._id)}
+                                                            onChange={() => handleSelectRow(routeExpense._id)}
+                                                            aria-label="Select"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + index + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">{routeExpense.date || 'N/A'}</td>
                                                     <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
                                                         {routeExpense.invoiceNumber || 'N/A'}
                                                     </td>
-                                                    <td className="px-3 py-3">
-                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[11px] font-semibold whitespace-nowrap">
-                                                            {routeExpense.deliveredBy || 'N/A'}{routeExpense.deliveredByPhone ? ` (${routeExpense.deliveredByPhone})` : ''}
-                                                        </span>
+                                                    <td className="px-3 py-3 whitespace-nowrap">
+                                                        <div className="font-bold text-brand-700">{routeExpense.deliveredBy || 'N/A'}</div>
+                                                        {routeExpense.deliveredByPhone && (
+                                                            <div className="text-[11px] text-slate-500 mt-0.5">📞 {routeExpense.deliveredByPhone}</div>
+                                                        )}
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{routeExpense.routeName || 'N/A'}</td>
                                                     <td className="px-3 py-3 font-bold text-slate-800">{routeExpense.routeExpenseCategory || 'N/A'}</td>
@@ -639,8 +690,8 @@ const ProfitRouteExpense = () => {
                                                             <span>Cash</span>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-3 text-center">{noteBtn(routeExpense, true)}</td>
                                                     <td className="px-3 py-3 text-right font-bold text-rose-600 whitespace-nowrap">৳{fmt(routeExpense.amount)}</td>
+                                                    <td className="px-3 py-3 text-center">{noteBtn(routeExpense, true)}</td>
                                                 </tr>
                                             );
                                         })}

@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
-import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaChevronDown, FaFilter, FaRedo, FaClock, FaTrash } from 'react-icons/fa';
 import SalesDuePaymentForm from './SalesDuePaymentForm';
 import { calcCustomerBalance } from '../../Software/Contact/Customer/CustomerAccountAc';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
 import { highlightField } from '../../../../hooks/fieldHighlight';
-import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
-import { inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
+import { inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
 const getTodayISO = () => {
     const d = new Date();
@@ -557,17 +557,17 @@ const SalesDuePayment = () => {
     const activeCount = ['startDate', 'endDate', 'customer', 'invoiceNo', 'status', 'collectedRole', 'collectedUser'].filter((k) => filters[k]).length;
 
     const typePill = (p) => (getDueType(p) === 'Get' ? <Pill tone="green">Get</Pill> : <Pill tone="rose">Pay</Pill>);
-    const menuItems = (p) => [{ label: 'Delete', tone: 'danger', onClick: () => handleDelete(p._id) }];
+    const menuItems = (p) => [{ label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(p._id) }];
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Sales Due Payment</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Receive customer dues and keep track of every payment.</p>
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Sales Due Payment</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Receive customer dues and keep track of every payment.</p>
                     </div>
                     {isFormOpen ? (
                         <button
@@ -581,7 +581,7 @@ const SalesDuePayment = () => {
                         <button
                             type="button"
                             onClick={() => (can.canAdd ? setIsFormOpen(true) : showToast('আপনার Add করার অনুমতি নেই!', 'error'))}
-                            className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
+                            className="h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 w-full sm:w-auto cursor-pointer"
                         >
                             <FaPlus size={12} /> Add Due Payment
                         </button>
@@ -605,7 +605,7 @@ const SalesDuePayment = () => {
                     />
                 )}
 
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -633,7 +633,7 @@ const SalesDuePayment = () => {
                     </div>
 
                     <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -698,7 +698,7 @@ const SalesDuePayment = () => {
                 </div>
 
                 {/* History */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-base font-bold text-slate-800">Due Payment History</h2>
                         <div className="flex flex-wrap items-center gap-2">
@@ -714,7 +714,7 @@ const SalesDuePayment = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentPayments.map((p) => {
                                     const isGetRow = getDueType(p) === 'Get';
                                     const phone = getPaymentPhone(p);
@@ -779,47 +779,74 @@ const SalesDuePayment = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1150px] text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
+                                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
-                                            <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Date</th>
+                                            <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Collected By</th>
                                             <th className="px-3 py-3">Method</th>
                                             <th className="px-3 py-3">Account</th>
-                                            <th className="px-3 py-3">Amount</th>
+                                            <th className="px-3 py-3">Amt</th>
                                             <th className="px-3 py-3">Status</th>
-                                            <th className="px-3 py-3 text-center">Note</th>
+                                            <th className="px-3 py-3">Note</th>
                                             <th className="px-3 py-3 text-center">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                                        {currentPayments.map((p) => (
-                                            <tr key={p._id} className="align-middle hover:bg-slate-50">
-                                                <td className="px-3 py-3 font-bold text-slate-800">
-                                                    {p.customer}
-                                                    {getPaymentPhone(p) && <div className="text-xs font-normal text-slate-400">📞 {getPaymentPhone(p)}</div>}
-                                                </td>
-                                                <td className="px-3 py-3 whitespace-nowrap">{displayFormattedDate(p.date)}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap font-medium">{getInvoiceNo(p) || 'N/A'}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap">
-                                                    <div className="font-semibold text-slate-700">{collectorLabel(p)}</div>
-                                                    {collectorPhone(p) && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {collectorPhone(p)}</div>}
-                                                </td>
-                                                <td className="px-3 py-3"><Pill tone="slate">{p.paymentMethod}</Pill></td>
-                                                <td className="px-3 py-3">{getAccountLabel(p.paymentMethod, p.paymentAccount)}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap font-semibold text-emerald-600">৳ {money(p.amount)}</td>
-                                                <td className="px-3 py-3">{typePill(p)}</td>
-                                                <td className="px-3 py-3 text-center">
-                                                    <button type="button" onClick={() => handleOpenModal(p.note)} className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer">
-                                                        <FaStickyNote size={11} /> View
-                                                    </button>
-                                                </td>
-                                                <td className="px-3 py-3 text-center"><RowMenu items={menuItems(p)} /></td>
-                                            </tr>
-                                        ))}
+                                        {currentPayments.map((p) => {
+                                            const phone = getPaymentPhone(p);
+                                            const col = collectorOf(p);
+                                            const colPhone = collectorPhone(p);
+                                            const isGetRow = getDueType(p) === 'Get';
+                                            return (
+                                                <tr key={p._id} className="align-middle hover:bg-slate-50">
+                                                    <td className="px-3 py-3">
+                                                        <div className="flex items-center justify-center gap-1 text-[11px] text-orange-600 font-semibold">
+                                                            <FaClock className="text-orange-500" size={10} />
+                                                            {displayFormattedDate(p.date) || 'N/A'}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 py-3 font-bold text-slate-800">
+                                                        {p.customer}
+                                                        {phone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {phone}</div>}
+                                                    </td>
+                                                    <td className="px-3 py-3">
+                                                        <span className="inline-block bg-brand-50 text-brand-700 px-2 py-1 rounded-lg text-xs font-semibold">{getInvoiceNo(p) || 'N/A'}</span>
+                                                    </td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="font-semibold text-slate-700">
+                                                            {col.role === 'Super Admin' ? 'Super Admin' : col.name || 'N/A'}
+                                                            {col.role !== 'Super Admin' && <span className="ml-1 text-[10px] font-semibold text-violet-600">({col.role})</span>}
+                                                        </div>
+                                                        {colPhone && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {colPhone}</div>}
+                                                    </td>
+                                                    <td className="px-3 py-3"><Pill tone="slate">{p.paymentMethod}</Pill></td>
+                                                    <td className="px-3 py-3">
+                                                        {p.paymentMethod === 'Bank' || p.paymentMethod === 'Mobile Banking' ? (
+                                                            <>
+                                                                <div className="text-[11px] font-bold text-slate-700">
+                                                                    {(p.paymentMethod === 'Bank' ? p.paymentAccount?.bankName : p.paymentAccount?.accountName) || 'N/A'}
+                                                                </div>
+                                                                <div className="text-[11px] font-medium text-slate-400 mt-0.5">{p.paymentAccount?.accountNumber || ''}</div>
+                                                            </>
+                                                        ) : (
+                                                            <div className="text-[11px] font-bold text-slate-700">Cash</div>
+                                                        )}
+                                                    </td>
+                                                    <td className={`px-3 py-3 font-bold ${isGetRow ? 'text-emerald-600' : 'text-rose-600'}`}>৳{money(p.amount)}</td>
+                                                    <td className="px-3 py-3">{typePill(p)}</td>
+                                                    <td className="px-3 py-3">
+                                                        <button type="button" onClick={() => handleOpenModal(p.note)} className="h-7 px-2 inline-flex items-center gap-1 text-[11px] font-semibold rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer">
+                                                            <FaStickyNote size={10} /> View
+                                                        </button>
+                                                    </td>
+                                                    <td className="px-3 py-3 text-center"><RowMenu items={menuItems(p)} /></td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>

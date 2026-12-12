@@ -336,16 +336,21 @@ const Product = () => {
     ];
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
-            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Product Inventory Management</h1>
-                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
-                            Manage your store items, stock levels, pricing, and details efficiently.
-                        </p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaBoxOpen size={15} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Product Inventory Management</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                                Manage your store items, stock levels, pricing, and details efficiently.
+                            </p>
+                        </div>
                     </div>
                     <button
                         type="button"
@@ -354,7 +359,7 @@ const Product = () => {
                             if (!isFormOpen && !canAdd) return showToast('আপনার Add করার অনুমতি নেই!', 'error');
                             setIsFormOpen(!isFormOpen);
                         }}
-                        className={`inline-flex items-center justify-center gap-2 px-5 min-h-[44px] w-full sm:w-auto whitespace-nowrap text-sm font-semibold cursor-pointer ${isFormOpen ? 'bg-rose-600 hover:bg-rose-700 text-white rounded-full' : 'bg-brand-600 text-white'
+                        className={`inline-flex items-center justify-center gap-2 px-5 min-h-[44px] w-full sm:w-auto whitespace-nowrap text-sm font-semibold rounded-xl cursor-pointer text-white ${isFormOpen ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-600 hover:bg-brand-700'
                             }`}
                     >
                         {isFormOpen ? <><FaMinus size={12} /> Close Form</> : <><FaPlus size={12} /> Add New Product</>}
@@ -378,17 +383,17 @@ const Product = () => {
                 )}
 
                 {/* Filters */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setFiltersOpen((v) => !v)}
                             aria-expanded={filtersOpen}
-                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
-                            <FaFilter className="text-brand-600" /> Filter & Search
+                            <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeFilterCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">
                                     {activeFilterCount}
                                 </span>
                             )}
@@ -399,14 +404,14 @@ const Product = () => {
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         >
-                            <FaRedo size={10} /> Clear All
+                            <FaRedo size={11} /> Clear
                         </button>
                     </div>
 
                     <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -483,12 +488,12 @@ const Product = () => {
                 </div>
 
                 {/* List */}
-                <div id="product-table-section" className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-6 space-y-2 sm:space-y-4 scroll-mt-20">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <div id="product-table-section" className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3 scroll-mt-20">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
                             <FaBoxOpen className="text-brand-600" /> Product Inventory List
                         </h2>
-                        <span className="px-3 py-1 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full w-fit">
+                        <span className="px-2 sm:px-3 py-0.5 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full w-fit">
                             Showing {filteredProducts.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredProducts.length)}` : 0} of {filteredProducts.length} ({products.length} total)
                         </span>
                     </div>
@@ -503,7 +508,7 @@ const Product = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1">
+                            <div className="hidden space-y-1">
                                 {currentProducts.map((p) => (
                                     <div
                                         key={p._id}
@@ -568,8 +573,8 @@ const Product = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left border-collapse text-xs">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left border-collapse text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead>
                                         <tr className="bg-slate-50 text-slate-500 uppercase tracking-wide">
                                             <th className="px-4 py-3">Product Name</th>

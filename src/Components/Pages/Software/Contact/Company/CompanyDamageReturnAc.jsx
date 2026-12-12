@@ -106,8 +106,12 @@ const CompanyDamageReturnAc = () => {
         const acc = pay.account || {};
         if (pay.method === 'Purchase Adjustment') return 'Adjusted in Purchase Bill';
         if (pay.method === 'Bank') {
-            return [acc.bankName, acc.accountNumber].filter(Boolean).join(' - ') +
-                (acc.accountBranch ? ` (${acc.accountBranch})` : '');
+            return (
+                <>
+                    {[acc.bankName, acc.accountNumber].filter(Boolean).join(' - ')}
+                    {acc.accountBranch && <span className="block text-[11px] text-slate-400 mt-0.5">{acc.accountBranch}</span>}
+                </>
+            );
         }
         if (pay.method === 'Mobile Banking') {
             return [acc.accountName, acc.accountNumber].filter(Boolean).join(' - ');
@@ -249,19 +253,19 @@ const CompanyDamageReturnAc = () => {
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 py-8 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-7xl mx-auto">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
 
                 {/* Header */}
-                <div className="mb-8">
-                    <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
+                    <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">
                         Company Damage Return Account
                     </h1>
-                    <p className="text-gray-500 text-sm mt-1">All damage returns and return payments received from companies.</p>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">All damage returns and return payments received from companies.</p>
                 </div>
 
                 {/* Filter Panel */}
-                <div className="bg-white shadow-lg rounded-2xl p-5 mb-6 border border-indigo-100">
+                <div className="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200">
                     <div className="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
                         <h3 className="text-sm font-bold text-gray-700 flex items-center gap-2">
                             <FaFilter className="text-indigo-600" /> Filter & Search Panel
@@ -406,10 +410,10 @@ const CompanyDamageReturnAc = () => {
                         <h2 className="text-lg md:text-xl font-bold">Damage Return Payments</h2>
                         <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 md:gap-2 overflow-x-auto [&>span]:shrink-0 [&>span]:whitespace-nowrap [&>span]:!px-2 md:[&>span]:!px-3 [&>span]:text-[10px] md:[&>span]:!text-xs">
                             <span className="bg-white/20 px-3 py-0.5 rounded-full text-xs font-semibold backdrop-blur-md">
-                                Return: ৳{fmt(totalReturn)}
+                                Ret: ৳{fmt(totalReturn)}
                             </span>
                             <span className="bg-white/20 px-3 py-0.5 rounded-full text-xs font-semibold backdrop-blur-md">
-                                Received: ৳{fmt(totalReceived)}
+                                Recv: ৳{fmt(totalReceived)}
                             </span>
                             <span className="bg-white/20 px-3 py-0.5 rounded-full text-xs font-semibold backdrop-blur-md">
                                 Due: ৳{fmt(totalDue)}
@@ -424,7 +428,7 @@ const CompanyDamageReturnAc = () => {
                     </div>
 
                     {/* Mobile compact cards */}
-                    <div className="md:hidden p-1.5 space-y-1.5">
+                    <div className="hidden p-1.5 space-y-1.5">
                         {loading ? (
                             <div className="py-8 text-center text-xs text-gray-400">Loading...</div>
                         ) : currentRows.length === 0 ? (
@@ -508,19 +512,19 @@ const CompanyDamageReturnAc = () => {
                     </div>
 
                     {/* Desktop table */}
-                    <div className="hidden md:block overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-200">>
+                    <div className="block overflow-x-auto">
+                        <table className="w-full text-left text-xs divide-y divide-gray-200 [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                             <thead className="bg-gray-50">
                                 <tr>
                                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Date</th>
                                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Invoice</th>
                                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Company</th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Payment Method</th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Payment Account</th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Return Amount</th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Return Received Amount</th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Return Due Amount</th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Return Extra Amount</th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Pay Method</th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Payment Ac</th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Ret Amt</th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Ret Recv Amt</th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Ret Due Amt</th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Ret Extra Amt</th>
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-100">
@@ -540,7 +544,7 @@ const CompanyDamageReturnAc = () => {
                                                 <td className="px-4 py-3 whitespace-nowrap text-[11px] text-gray-600">
                                                     <div className="inline-flex items-center gap-1 text-orange-600 font-semibold">
                                                         <FaClock className="text-orange-500" size={10} />
-                                                        Return: {r.returnDate || 'N/A'}
+                                                        Ret: {r.returnDate || 'N/A'}
                                                     </div>
                                                     {r.editedAt && (
                                                         <div className="mt-0.5">

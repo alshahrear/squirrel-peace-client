@@ -76,8 +76,10 @@ const accountLabel = (method, acc = {}) => {
     if (method === 'Sales Adjustment') return 'Adjusted in Sales Bill';
     if (method === 'Bank') {
         return (
-            [acc.bankName, acc.accountNumber].filter(Boolean).join(' - ') +
-            (acc.accountBranch ? ` (${acc.accountBranch})` : '')
+            <>
+                {[acc.bankName, acc.accountNumber].filter(Boolean).join(' - ')}
+                {acc.accountBranch && <span className="block text-[11px] text-slate-400 mt-0.5">{acc.accountBranch}</span>}
+            </>
         );
     }
     if (method === 'Mobile Banking') return [acc.accountName, acc.accountNumber].filter(Boolean).join(' - ');
@@ -223,21 +225,36 @@ export const fetchCustomerBalance = async (customer, excludeSaleId = null, phone
 };
 
 const TABS = [
-    { key: 'sale', label: 'Customer Sale', icon: FaFileInvoice, tone: 'brand' },
-    { key: 'saleReturn', label: 'Sales Return AC', icon: FaUndoAlt, tone: 'amber' },
-    { key: 'bulk', label: 'Bulk Return AC', icon: FaBoxOpen, tone: 'violet' },
-    { key: 'damage', label: 'Damage Return AC', icon: FaExclamationTriangle, tone: 'rose' },
-    { key: 'duePay', label: 'Customer Due Payment', icon: FaMoneyBillWave, tone: 'emerald' },
+    { key: 'sale', label: 'Sale', icon: FaFileInvoice, tone: 'brand' },
+    { key: 'saleReturn', label: 'Sale Ret', icon: FaUndoAlt, tone: 'amber' },
+    { key: 'bulk', label: 'Bulk Ret', icon: FaBoxOpen, tone: 'violet' },
+    { key: 'damage', label: 'Dmg Ret', icon: FaExclamationTriangle, tone: 'rose' },
+    { key: 'duePay', label: 'Due Pay', icon: FaMoneyBillWave, tone: 'emerald' },
 ];
 
 const Dash = <span className="text-slate-300">—</span>;
 const EditedTag = ({ value }) => (
     <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100">
-        <FaEdit size={10} /> Edited: {formatDateOnly(value)}
+        <FaEdit size={10} /> Edit: {formatDateOnly(value)}
     </span>
 );
 
 const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', paymentMethod: '', status: '' };
+
+const SHORT_LABEL = {
+    'Payment Method': 'Pay Method',
+    'Payment Account': 'Pay Ac',
+    'Receivable Amount': 'Rcvbl Amt',
+    'Payable Amount': 'Payable Amt',
+    'Received Amount': 'Recv Amt',
+    'Paid Amount': 'Paid Amt',
+    'Get Amount': 'Get Amt',
+    'Pay Amount': 'Pay Amt',
+    'Return Amount': 'Ret Amt',
+    'Refunded Amount': 'Ref Amt',
+    'Return Pay Amount': 'Ret Pay Amt',
+    'Return Get Amount': 'Ret Get Amt',
+};
 
 const TONE_ICON = {
     brand: 'bg-brand-50 text-brand-600',
@@ -779,8 +796,8 @@ const CustomerAccountAc = () => {
     const tabMeta = TABS.find((t) => t.key === activeTab) || TABS[0];
     // Sale tab: due = Get, extra = Pay | Return tabs: due = Pay, extra = Get
     const pillLabels = isSaleTab
-        ? ['Receivable', 'Received', 'Get', 'Pay']
-        : ['Return', 'Refunded', 'Pay', 'Get'];
+        ? ['Rcvbl', 'Recv', 'Get', 'Pay']
+        : ['Ret', 'Ref', 'Pay', 'Get'];
 
     const handleFilterChange = (e) => setFilters({ ...filters, [e.target.name]: e.target.value });
     const handleClearFilters = () => setFilters(EMPTY_FILTERS);
@@ -792,17 +809,17 @@ const CustomerAccountAc = () => {
             label: 'Date',
             cell: (r) => (
                 <div className="text-[11px] text-slate-600 space-y-0.5">
-                    <div className="font-medium">Order : {r.orderDate || 'N/A'}</div>
-                    <div>
+                    <div className="font-medium whitespace-nowrap">Ord: {r.orderDate || 'N/A'}</div>
+                    <div className="whitespace-nowrap">
                         {r.isDelivered ? (
-                            <span>Delivered: {r.deliveryDate || 'N/A'}</span>
+                            <span>Del: {r.deliveryDate || 'N/A'}</span>
                         ) : (
-                            <Tag tone="amber">Not Delivered</Tag>
+                            <Tag tone="amber">Not Del</Tag>
                         )}
                     </div>
-                    <div className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                    <div className="flex items-center gap-1 text-emerald-700 font-semibold whitespace-nowrap">
                         <FaClock className="text-emerald-500" size={10} />
-                        Received: {formatDateOnly(r.paymentDate) || 'N/A'}
+                        Recv: {formatDateOnly(r.paymentDate) || 'N/A'}
                     </div>
                     {r.paymentEditedAt && (
                         <div>
@@ -818,13 +835,13 @@ const CustomerAccountAc = () => {
             cell: (r) => (
                 <div className="flex flex-col items-end md:items-start gap-1">
                     <InvoiceLink onClick={() => navigate(`/sales-details/${r.id}`)}>{r.invoiceNo}</InvoiceLink>
-                    {r.damageAdj > 0 && <Tag tone="rose">Damage Adjusted: ৳ {fmt(r.damageAdj)}</Tag>}
-                    {r.bulkAdj > 0 && <Tag tone="violet">Bulk Adjusted: ৳ {fmt(r.bulkAdj)}</Tag>}
+                    {r.damageAdj > 0 && <Tag tone="rose">Dmg Adj: ৳{fmt(r.damageAdj)}</Tag>}
+                    {r.bulkAdj > 0 && <Tag tone="violet">Bulk Adj: ৳{fmt(r.bulkAdj)}</Tag>}
                     {r.prevAdjAmount > 0 && r.prevAdjType === 'Due' && (
-                        <Tag tone="sky">Due Adjusted: ৳ {fmt(r.prevAdjAmount)}</Tag>
+                        <Tag tone="sky">Due Adj: ৳{fmt(r.prevAdjAmount)}</Tag>
                     )}
                     {r.prevAdjAmount > 0 && r.prevAdjType === 'Get' && (
-                        <Tag tone="rose">Get Adjusted: ৳ {fmt(r.prevAdjAmount)}</Tag>
+                        <Tag tone="rose">Get Adj: ৳{fmt(r.prevAdjAmount)}</Tag>
                     )}
                 </div>
             ),
@@ -875,7 +892,7 @@ const CustomerAccountAc = () => {
                 <div className="text-[11px] space-y-0.5">
                     <div className="inline-flex items-center gap-1 text-orange-600 font-semibold">
                         <FaClock className="text-orange-500" size={10} />
-                        Return: {r.returnDate || 'N/A'}
+                        Ret: {r.returnDate || 'N/A'}
                     </div>
                     {r.editedAt && (
                         <div>
@@ -920,7 +937,7 @@ const CustomerAccountAc = () => {
     ];
 
     const chips = [
-        { label: isDuePayTab ? 'Total Amount' : pillLabels[0], value: sTotal },
+        { label: isDuePayTab ? 'Total' : pillLabels[0], value: sTotal },
         ...(showPayable ? [{ label: 'Payable', value: sPayable }] : []),
         ...(!isDuePayTab ? [{ label: pillLabels[1], value: sPaid }] : []),
         ...(showPayable ? [{ label: 'Paid', value: sPaidOut }] : []),
@@ -991,9 +1008,9 @@ const CustomerAccountAc = () => {
                 />
             )}
 
-            <div className="grid grid-cols-3 lg:grid-cols-6 gap-2">
+            <div className="grid grid-cols-3 xl:grid-cols-6 gap-1.5 sm:gap-2">
                 {[
-                    { key: 'open', label: 'Opening Balance', icon: FaBalanceScale, tone: 'brand', pay: openingPay, get: openingGet },
+                    { key: 'open', label: 'Opening', icon: FaBalanceScale, tone: 'brand', pay: openingPay, get: openingGet },
                     ...TABS.map((t) => ({
                         key: t.key,
                         label: t.label,
@@ -1042,7 +1059,7 @@ const CustomerAccountAc = () => {
                         }))}
                     />
 
-                    <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                         <div className="flex items-center justify-between gap-2">
                             <button
                                 type="button"
@@ -1068,7 +1085,7 @@ const CustomerAccountAc = () => {
                         </div>
 
                         <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                            <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                                 <div>
                                     <span className={labelCls}>Start Date</span>
                                     <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -1136,7 +1153,7 @@ const CustomerAccountAc = () => {
                         ) : (
                             <>
                                 {/* Mobile compact cards */}
-                                <div className="md:hidden p-1.5 space-y-1.5">
+                                <div className="hidden p-1.5 space-y-1.5">
                                     {loading ? (
                                         <div className="py-8 text-center text-xs text-slate-400">Loading...</div>
                                     ) : currentRows.length === 0 ? (
@@ -1264,9 +1281,9 @@ const CustomerAccountAc = () => {
                                 </div>
 
                                 {/* Desktop table */}
-                                <div className="hidden md:block">
+                                <div className="block w-full min-w-0">
                                     <LedgerTable
-                                        columns={isSaleTab ? saleCols : returnCols}
+                                        columns={(isSaleTab ? saleCols : returnCols).map((c) => ({ ...c, label: SHORT_LABEL[c.label] || c.label }))}
                                         rows={currentRows}
                                         loading={loading}
                                         emptyText="No records found for this customer!"

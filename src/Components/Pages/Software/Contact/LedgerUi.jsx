@@ -4,7 +4,7 @@ import {
     FaArrowUp, FaArrowDown, FaBalanceScale,
 } from 'react-icons/fa';
 import { Skeleton, Pager, inputCls, labelCls, PopStyle, DateInput } from '../Product/ProductUi';
-import TabBar from '../../../../hooks/TabBar';
+import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 
 export { PopStyle };
 
@@ -82,11 +82,16 @@ export const BalanceBadge = ({ pay, get, size = 'sm' }) => {
 
 // ---------- Page shell ----------
 export const LedgerShell = ({ title, subtitle, children }) => (
-    <div className="min-h-screen p-3 sm:p-5 md:p-8">
-        <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5">
-            <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-800">{title}</h1>
-                <p className="text-slate-500 text-xs sm:text-sm mt-1">{subtitle}</p>
+    <div className="min-h-screen p-2 sm:p-3 md:p-4">
+        <div className="max-w-[1600px] mx-auto space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center gap-2.5 sm:gap-3">
+                <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                    <FaBalanceScale size={15} />
+                </span>
+                <div className="min-w-0">
+                    <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">{title}</h1>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">{subtitle}</p>
+                </div>
             </div>
             {children}
         </div>
@@ -112,7 +117,7 @@ export const EntitySelector = ({
     const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
     return (
-        <div className="relative z-30 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+        <div className="relative z-30 bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
             <div className="flex items-center gap-2 mb-3">
                 <Icon className="text-brand-600" />
                 <h3 className="text-sm font-semibold text-slate-700">{label}</h3>
@@ -276,7 +281,33 @@ export const BreakdownGrid = ({ items }) => (
 );
 
 // ---------- Tabs ----------
-export const LedgerTabs = (props) => <TabBar bare {...props} />;
+export const LedgerTabs = ({ tabs = [] }) => (
+    <div className="bg-white rounded-2xl border border-slate-200 p-1 sm:p-1.5">
+        <div className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div role="tablist" className="flex flex-nowrap gap-1 w-max md:flex-wrap md:w-auto md:gap-1.5">
+                {tabs.map((t) => {
+                    const Icon = t.icon;
+                    return (
+                        <button
+                            key={t.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={t.active}
+                            onClick={t.onClick}
+                            className={`h-8 sm:h-9 px-2.5 sm:px-3 inline-flex items-center gap-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${t.active
+                                ? 'bg-brand-600 border-brand-600 text-white shadow-sm'
+                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-700'
+                                }`}
+                        >
+                            {Icon && <Icon size={12} className={t.active ? 'text-white' : 'text-slate-400'} />}
+                            {t.label}
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    </div>
+);
 
 export const EmptyEntity = ({ word }) => (
     <div className="bg-white rounded-2xl border border-slate-200 py-14 px-6 text-center">
@@ -295,7 +326,7 @@ export const FilterPanel = ({ filters, onChange, onClear, methodOptions, statusO
     const [open, setOpen] = useState(false);
     const active = Object.values(filters).filter(Boolean).length;
     return (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
             <div className="flex items-center justify-between gap-2">
                 <button
                     type="button"
@@ -365,10 +396,10 @@ export const FilterPanel = ({ filters, onChange, onClear, methodOptions, statusO
 
 // ---------- List card (header + chips + body + pager) ----------
 export const ListCard = ({ title, chips = [], note, pager, children }) => (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-100">
-            <h2 className="text-base sm:text-lg font-bold text-slate-800 break-words">{title}</h2>
-            <div className="flex flex-wrap gap-2 mt-3">
+    <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+        <div className="px-1.5 pt-1.5 sm:p-0">
+            <h2 className="text-base font-semibold text-slate-800 break-words">{title}</h2>
+            <div className="flex flex-wrap gap-2 mt-2">
                 {chips.map((c) => (
                     <span key={c.label} className="px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-semibold">
                         {c.label}: ৳{fmt(c.value)}
@@ -379,7 +410,7 @@ export const ListCard = ({ title, chips = [], note, pager, children }) => (
         </div>
         {children}
         {pager && (
-            <div className="p-4 border-t border-slate-100">
+            <div className="px-1 py-1">
                 <Pager page={pager.page} total={pager.total} onChange={pager.onChange} />
             </div>
         )}
@@ -402,8 +433,8 @@ export const LedgerTable = ({ columns, rows, loading, emptyText }) => {
     const [c0, c1, ...rest] = columns;
     return (
         <>
-            <div className="hidden md:block overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200">
+            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-xs divide-y divide-slate-200 [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                     <thead className="bg-slate-50">
                         <tr>
                             {columns.map((c) => (
@@ -415,9 +446,9 @@ export const LedgerTable = ({ columns, rows, loading, emptyText }) => {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                         {rows.map((r) => (
-                            <tr key={r.key} className="hover:bg-brand-50/40 transition-colors align-top">
+                            <tr key={r.key} className="hover:bg-brand-50/40 transition-colors">
                                 {columns.map((c) => (
-                                    <td key={c.key} className="px-4 py-3 whitespace-nowrap text-sm">
+                                    <td key={c.key} className="px-4 py-3 whitespace-nowrap text-xs">
                                         <div className={c.cls || 'text-slate-600'}>{c.cell(r)}</div>
                                     </td>
                                 ))}
@@ -427,7 +458,7 @@ export const LedgerTable = ({ columns, rows, loading, emptyText }) => {
                 </table>
             </div>
 
-            <ul className="md:hidden divide-y divide-slate-100">
+            <ul className="hidden divide-y divide-slate-100">
                 {rows.map((r) => (
                     <li key={r.key} className="p-4">
                         <div className="flex items-start justify-between gap-3">

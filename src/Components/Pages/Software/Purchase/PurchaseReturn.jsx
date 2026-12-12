@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { FaChevronDown, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaChevronDown, FaFilter, FaRedo, FaClock, FaEye, FaEdit, FaTrash, FaCheck } from 'react-icons/fa';
 import useCan from '../../../../hooks/useCan';
-import { DateInput, ComboBox, PopStyle } from '../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from './PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from './PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -78,6 +78,114 @@ const QtyBox = ({ title, titleCls, info, totalCls }) => (
         </div>
     </div>
 );
+
+const num = (v) => Number(v) || 0;
+
+const splitQty = (total, perUnit, perSub, parentMode) => {
+    if (perUnit > 0) {
+        const u = Math.floor(total / perUnit);
+        let rest = total - u * perUnit;
+        let s = 0;
+        if (parentMode && perSub > 0) {
+            s = Math.floor(rest / perSub);
+            rest -= s * perSub;
+        }
+        return [u, s, Math.round(rest * 100) / 100];
+    }
+    return [0, 0, total];
+};
+
+const getPerUnit = (src, ret) => {
+    const perSub = num(src?.pcsPerSub);
+    if (num(src?.pcsPerUnit) > 0) return num(src.pcsPerUnit);
+    const list = [
+        [src?.unitQty, src?.subQty, src?.pcsQty, src?.totalPcs ?? src?.totalQty],
+        [src?.freeUnitQty, src?.freeSubQty, src?.freePcsQty, src?.freeTotalQty],
+        ...ret,
+    ];
+    const found = list.find((q) => num(q[0]) > 0 && num(q[3]) > 0);
+    return found ? (num(found[3]) - num(found[2]) - num(found[1]) * perSub) / num(found[0]) : 0;
+};
+
+const buildRetQty = (retItems, retFreeItems, order) => {
+    const make = (it, sourceItems, isOther) => {
+        const src = (sourceItems || []).find((s) => s.productId === it.productId);
+        const first = [it.returnUnitQty, it.returnSubQty, it.returnPcsQty, it.returnTotalQty].map(num);
+        const second = [it.returnFreeUnitQty, it.returnFreeSubQty, it.returnFreePcsQty, it.returnFreeTotalQty].map(num);
+        const zero = [0, 0, 0, 0];
+        const main = isOther ? zero : first;
+        const free = isOther ? zero : second;
+        const other = isOther ? first : zero;
+        const all = main[3] + free[3] + other[3];
+        const parentMode = src?.parentMode === true;
+        const perUnit = getPerUnit(src, isOther ? [first] : [first, second]);
+        return {
+            main,
+            free,
+            other,
+            total: [...splitQty(all, perUnit, num(src?.pcsPerSub), parentMode), all],
+            unit: src?.unit,
+            subUnit: src?.subUnit,
+            parentMode,
+        };
+    };
+    return [
+        ...retItems.map((it) => make(it, order.items, false)),
+        ...retFreeItems.map((it) => make(it, order.freeItems, true)),
+    ].filter((q) => q.total[3] > 0);
+};
+
+const TONES = {
+    orange: { l: 'text-orange-500', v: 'text-orange-600', c: 'bg-orange-50 text-orange-600' },
+    emerald: { l: 'text-emerald-500', v: 'text-emerald-700', c: 'bg-emerald-50 text-emerald-600' },
+    amber: { l: 'text-amber-500', v: 'text-amber-700', c: 'bg-amber-50 text-amber-600' },
+    violet: { l: 'text-violet-500', v: 'text-violet-700', c: 'bg-violet-50 text-violet-600' },
+};
+
+const qtyText = (q, unit, subUnit, parentMode) => {
+    const [u, s, p] = q;
+    const parts = [];
+    if (u > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && s > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (p > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
+const QtyLine = ({ label, tone, q, unit, subUnit, parentMode, showLabel = true }) => {
+    const c = TONES[tone];
+    return (
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+            {showLabel && <span className={`text-[9px] font-extrabold uppercase ${c.l}`}>{label}</span>}
+            <span className={`text-[11px] font-bold ${c.v}`}>{qtyText(q, unit, subUnit, parentMode)}</span>
+            <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${c.c}`}>({fmt(q[3])})</span>
+        </div>
+    );
+};
+
+const QtyCell = ({ rows, isTotal = false }) => {
+    if (!rows.length) return <span className="text-slate-400">0 Pcs</span>;
+    return (
+        <div className="divide-y divide-slate-100">
+            {rows.map((q, i) => {
+                const count = [q.main, q.free, q.other].filter((x) => x[3] > 0).length;
+                const qp = { unit: q.unit, subUnit: q.subUnit, parentMode: q.parentMode };
+                return (
+                    <div key={i} className="flex flex-col items-center justify-center gap-1 py-1" style={{ minHeight: count * 22 }}>
+                        {isTotal ? (
+                            <QtyLine label="Total" tone="violet" q={q.total} showLabel={false} {...qp} />
+                        ) : (
+                            <>
+                                {q.main[3] > 0 && <QtyLine label="Main" tone="orange" q={q.main} showLabel={count > 1} {...qp} />}
+                                {q.free[3] > 0 && <QtyLine label="Free" tone="emerald" q={q.free} {...qp} />}
+                                {q.other[3] > 0 && <QtyLine label="O. Free" tone="amber" q={q.other} {...qp} />}
+                            </>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+};
 
 const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     const [open, setOpen] = useState(false);
@@ -229,6 +337,7 @@ const PurchaseReturn = () => {
                         retLines,
                         freeLines,
                         otherLines,
+                        qtyRows: buildRetQty(retItems, retFreeItems, order),
                         sumSubQty,
                         sumFreeSubQty,
                         sumOtherFreeSubQty,
@@ -402,10 +511,12 @@ const PurchaseReturn = () => {
     };
 
     const menuItems = (item) => [
-        { label: 'Approval', tone: 'success', hidden: item.status === 'Approved', onClick: () => handleApprove(item) },
-        { label: 'View Return', onClick: () => handleViewReturn(item) },
-        { label: 'Edit Return', tone: 'brand', onClick: () => handleEditReturn(item) },
-        { label: 'Delete', tone: 'danger', onClick: () => handleDeleteReturn(item) },
+        ...(item.status !== 'Approved'
+            ? [{ label: 'Approval', icon: <FaCheck size={12} />, tone: 'emerald', onClick: () => handleApprove(item) }]
+            : []),
+        { label: 'View Details', icon: <FaEye size={12} />, tone: 'emerald', onClick: () => handleViewReturn(item) },
+        { label: 'Edit', icon: <FaEdit size={12} />, onClick: () => handleEditReturn(item) },
+        { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDeleteReturn(item) },
     ];
 
     const filteredReturns = returns.filter((item) => {
@@ -494,7 +605,7 @@ const PurchaseReturn = () => {
             type="button"
             onClick={() => handleSelectInvoice(item.invoiceNo)}
             title="Click to mark all returns of this invoice"
-            className={`font-bold px-2 py-1 rounded-lg text-sm cursor-pointer ${selectedInvoices.includes(item.invoiceNo) ? 'bg-amber-500 text-white' : 'text-brand-700 hover:bg-brand-50'
+            className={`font-semibold px-2 py-1 rounded-lg text-xs cursor-pointer ${selectedInvoices.includes(item.invoiceNo) ? 'bg-amber-500 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'
                 }`}
         >
             {item.invoiceNo}
@@ -516,24 +627,24 @@ const PurchaseReturn = () => {
     const lblCls = 'block text-[10px] uppercase text-slate-400 font-bold mb-0.5';
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Purchase Return</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Manage and track all purchase return records</p>
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Purchase Return</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Manage and track all purchase return records</p>
                     </div>
                     <button
                         type="button"
                         onClick={() => (canAdd ? navigate('/purchase') : denyMsg('Add'))}
-                        className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 w-full sm:w-auto cursor-pointer"
+                        className="h-11 px-5 inline-flex items-center justify-center rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 w-full sm:w-auto cursor-pointer"
                     >
                         New Return
                     </button>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -561,7 +672,7 @@ const PurchaseReturn = () => {
                     </div>
 
                     <div className={`${filtersOpen ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -640,18 +751,18 @@ const PurchaseReturn = () => {
                         </div>
                     </div>
                     <div className={`${isSummaryOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3`}>
-                        <QtyBox title="Return Quantity" titleCls="text-orange-600" totalCls="text-brand-700" info={qtyInfo} />
-                        <QtyBox title="Return Free Quantity" titleCls="text-emerald-600" totalCls="text-emerald-700" info={freeInfo} />
-                        <QtyBox title="Others Free Product" titleCls="text-amber-600" totalCls="text-amber-700" info={othersInfo} />
+                        <QtyBox title="Ret Qty" titleCls="text-orange-600" totalCls="text-brand-700" info={qtyInfo} />
+                        <QtyBox title="Ret Free Qty" titleCls="text-emerald-600" totalCls="text-emerald-700" info={freeInfo} />
+                        <QtyBox title="O. Free" titleCls="text-amber-600" totalCls="text-amber-700" info={othersInfo} />
                         <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-                            <div className="text-[10px] font-bold uppercase text-rose-600">Return Amount</div>
+                            <div className="text-[10px] font-bold uppercase text-rose-600">Ret Amt</div>
                             <div className="text-lg font-bold text-rose-600 mt-0.5">৳{fmt(sumAmount)}</div>
                         </div>
                     </div>
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     {loading ? (
                         <ListSkeleton />
                     ) : filteredReturns.length === 0 ? (
@@ -659,7 +770,7 @@ const PurchaseReturn = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentReturns.map((item, index) => {
                                     const sel = selectedIds.includes(item.returnId);
                                     const invSel = selectedInvoices.includes(item.invoiceNo);
@@ -724,8 +835,8 @@ const PurchaseReturn = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1100px] text-left text-xs">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="w-10 px-3 py-3 text-center">
@@ -734,10 +845,9 @@ const PurchaseReturn = () => {
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Return Qty</th>
-                                            <th className="px-3 py-3">Return Free Qty</th>
-                                            <th className="px-3 py-3">Others Free</th>
-                                            <th className="px-3 py-3">Amount</th>
+                                            <th className="px-3 py-3">Qty</th>
+                                            <th className="px-3 py-3">Total Qty</th>
+                                            <th className="px-3 py-3">Amt</th>
                                             <th className="px-3 py-3">Status</th>
                                             <th className="px-3 py-3 text-center">Action</th>
                                         </tr>
@@ -753,16 +863,20 @@ const PurchaseReturn = () => {
                                                     <td className="px-3 py-3 text-center">
                                                         <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item.returnId)} aria-label="Select row" className="w-4 h-4 accent-brand-600 cursor-pointer" />
                                                     </td>
-                                                    <td className="px-3 py-3 font-medium text-slate-600">{item.returnDate || 'N/A'}</td>
+                                                    <td className="px-3 py-3">
+                                                        <div className="flex items-center justify-center gap-1 text-[11px] text-orange-600 font-semibold">
+                                                            <FaClock className="text-orange-500" size={10} />
+                                                            {item.returnDate || 'N/A'}
+                                                        </div>
+                                                    </td>
                                                     <td className="px-3 py-3"><InvoiceBtn item={item} /></td>
                                                     <td className="px-3 py-3 font-bold text-slate-800">
                                                         {item.company}
                                                         {item.companyContact && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {item.companyContact}</div>}
                                                     </td>
-                                                    <td className="px-3 py-3 font-semibold text-orange-600">{renderLines(item.retLines, item.totalReturnPcs, 'text-brand-700')}</td>
-                                                    <td className="px-3 py-3 font-semibold text-emerald-600">{renderLines(item.freeLines, item.totalReturnFreeQty, 'text-emerald-700')}</td>
-                                                    <td className="px-3 py-3 font-semibold text-amber-600">{renderLines(item.otherLines, item.totalReturnFreeItemsQty, 'text-amber-700')}</td>
-                                                    <td className="px-3 py-3 font-bold text-orange-600 whitespace-nowrap">৳{Number(item.totalReturnAmount).toFixed(2)}</td>
+                                                    <td className="px-3 py-3"><QtyCell rows={item.qtyRows} /></td>
+                                                    <td className="px-3 py-3"><QtyCell rows={item.qtyRows} isTotal /></td>
+                                                    <td className="px-3 py-3 font-bold text-orange-600 whitespace-nowrap">৳{fmt(item.totalReturnAmount)}</td>
                                                     <td className="px-3 py-3">{statusPill(item.status)}</td>
                                                     <td className="px-3 py-3 text-center"><RowMenu items={menuItems(item)} /></td>
                                                 </tr>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes, FaFilter, FaRedo, FaBell } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes, FaFilter, FaRedo, FaBell, FaBoxes } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
 import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
 import { labelCls } from '../../Purchase/PurchaseUi';
@@ -185,7 +185,7 @@ const getOrigQty = (b) => {
 };
 
 const QtyLine = ({ label, text, total, lbl, chip }) => (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center justify-center gap-2">
         <span className={`w-9 text-[9px] font-extrabold uppercase tracking-wide ${lbl}`}>{label}</span>
         <span className="text-[12px] font-semibold text-gray-700">{text}</span>
         {text !== `${fmt(total)} pcs` && (
@@ -197,7 +197,7 @@ const QtyLine = ({ label, text, total, lbl, chip }) => (
 const QtyCell = ({ b }) => {
     const q = getOrigQty(b);
     return (
-        <div className="flex flex-col gap-1 min-w-0 md:min-w-[170px]">
+        <div className="flex flex-col items-center gap-1 min-w-0">
             {q.main && (
                 <QtyLine
                     label="Main"
@@ -253,7 +253,7 @@ const AvailCell = ({ b }) => {
     const q = getAvailQty(b);
     const totalColor = q.total > 0 ? 'text-emerald-600' : 'text-red-600';
     const line = (label, item, lbl, chip) => (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-center gap-2">
             <span className={`w-9 text-[9px] font-extrabold uppercase tracking-wide ${lbl}`}>{label}</span>
             <span className={`text-[12px] font-semibold ${item.total > 0 ? 'text-gray-700' : 'text-red-500'}`}>{item.text}</span>
             {item.text !== `${fmt(item.total)} pcs` && (
@@ -262,7 +262,7 @@ const AvailCell = ({ b }) => {
         </div>
     );
     return (
-        <div className="flex flex-col gap-1 min-w-0 md:min-w-[170px]">
+        <div className="flex flex-col items-center gap-1 min-w-0">
             {q.main && line('Main', q.main, 'text-indigo-500', 'bg-indigo-50 border-indigo-200 text-indigo-600')}
             {q.free && line(
                 'Free',
@@ -1287,14 +1287,14 @@ const StockBatch = () => {
                 </div>
             )}
             {(
-                <div className="min-h-screen p-3 sm:p-5 md:p-8">
+                <div className="min-h-screen p-2 sm:p-3 md:p-4">
                     <PopStyle />
-                    <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
+                    <div className="max-w-[1600px] mx-auto space-y-4">
 
                         {/* Header + totals */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
                             <div className="flex items-center justify-between gap-3">
-                                <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Batch</h2>
+                                <h2 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Stock Batch</h2>
                                 <button
                                     type="button"
                                     onClick={openHistory}
@@ -1313,7 +1313,7 @@ const StockBatch = () => {
                         </div>
 
                         {/* Filter */}
-                        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                             <div className="flex items-center justify-between gap-2">
                                 <button
                                     type="button"
@@ -1323,20 +1323,20 @@ const StockBatch = () => {
                                 >
                                     <FaFilter className="text-brand-600" size={13} /> Filter & Search
                                     {activeCount > 0 && (
-                                        <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                                        <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                                     )}
                                     <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                                 </button>
                                 <button
                                     type="button"
                                     onClick={handleClearFilters}
-                                    className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                    className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                                 >
-                                    <FaRedo size={11} /> Clear all
+                                    <FaRedo size={11} /> Clear
                                 </button>
                             </div>
 
-                            <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                            <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                                 <div>
                                     <span className={labelCls}>Start Date</span>
                                     <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -1422,13 +1422,13 @@ const StockBatch = () => {
                         </div>
 
                         {/* List card */}
-                        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3 px-1.5 pt-1 sm:p-0">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3 px-1.5 pt-1.5 sm:p-0">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <div className="w-full flex items-center justify-between gap-2 sm:w-auto sm:justify-start">
                                         <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                            <h3 className="text-base sm:text-lg font-bold text-slate-800">Batch Directory</h3>
-                                            <span className="px-3 py-1 bg-brand-50 border border-brand-100 text-brand-700 font-semibold text-xs rounded-full">
+                                            <h3 className="text-base font-semibold text-slate-800">Batch Directory</h3>
+                                            <span className="px-2 sm:px-3 py-0.5 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full">
                                                 {orders.length} orders / {orders.reduce((s, o) => s + o.rows.length, 0)} batches
                                             </span>
                                         </div>
@@ -1478,7 +1478,7 @@ const StockBatch = () => {
                                     <div className="text-slate-500 font-semibold">কোনো stock পাওয়া যায়নি</div>
                                     <div className="text-xs text-slate-400 mt-1">Search বদলে আবার চেষ্টা করুন</div>
                                 </div>
-                            ) : !isDesktop ? (
+                            ) : false ? (
                                 /* ===== Mobile cards ===== */
                                 <div className="space-y-1.5">
                                     {currentOrders.map((order) => {
@@ -1592,8 +1592,8 @@ const StockBatch = () => {
                                 </div>
                             ) : (
                                 /* ===== Desktop table ===== */
-                                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                                    <table className="w-full min-w-[1000px] text-left border-collapse">
+                                <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                    <table className="w-full border-collapse text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_.border-dashed]:!justify-center [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                         <thead>
                                             <tr className="bg-slate-50 text-slate-600 text-xs font-semibold whitespace-nowrap">
                                                 <th className="py-3 px-3">Date</th>
@@ -1618,7 +1618,10 @@ const StockBatch = () => {
                                                                 <span>Received: {order.receiveDate || 'N/A'}</span>
                                                             </div>
                                                         </td>
-                                                        <td className="py-3 px-3 text-sm font-bold text-slate-800 whitespace-nowrap">{order.company}{order.companyContact ? ` (${order.companyContact})` : ''}</td>
+                                                        <td className="py-3 px-3 whitespace-nowrap">
+                                                            <div className="text-sm font-bold text-slate-800">{order.company}</div>
+                                                            {order.companyContact && <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {order.companyContact}</div>}
+                                                        </td>
                                                         <td className="py-3 px-3 whitespace-nowrap">
                                                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-600 text-white text-xs font-semibold">
                                                                 {order.rows.length} product <SpChevron open={isOpen} />
@@ -1644,7 +1647,10 @@ const StockBatch = () => {
                                                                 className={`${highlight[b._id] ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : 'bg-white hover:bg-slate-50/70'} border-l-4 border-brand-200 text-sm text-slate-700 transition-colors`}
                                                             >
                                                                 <td className="py-2.5 px-3"></td>
-                                                                <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{b.company}{b.companyContact ? ` (${b.companyContact})` : ''}</td>
+                                                                <td className="py-2.5 px-3 whitespace-nowrap">
+                                                                    <div className="text-slate-600">{b.company}</div>
+                                                                    {b.companyContact && <div className="text-[11px] text-slate-400 mt-0.5">📞 {b.companyContact}</div>}
+                                                                </td>
                                                                 <td className="py-2.5 px-3 font-semibold text-slate-800">
                                                                     <div className="flex flex-wrap items-center gap-2">
                                                                         <span>{b.productName}</span>

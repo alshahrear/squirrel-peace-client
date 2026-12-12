@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FaFilter, FaRedo, FaChevronDown } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaChevronDown, FaEye, FaEdit, FaTrash, FaCheck } from 'react-icons/fa';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import useCan from '../../../../../hooks/useCan';
-import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
-import { fmt, inputCls, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
+import { DateInput, ComboBox, PopStyle, RowMenu } from '../../Product/ProductUi';
+import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -402,10 +402,12 @@ const DamageReturnInvoice = () => {
         const autoAdj = item.isFromPurchase && Number(item.damageAdjustmentAmount) > 0;
         const approved = (item.isFromPurchase ? item.damageStatus : item.status) === 'Approved';
         return [
-            { label: 'View', onClick: () => handleViewDetails(item._id) },
-            { label: 'Approval', tone: 'success', hidden: autoAdj || approved, onClick: () => handleApprove(item) },
-            { label: 'Edit', tone: 'brand', onClick: () => handleEdit(item) },
-            { label: 'Delete', tone: 'danger', onClick: () => handleDelete(item) },
+            { label: 'View', icon: <FaEye size={12} />, tone: 'emerald', onClick: () => handleViewDetails(item._id) },
+            ...(autoAdj || approved
+                ? []
+                : [{ label: 'Approval', icon: <FaCheck size={12} />, tone: 'emerald', onClick: () => handleApprove(item) }]),
+            { label: 'Edit', icon: <FaEdit size={12} />, onClick: () => handleEdit(item) },
+            { label: 'Delete', icon: <FaTrash size={12} />, tone: 'rose', onClick: () => handleDelete(item) },
         ];
     };
 
@@ -427,7 +429,7 @@ const DamageReturnInvoice = () => {
                         </span>
                     </div>
                 ) : (
-                    <Pill tone="slate">Not Received</Pill>
+                    <Pill tone="slate">Not Rec</Pill>
                 ))}
         </div>
     );
@@ -438,12 +440,9 @@ const DamageReturnInvoice = () => {
         const st = costStatus(cost.diff);
         return (
             <button type="button" onClick={() => openCostModal(item)} className="inline-flex items-center gap-1.5 cursor-pointer">
-                <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold ${st.box}`}>
+                <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold hover:shadow-md transition-shadow ${st.box}`}>
                     {fmt(Math.abs(cost.diff))}
                     <span className={`ml-1 px-1.5 rounded-full text-[9px] ${st.tag}`}>{st.label}</span>
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-[10px] font-bold">
-                    🧮 Details
                 </span>
             </button>
         );
@@ -483,12 +482,12 @@ const DamageReturnInvoice = () => {
     const th = 'py-2.5 px-3';
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Damage Return Invoice</h1>
-                    <p className="text-sm text-slate-500 mt-0.5">Damage products returned to company</p>
+                    <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Damage Return Invoice</h1>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Damage products returned to company</p>
                 </div>
 
                 {/* Filter */}
@@ -516,7 +515,7 @@ const DamageReturnInvoice = () => {
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={(e) => setFilter(e.target.name, e.target.value)} placeholder="Start date" />
@@ -574,7 +573,7 @@ const DamageReturnInvoice = () => {
                 <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 sm:px-0">
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
-                            <h3 className="text-base sm:text-lg font-bold text-slate-800">Return Directory</h3>
+                            <h3 className="text-sm sm:text-lg font-bold text-slate-800">Return Directory</h3>
                             <Pill tone={isSelectionMode ? 'rose' : 'brand'}>
                                 {isSelectionMode ? `${selectedRows.length} selected` : `${filteredReturns.length} invoices`}
                             </Pill>
@@ -600,7 +599,7 @@ const DamageReturnInvoice = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentItems.map((item, index) => {
                                     const sel = selectedIds.includes(item._id);
                                     const hl = highlightId === String(item._id);
@@ -644,8 +643,8 @@ const DamageReturnInvoice = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1000px] text-left text-xs">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 uppercase tracking-wide">
                                         <tr>
                                             <th className="w-10 px-3 py-3 text-center">

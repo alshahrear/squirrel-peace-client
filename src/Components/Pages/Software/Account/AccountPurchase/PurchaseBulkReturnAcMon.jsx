@@ -127,6 +127,7 @@ const PurchaseBulkReturnAcMon = () => {
     const [refreshing, setRefreshing] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
@@ -181,6 +182,7 @@ const PurchaseBulkReturnAcMon = () => {
     };
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
         setCurrentPage(1);
     };
     const activeCount = Object.values(filters).filter(Boolean).length;
@@ -310,14 +312,16 @@ const PurchaseBulkReturnAcMon = () => {
         });
     }, [payments, filters]);
 
-    const totalReceived = useMemo(() => filtered.reduce((s, p) => s + p.paid, 0), [filtered]);
-    const totalProfit = useMemo(() => r2(filtered.reduce((s, p) => s + p.profit, 0)), [filtered]);
-    const totalEffect = useMemo(() => filtered.reduce((s, p) => s + p.total, 0), [filtered]);
-    const totalReturnAmt = useMemo(() => filtered.reduce((s, p) => s + p.returnAmount, 0), [filtered]);
+    const selectedRows = filtered.filter((p) => selectedIds.includes(p._id));
+    const isSelectionMode = selectedRows.length > 0;
+    const summaryRows = isSelectionMode ? selectedRows : filtered;
+    const totalReceived = summaryRows.reduce((s, p) => s + p.paid, 0);
+    const totalProfit = r2(summaryRows.reduce((s, p) => s + p.profit, 0));
+    const totalEffect = summaryRows.reduce((s, p) => s + p.total, 0);
 
     const breakdownSections = useMemo(() => {
         const groups = { Cash: {}, 'Mobile Banking': {}, Bank: {} };
-        filtered.forEach((p) => {
+        summaryRows.forEach((p) => {
             const group = groups[p.method] ? p.method : 'Cash';
             const key = `${p.accName}||${p.accNumber}||${p.accBranch}`;
             if (!groups[group][key]) {
@@ -338,7 +342,7 @@ const PurchaseBulkReturnAcMon = () => {
                 profit: r2(items.reduce((s, i) => s + i.profit, 0)),
             };
         });
-    }, [filtered]);
+    }, [summaryRows]);
 
     const openBreakdown = () => {
         setShowBreakdown(true);
@@ -353,6 +357,14 @@ const PurchaseBulkReturnAcMon = () => {
     const safePage = Math.min(currentPage, totalPages);
     const start = (safePage - 1) * itemsPerPage;
     const current = filtered.slice(start, start + itemsPerPage);
+    const isAllSelected = current.length > 0 && current.every((p) => selectedIds.includes(p._id));
+    const handleSelectAll = () => {
+        const ids = current.map((p) => p._id);
+        if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+        else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
+    };
+    const handleSelectRow = (id) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
@@ -376,7 +388,7 @@ const PurchaseBulkReturnAcMon = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             {/* Breakdown Modal */}
             {showBreakdown && (
                 <div
@@ -493,7 +505,7 @@ const PurchaseBulkReturnAcMon = () => {
                             <FaUndoAlt size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-sm sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Bulk Return Monitor</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Purchase Bulk Return Monitor</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Bulk return payment (profit / loss সহ) এর কারণে account এ আসা টাকার হিসাব
                             </p>
@@ -610,13 +622,18 @@ const PurchaseBulkReturnAcMon = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800">Bulk Return Records</h2>
                         <span className="bg-brand-50 text-brand-700 px-3 py-0.5 rounded-full text-xs font-semibold">
                             {filtered.length} of {payments.length}
                         </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span
+                                className={`px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}
+                            >
+                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                            </span>
                             <span className="bg-emerald-50 text-emerald-700 px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap">
                                 <span className="sm:hidden">Recv: </span>
                                 <span className="hidden sm:inline">Received: </span>
@@ -639,10 +656,19 @@ const PurchaseBulkReturnAcMon = () => {
                                 {totalEffect < 0 ? '-' : ''}৳{fmt(Math.abs(totalEffect))}
                             </span>
                         </div>
+                        {isSelectionMode && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedIds([])}
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                                Clear Selection ({selectedRows.length})
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={openBreakdown}
-                            className="ml-auto h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer"
+                            className={`${isSelectionMode ? '' : 'ml-auto '}shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold cursor-pointer`}
                         >
                             <FiPieChart className="w-3.5 h-3.5" />
                             Breakdown
@@ -660,7 +686,7 @@ const PurchaseBulkReturnAcMon = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((p) => (
                                     <div key={p._id} className="relative rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 py-1.5 shadow-sm">
                                         <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${p.total < 0 ? 'bg-rose-500' : 'bg-emerald-500'}`} />
@@ -724,11 +750,20 @@ const PurchaseBulkReturnAcMon = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1050px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3">#</th>
+                                            <th className="px-3 py-3 w-10 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isAllSelected}
+                                                    onChange={handleSelectAll}
+                                                    aria-label="Select all"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Invoice</th>
                                             <th className="px-3 py-3">Company</th>
@@ -741,8 +776,17 @@ const PurchaseBulkReturnAcMon = () => {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((p, i) => (
-                                            <tr key={p._id} className="hover:bg-slate-50">
-                                                <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
+                                            <tr key={p._id} className={selectedIds.includes(p._id) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(p._id)}
+                                                        onChange={() => handleSelectRow(p._id)}
+                                                        aria-label="Select"
+                                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                 <td className="px-3 py-3 whitespace-nowrap">
                                                     <div className="text-xs font-medium text-slate-600">{p.returnDate || formatTime(p.filterDate)}</div>
                                                     {p.editedAt && (

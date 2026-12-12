@@ -537,7 +537,7 @@ const User = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             {/* User limit over modal */}
             {overBy > 0 && showLimitModal && !loading && (
                 <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/60 p-4">
@@ -667,17 +667,22 @@ const User = () => {
                 </div>
             )}
 
-            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Title + Add */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <h2 className="text-xl sm:text-2xl font-bold text-slate-800">User Management</h2>
-                        <p className="text-slate-500 text-xs sm:text-sm mt-1">Manage all registered users and permissions in the system</p>
-                        <span
-                            className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-bold ${limitReached ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}
-                        >
-                            Users: {usedSlots} / {userLimit} (including you){usedSlots > userLimit ? ' - over limit, delete some users' : ''}
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaUsers size={15} />
                         </span>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">User Management</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Manage all registered users and permissions in the system</p>
+                            <span
+                                className={`inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold ${limitReached ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}
+                            >
+                                Users: {usedSlots} / {userLimit} (including you){usedSlots > userLimit ? ' - over limit, delete some users' : ''}
+                            </span>
+                        </div>
                     </div>
 
                     <button
@@ -694,7 +699,7 @@ const User = () => {
                             }
                             setShowForm(!showForm);
                         }}
-                        className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 min-h-[44px] w-full sm:w-auto cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-2"
+                        className={`inline-flex items-center justify-center gap-2 px-5 min-h-[44px] w-full sm:w-auto whitespace-nowrap text-sm font-semibold rounded-xl cursor-pointer text-white ${showForm ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-600 hover:bg-brand-700'}`}
                     >
                         {showForm ? (<><FaTimes size={13} /> Close Form</>) : (<><FaPlus size={13} /> Add New User</>)}
                     </button>
@@ -721,9 +726,9 @@ const User = () => {
                 )}
 
                 {/* Directory */}
-                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-6 space-y-3 sm:space-y-4 scroll-mt-20">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3 scroll-mt-20">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h3 className="text-base font-semibold text-slate-800 flex items-center gap-2">
                             <FaUsers className="text-brand-600" /> Users Directory
                         </h3>
                         <span className="px-3 py-1 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full w-fit">
@@ -732,7 +737,7 @@ const User = () => {
                     </div>
 
                     {/* Filters */}
-                    <div className="rounded-2xl border border-slate-200 p-3 sm:p-4 bg-slate-50/60">
+                    <div className="rounded-2xl border border-slate-200 p-3 sm:p-4 bg-white">
                         <div className="flex justify-between items-center gap-2">
                             <button
                                 type="button"
@@ -752,7 +757,7 @@ const User = () => {
                             </button>
                         </div>
 
-                        <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-3`}>
+                        <div className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                             <div className="relative" ref={nameFilterRef}>
                                 <label className="block text-slate-600 text-xs font-medium mb-1">Name</label>
                                 <div className="relative">
@@ -1142,7 +1147,7 @@ const User = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentUsers.length === 0 && (
                                     <div className="text-center py-12 text-slate-400">
                                         <FaUsers size={32} className="mx-auto mb-2 text-slate-300" />
@@ -1240,12 +1245,12 @@ const User = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200">
-                                <table className="w-full min-w-[960px] text-left border-collapse">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs border-collapse [&_td]:!align-middle [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead>
                                         <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
                                             {selectMode && <th className="py-3 px-4"></th>}
-                                            <th className="py-3 px-4">#</th>
+                                            <th className="py-3 px-4 hidden md:table-cell">#</th>
                                             <th className="py-3 px-4">Name</th>
                                             <th className="py-3 px-4">Email</th>
                                             <th className="py-3 px-4">Phone</th>
@@ -1257,7 +1262,7 @@ const User = () => {
                                             <th className="py-3 px-4 text-center">Action</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                                    <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                                         {currentUsers.length === 0 && (
                                             <tr>
                                                 <td colSpan={selectMode ? 11 : 10} className="py-14 text-center text-slate-400 font-medium">
@@ -1277,7 +1282,7 @@ const User = () => {
                                                         />
                                                     </td>
                                                 )}
-                                                <td className="py-3 px-4 text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                                <td className="py-3 px-4 text-slate-400 hidden md:table-cell">{indexOfFirstItem + index + 1}</td>
                                                 <td className="py-3 px-4 font-bold text-slate-800">{user.name}</td>
                                                 <td className="py-3 px-4 text-slate-600">{user.email}</td>
                                                 <td className="py-3 px-4 text-slate-600">{user.phone || 'N/A'}</td>
@@ -1292,7 +1297,7 @@ const User = () => {
                                         {clientUser && !clientUser.isStaff && (
                                             <tr className="bg-amber-50 border-t-2 border-amber-300">
                                                 {selectMode && <td className="py-3 px-4"></td>}
-                                                <td className="py-3 px-4 font-bold text-amber-500">★</td>
+                                                <td className="py-3 px-4 font-bold text-amber-500 hidden md:table-cell">★</td>
                                                 <td className="py-3 px-4 font-extrabold text-amber-900">👑 {clientUser.name}</td>
                                                 <td className="py-3 px-4 text-amber-900/80">{clientUser.email}</td>
                                                 <td className="py-3 px-4 text-amber-900/80">{clientUser.phone || 'N/A'}</td>

@@ -262,7 +262,7 @@ const Customers = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             {addressModal && (
                 <div
@@ -305,14 +305,19 @@ const Customers = () => {
                     </div>
                 </div>
             )}
-            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Customer Management</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">
-                            Manage your customer contacts, balances, and details efficiently.
-                        </p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaStore size={15} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Customer Management</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
+                                Manage your customer contacts, balances, and details efficiently.
+                            </p>
+                        </div>
                     </div>
                     <button
                         type="button"
@@ -321,7 +326,7 @@ const Customers = () => {
                             setEditingCustomer(null);
                             setIsFormOpen(!isFormOpen);
                         }}
-                        className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-5 rounded-full text-white text-sm font-semibold cursor-pointer ${isFormOpen ? 'bg-slate-600 hover:bg-slate-700' : 'bg-brand-600'
+                        className={`inline-flex items-center justify-center gap-2 px-5 min-h-[44px] w-full sm:w-auto whitespace-nowrap text-sm font-semibold rounded-xl cursor-pointer text-white ${isFormOpen ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-600 hover:bg-brand-700'
                             }`}
                     >
                         {isFormOpen ? <><FaMinus size={12} /> Close Form</> : <><FaPlus size={12} /> Add New Customer</>}
@@ -350,17 +355,17 @@ const Customers = () => {
                 )}
 
                 {/* Filters */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
-                            <FaFilter className="text-brand-600" /> Filter & Search
+                            <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeFilterCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">
                                     {activeFilterCount}
                                 </span>
                             )}
@@ -371,14 +376,14 @@ const Customers = () => {
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 px-3 rounded-full font-semibold cursor-pointer"
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         >
-                            <FaRedo size={10} /> Clear All
+                            <FaRedo size={11} /> Clear
                         </button>
                     </div>
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Start Date</span>
                                 <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -439,10 +444,10 @@ const Customers = () => {
                 </div>
 
                 {/* List */}
-                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                    <div className="px-4 py-3 sm:px-5 border-b border-slate-200 flex flex-wrap gap-2 justify-between items-center">
+                <div ref={tableSectionRef} className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap gap-2 justify-between items-center px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800">Customer Directory</h2>
-                        <span className="bg-brand-50 text-brand-700 px-3 py-0.5 rounded-full text-xs font-semibold">
+                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold">
                             Showing {filteredCustomers.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredCustomers.length)}` : 0} of {filteredCustomers.length} ({customers.length} total)
                         </span>
                     </div>
@@ -459,7 +464,7 @@ const Customers = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden p-2 space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentCustomers.map((customer) => (
                                     <div
                                         key={customer._id}
@@ -527,8 +532,8 @@ const Customers = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto">
-                                <table className="min-w-full text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50">
                                         <tr>
                                             {['Customer Name', 'Contact Number', 'Contact Name', 'Business No', 'Route', 'Opening Balance', 'Address'].map((h) => (
@@ -579,7 +584,7 @@ const Customers = () => {
                     )}
 
                     {filteredCustomers.length > 0 && (
-                        <div className="px-4 py-3 sm:px-5 bg-slate-50 border-t border-slate-200">
+                        <div className="px-1 py-1">
                             <Pager page={currentPage} total={totalPages} onChange={handlePageChange} />
                         </div>
                     )}

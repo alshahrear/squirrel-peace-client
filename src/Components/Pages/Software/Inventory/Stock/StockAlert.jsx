@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { FaFilter, FaRedo } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaBell } from 'react-icons/fa';
 import { ComboBox, PopStyle } from '../../Product/ProductUi';
 import { fmt, labelCls, Pill, Pager, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
@@ -70,6 +70,37 @@ const QtyBlock = ({ total, info, valueClass = 'text-gray-800', chipClass = 'bg-g
                     ({pcsText})
                 </span>
             ) : null}
+        </div>
+    );
+};
+
+const QtyStack = ({ main, free = 0, info, isTotal = false, out = false }) => {
+    const rows = isTotal
+        ? [{ k: 'total', label: 'Total', v: main, lbl: 'text-violet-500', tone: out ? 'text-rose-600' : 'text-violet-700', chip: out ? 'bg-rose-50 text-rose-600' : 'bg-violet-50 text-violet-600' }]
+        : [
+            { k: 'main', label: 'Main', v: main, lbl: 'text-orange-500', tone: 'text-orange-600', chip: 'bg-orange-50 text-orange-600' },
+            { k: 'free', label: 'Free', v: free, lbl: 'text-emerald-500', tone: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-600' },
+        ].filter((x) => x.v > 0);
+    if (!rows.length) return <span className="text-slate-300 font-bold">{isTotal ? '0 pcs' : '—'}</span>;
+    return (
+        <div className="flex flex-col items-center justify-center gap-1">
+            {rows.map((x) => {
+                const pcsText = `${fmt(x.v)} pcs`;
+                let text = pcsText;
+                if (info && info.per > 1) {
+                    const [u, s, p] = splitQty(x.v, info.per, info.perSub);
+                    const t = fmtQty(u, s, p, info.unit, info.subUnit);
+                    text = t === '—' ? pcsText : t;
+                }
+                const showLabel = !isTotal && (rows.length > 1 || x.k === 'free');
+                return (
+                    <div key={x.k} className="flex items-center justify-center gap-1 whitespace-nowrap">
+                        {showLabel && <span className={`text-[9px] font-extrabold uppercase ${x.lbl}`}>{x.label}</span>}
+                        <span className={`text-[11px] font-bold ${x.tone}`}>{text}</span>
+                        <span className={`rounded-full px-1 py-px text-[10px] font-extrabold ${x.chip}`}>({fmt(x.v)})</span>
+                    </div>
+                );
+            })}
         </div>
     );
 };
@@ -460,17 +491,22 @@ const StockAlert = () => {
     const activeCount = (filters.product ? 1 : 0) + (filters.company ? 1 : 0) + (tab !== 'all' ? 1 : 0);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Alert</h1>
-                    <p className="text-sm text-slate-500 mt-0.5">Products at or below their alert quantity</p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center gap-2.5 sm:gap-3">
+                    <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <FaBell size={15} />
+                    </span>
+                    <div className="min-w-0">
+                        <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Stock Alert</h1>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Products at or below their alert quantity</p>
+                    </div>
                 </div>
 
                 {/* Filter */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -480,20 +516,20 @@ const StockAlert = () => {
                         >
                             <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         >
-                            <FaRedo size={11} /> Clear all
+                            <FaRedo size={11} /> Clear
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Product</span>
                             <ComboBox
@@ -540,9 +576,9 @@ const StockAlert = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1 sm:p-0">
-                        <h3 className="text-base font-bold text-slate-800">Alert List</h3>
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h3 className="text-base font-semibold text-slate-800">Alert List</h3>
                         <Pill tone="brand">{filtered.length} products</Pill>
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                             {tabs.map((t) => (
@@ -567,7 +603,7 @@ const StockAlert = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {currentItems.map((p) => {
                                     const st = STATUS[p.status];
                                     return (
@@ -624,18 +660,17 @@ const StockAlert = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left text-sm">
+                            <div className="block w-full min-w-0 overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide">
                                         <tr>
-                                            <th className="px-3 py-3 w-12">#</th>
+                                            <th className="px-3 py-3 w-12 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Main Qty</th>
-                                            <th className="px-3 py-3">Free Qty</th>
+                                            <th className="px-3 py-3">Qty</th>
                                             <th className="px-3 py-3">Total Qty</th>
                                             <th className="px-3 py-3">Status</th>
-                                            <th className="px-3 py-3 text-right">Stock Value</th>
+                                            <th className="px-3 py-3">Stock Value</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -653,18 +688,10 @@ const StockAlert = () => {
                                                         {p.phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {p.phone}</div>}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <QtyBlock total={p.main} info={p.info} valueClass="text-brand-700" chipClass="bg-brand-50 border-brand-100 text-brand-700" />
+                                                        <QtyStack main={p.main} free={p.free} info={p.info} />
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
-                                                        <QtyBlock total={p.free} info={p.info} valueClass="text-emerald-700" chipClass="bg-emerald-50 border-emerald-100 text-emerald-700" />
-                                                    </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
-                                                        <QtyBlock
-                                                            total={p.total}
-                                                            info={p.info}
-                                                            valueClass={p.total > 0 ? 'text-violet-700' : 'text-rose-600'}
-                                                            chipClass={p.total > 0 ? 'bg-violet-50 border-violet-100 text-violet-700' : 'bg-rose-50 border-rose-200 text-rose-500'}
-                                                        />
+                                                        <QtyStack main={p.total} info={p.info} isTotal out={p.total <= 0} />
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold ${st.badge}`}>
@@ -672,7 +699,7 @@ const StockAlert = () => {
                                                             {st.label}
                                                         </span>
                                                     </td>
-                                                    <td className="px-3 py-3 text-right font-extrabold text-emerald-700 whitespace-nowrap">৳{fmt(p.value)}</td>
+                                                    <td className="px-3 py-3 font-extrabold text-emerald-700 whitespace-nowrap">৳{fmt(p.value)}</td>
                                                 </tr>
                                             );
                                         })}

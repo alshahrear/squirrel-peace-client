@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { FaPlus, FaFilter, FaRedo } from 'react-icons/fa';
+import { FaPlus, FaFilter, FaRedo, FaBalanceScale } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
 import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
 import { fmt, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
@@ -186,26 +186,31 @@ const StockAdjustment = () => {
     const activeCount = ['startDate', 'endDate', 'company', 'invoiceNo'].filter((k) => filters[k]).length;
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <PopStyle />
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Stock Adjustment</h1>
-                        <p className="text-sm text-slate-500 mt-0.5">Track stock In / Out adjustments</p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaBalanceScale size={15} />
+                        </span>
+                        <div className="min-w-0">
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Stock Adjustment</h1>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">Track stock In / Out adjustments</p>
+                        </div>
                     </div>
                     <button
                         type="button"
                         onClick={() => (canAdd ? navigate('/stock-adjustment-form') : showToast('আপনার Add করার অনুমতি নেই!', 'error'))}
-                        className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
+                        className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] w-full sm:w-auto whitespace-nowrap text-sm font-semibold rounded-xl cursor-pointer text-white bg-brand-600 hover:bg-brand-700"
                     >
                         <FaPlus size={12} /> New Adjustment
                     </button>
                 </div>
 
                 {/* Filter */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -215,20 +220,20 @@ const StockAdjustment = () => {
                         >
                             <FaFilter className="text-brand-600" size={13} /> Filter & Search
                             {activeCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-bold">{activeCount}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="h-10 px-3 inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-600 font-medium hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         >
-                            <FaRedo size={11} /> Clear all
+                            <FaRedo size={11} /> Clear
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                    <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                         <div>
                             <span className={labelCls}>Start Date</span>
                             <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
@@ -283,9 +288,9 @@ const StockAdjustment = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1 sm:p-0">
-                        <h3 className="text-base font-bold text-slate-800">Adjustment Directory</h3>
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                        <h3 className="text-base font-semibold text-slate-800">Adjustment Directory</h3>
                         <Pill tone="brand">{filtered.length} of {rows.length}</Pill>
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                             <span className="h-8 min-w-0 px-2.5 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] sm:text-xs font-bold">
@@ -308,7 +313,7 @@ const StockAdjustment = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 {current.map((r) => {
                                     const t = sumRow(r);
                                     return (
@@ -349,8 +354,8 @@ const StockAdjustment = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[760px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide">
                                         <tr>
                                             <th className="px-3 py-3">Date</th>

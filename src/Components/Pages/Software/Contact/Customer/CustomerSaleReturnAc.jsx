@@ -21,7 +21,7 @@ const CustomerSaleReturnAc = ({ rows = [], loading = false }) => {
     return (
         <>
             {/* Mobile compact cards */}
-            <div className="md:hidden p-1.5 space-y-1.5">
+            <div className="hidden p-1.5 space-y-1.5">
                 {loading ? (
                     <div className="py-8 text-center text-xs text-gray-400">Loading...</div>
                 ) : rows.length === 0 ? (
@@ -105,18 +105,18 @@ const CustomerSaleReturnAc = ({ rows = [], loading = false }) => {
             </div>
 
             {/* Desktop table */}
-            <div className="hidden md:block overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
+            <div className="block w-full min-w-0 overflow-x-auto">
+                <table className="w-full text-left text-xs divide-y divide-slate-200 [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:whitespace-nowrap [&_th]:!text-xs [&_td]:!text-xs [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                     <thead className="bg-gray-50">
                         <tr>
                             <th className={TH}>Date</th>
                             <th className={TH}>Invoice</th>
-                            <th className={TH}>Payment Method</th>
-                            <th className={TH}>Payment Account</th>
-                            <th className={TH}>Return Amount</th>
-                            <th className={TH}>Return Paid Amount</th>
-                            <th className={TH}>Return Pay Amount</th>
-                            <th className={TH}>Return Get Amount</th>
+                            <th className={TH}>Pay Method</th>
+                            <th className={TH}>Pay Ac</th>
+                            <th className={TH}>Ret Amt</th>
+                            <th className={TH}>Ret Paid Amt</th>
+                            <th className={TH}>Ret Pay Amt</th>
+                            <th className={TH}>Ret Get Amt</th>
                         </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-100">
@@ -128,15 +128,15 @@ const CustomerSaleReturnAc = ({ rows = [], loading = false }) => {
                             rows.map((r) => (
                                 <tr key={r.key} className="hover:bg-indigo-50/50 transition-colors">
                                     <td className="px-3 py-1.5 whitespace-nowrap text-[11px] text-gray-600">
-                                        <div className="inline-flex items-center gap-1 text-orange-600 font-semibold">
+                                        <div className="flex items-center gap-1 text-orange-600 font-semibold">
                                             <FaClock className="text-orange-500" size={10} />
-                                            Return: {r.returnDate || 'N/A'}
+                                            Ret: {r.returnDate || 'N/A'}
                                         </div>
-                                        <div className="mt-0.5 font-medium">Order : {r.orderDate || 'N/A'}</div>
+                                        <div className="mt-0.5 font-medium">Ord: {r.orderDate || 'N/A'}</div>
                                         {r.editedAt && (
                                             <div className="mt-0.5">
                                                 <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100">
-                                                    <FaEdit size={10} /> Edited: {formatDateOnly(r.editedAt)}
+                                                    <FaEdit size={10} /> Edit: {formatDateOnly(r.editedAt)}
                                                 </span>
                                             </div>
                                         )}
@@ -151,7 +151,7 @@ const CustomerSaleReturnAc = ({ rows = [], loading = false }) => {
                                         {r.directSales && (
                                             <div>
                                                 <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold text-[9px] leading-none whitespace-nowrap shadow-sm">
-                                                    ⚡ Direct Delivery
+                                                    ⚡ Direct
                                                 </span>
                                             </div>
                                         )}
