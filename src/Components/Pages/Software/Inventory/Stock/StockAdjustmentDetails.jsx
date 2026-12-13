@@ -8,29 +8,59 @@ import {
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
-const qtyLine = (it, uKey, sKey, pKey) => {
-    const u = Number(it[uKey]) || 0;
-    const s = Number(it[sKey]) || 0;
-    const p = Number(it[pKey]) || 0;
+// 0 হলে সেই অংশ দেখাবে না: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (u, s, p, unit, subUnit, parentMode) => {
     const parts = [];
-    if (u > 0) parts.push(`${u} ${it.unit || 'Unit'}`);
-    if (it.parentMode && s > 0) parts.push(`${s} ${it.subUnit || 'Sub'}`);
-    parts.push(`${p} Pcs`);
-    return parts.join(' ');
+    if (Number(u) > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && Number(s) > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (Number(p) > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
 };
 
-const QtyCell = ({ it, total, type, uKey, sKey, pKey }) => {
+const QtyCell = ({ it, label, total, type, u, s, p }) => {
     if (!(Number(total) > 0)) return <span className="text-slate-300">—</span>;
     const isIn = type !== 'out';
     return (
-        <span className={`font-semibold ${isIn ? 'text-emerald-600' : 'text-rose-600'}`}>
+        <div className={`font-semibold ${isIn ? 'text-emerald-600' : 'text-rose-600'}`}>
+            {label && <span className="font-bold mr-1">{label}:</span>}
             <span className={`mr-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${isIn ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
                 {isIn ? 'In +' : 'Out −'}
             </span>
-            {qtyLine(it, uKey, sKey, pKey)}
-            <span className="text-[10px] ml-1 font-bold text-brand-700">(Total: {fmt(total)})</span>
-        </span>
+            {qtyText(u, s, p, it.unit, it.subUnit, it.parentMode)}
+            <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({fmt(total)})</b>
+        </div>
     );
+};
+
+// total pcs কে Unit / Sub Unit / Pcs এ ভাঙার helper
+const splitQty = (total, perUnit, perSub, parentMode) => {
+    if (perUnit > 0) {
+        const u = Math.floor(total / perUnit);
+        let rest = total - u * perUnit;
+        let s = 0;
+        if (parentMode && perSub > 0) {
+            s = Math.floor(rest / perSub);
+            rest = rest - s * perSub;
+        }
+        return [u, s, Math.round(rest * 100) / 100];
+    }
+    return [0, 0, total];
+};
+
+// Main + Free = Total Qty (In হলে যোগ, Out হলে বিয়োগ)
+const getCombinedQty = (it) => {
+    const main = Number(it.totalQty) || 0;
+    const free = Number(it.freeQty) || 0;
+    const signed = (it.mainType === 'out' ? -main : main) + (it.freeType === 'out' ? -free : free);
+    const total = Math.abs(signed);
+    const perSub = Number(it.pcsPerSub) || 0;
+    const uQ = Number(it.unitQty) || 0;
+    const fuQ = Number(it.freeUnitQty) || 0;
+    let perUnit = Number(it.pcsPerUnit) || 0;
+    if (!perUnit && uQ > 0) perUnit = (main - (Number(it.pcsQty) || 0) - (Number(it.subQty) || 0) * perSub) / uQ;
+    if (!perUnit && fuQ > 0) perUnit = (free - (Number(it.freePcsQty) || 0) - (Number(it.freeSubQty) || 0) * perSub) / fuQ;
+    const [u, s, p] = splitQty(total, perUnit, perSub, it.parentMode === true);
+    return { u, s, p, total, type: signed < 0 ? 'out' : 'in' };
 };
 
 const StockAdjustmentDetails = () => {
@@ -90,78 +120,101 @@ const StockAdjustmentDetails = () => {
         if (it.freeType === 'out') totalOut += f; else totalIn += f;
     });
 
-    const th = 'py-3 px-3.5';
-    const td = 'py-4 px-3.5';
+    const th = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
+    const td = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
 
     return (
         <PrintPage>
             <ActionBar backLabel="Back to Adjustments" onBack={goBack} onPrint={() => window.print()} />
 
-            <Paper>
-                <BusinessHeader badge="Stock Adjustment" />
+            <div className="flex flex-col gap-4 print:gap-0">
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden print:border-none print:rounded-none">
+                    <BusinessHeader badge="Stock Adjustment" />
 
-                <PartySection
-                    from={{ name: adj.company, phone: adj.phone, address: adj.address }}
-                    showShipping={false}
-                >
-                    <InfoLine tone="orange">Date: {adj.adjustmentDate || 'N/A'}</InfoLine>
-                    <InvTag no={adj.invoiceNo} />
-                </PartySection>
+                    <PartySection
+                        from={{ name: adj.company, phone: adj.phone, address: adj.address }}
+                        showShipping={false}
+                    >
+                        <InfoLine tone="orange">Date: {adj.adjustmentDate || 'N/A'}</InfoLine>
+                        <InvTag no={adj.invoiceNo} />
+                    </PartySection>
+                </div>
 
                 {/* Products */}
-                <div className="px-2 sm:px-6 py-3 sm:py-5">
+                <div className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                     <CardList>
-                        {items.map((it, index) => (
-                            <ItemCard
-                                key={index}
-                                index={index + 1}
-                                title={it.productName}
-                                sub={`#${it.batchInvoiceNo}`}
-                                total={`৳${Number(it.costPrice || 0).toFixed(2)}`}
-                                totalLabel="Cost"
-                                boxes={[
-                                    { label: 'Batch', value: it.batchNo || '—' },
-                                    { label: 'Main', value: <QtyCell it={it} total={it.totalQty} type={it.mainType} uKey="unitQty" sKey="subQty" pKey="pcsQty" /> },
-                                    { label: 'Free', value: <QtyCell it={it} total={it.freeQty} type={it.freeType} uKey="freeUnitQty" sKey="freeSubQty" pKey="freePcsQty" /> },
-                                ]}
-                            />
-                        ))}
+                        {items.map((it, index) => {
+                            const c = getCombinedQty(it);
+                            return (
+                                <ItemCard
+                                    key={index}
+                                    index={index + 1}
+                                    title={it.productName}
+                                    sub={`#${it.batchInvoiceNo}`}
+                                    total={`৳${Number(it.costPrice || 0).toFixed(2)}`}
+                                    totalLabel="Cost Price"
+                                    boxes={[
+                                        { label: 'Main', value: <QtyCell it={it} total={it.totalQty} type={it.mainType} u={it.unitQty} s={it.subQty} p={it.pcsQty} /> },
+                                        { label: 'Free', value: <QtyCell it={it} total={it.freeQty} type={it.freeType} u={it.freeUnitQty} s={it.freeSubQty} p={it.freePcsQty} /> },
+                                        { label: 'Total Qty', value: <QtyCell it={it} total={c.total} type={c.type} u={c.u} s={c.s} p={c.p} /> },
+                                        { label: 'Batch', side: 'right', value: it.batchNo || '—' },
+                                    ]}
+                                />
+                            );
+                        })}
                     </CardList>
 
-                    <TableBox>
+                    <TableBox k="main">
                         <thead>
                             <tr className={headCls('brand')}>
                                 <th className={`${th} rounded-l-xl`}>SL</th>
-                                <th className={th}>Product Name</th>
+                                <th className={th}>Product</th>
                                 <th className={th}>Stock Invoice</th>
-                                <th className={`${th} text-right`}>Cost Price</th>
-                                <th className={th}>Main Qty</th>
-                                <th className={`${th} rounded-r-xl`}>Free Qty</th>
+                                <th className={th}>Qty</th>
+                                <th className={th}>Total Qty</th>
+                                <th className={`${th} text-right rounded-r-xl`}>Cost Price</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
-                            {items.map((it, index) => (
-                                <tr key={index} className="hover:bg-slate-50/70 transition-colors">
-                                    <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
-                                    <td className={`${td} font-semibold text-slate-800`}>{it.productName}</td>
-                                    <td className={`${td} text-slate-600`}>
-                                        <div className="font-semibold">#{it.batchInvoiceNo}</div>
-                                        <div className="text-[11px] text-slate-400">Batch: {it.batchNo}</div>
-                                    </td>
-                                    <td className={`${td} text-right font-medium text-slate-600`}>৳{Number(it.costPrice || 0).toFixed(2)}</td>
-                                    <td className={td}><QtyCell it={it} total={it.totalQty} type={it.mainType} uKey="unitQty" sKey="subQty" pKey="pcsQty" /></td>
-                                    <td className={td}><QtyCell it={it} total={it.freeQty} type={it.freeType} uKey="freeUnitQty" sKey="freeSubQty" pKey="freePcsQty" /></td>
-                                </tr>
-                            ))}
+                        <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+                            {items.map((it, index) => {
+                                const c = getCombinedQty(it);
+                                const main = Number(it.totalQty) || 0;
+                                const free = Number(it.freeQty) || 0;
+                                return (
+                                    <tr key={index} className="hover:bg-slate-50/70 transition-colors">
+                                        <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
+                                        <td className={`${td} font-semibold text-slate-800`}>{it.productName}</td>
+                                        <td className={`${td} text-slate-600`}>
+                                            <div className="font-semibold">#{it.batchInvoiceNo}</div>
+                                            <div className="text-[11px] text-slate-400">Batch: {it.batchNo}</div>
+                                        </td>
+                                        <td className={td}>
+                                            <div className="space-y-1">
+                                                {main > 0 && (
+                                                    <QtyCell it={it} label={free > 0 ? 'Main' : ''} total={main} type={it.mainType} u={it.unitQty} s={it.subQty} p={it.pcsQty} />
+                                                )}
+                                                {free > 0 && (
+                                                    <QtyCell it={it} label="Free" total={free} type={it.freeType} u={it.freeUnitQty} s={it.freeSubQty} p={it.freePcsQty} />
+                                                )}
+                                                {main <= 0 && free <= 0 && <span className="text-slate-300">—</span>}
+                                            </div>
+                                        </td>
+                                        <td className={td}>
+                                            <QtyCell it={it} total={c.total} type={c.type} u={c.u} s={c.s} p={c.p} />
+                                        </td>
+                                        <td className={`${td} text-right font-bold text-orange-600`}>৳{Number(it.costPrice || 0).toFixed(2)}</td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </TableBox>
                 </div>
 
-                {/* Totals + Note */}
-                <div className="p-4 sm:p-6 bg-slate-50/60 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-between items-start gap-4 print:bg-white">
-                    <div className="w-full sm:w-1/2">
+                {/* Summary + Note */}
+                <div className="flex flex-col-reverse sm:flex-row justify-between items-start gap-4">
+                    <div className="w-full sm:flex-1 min-w-0">
                         {adj.note && (
-                            <div className="bg-emerald-50/60 border border-emerald-200/70 p-4 rounded-xl">
+                            <div className="bg-emerald-50/60 border border-emerald-200/70 p-4 rounded-2xl shadow-sm print:shadow-none">
                                 <h4 className="text-xs font-bold text-emerald-800 uppercase mb-1.5 flex items-center gap-1.5">
                                     <FileText className="w-3.5 h-3.5 text-emerald-600" /> Note:
                                 </h4>
@@ -169,18 +222,20 @@ const StockAdjustmentDetails = () => {
                             </div>
                         )}
                     </div>
-                    <div className="w-full sm:w-80 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-2.5 text-xs sm:text-sm">
-                        <div className="flex justify-between py-1 text-emerald-700 font-bold">
+
+                    <div className="w-full sm:w-80 lg:w-96 shrink-0 bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 text-xs print:shadow-none">
+                        <h4 className="pb-2 mb-1 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-500">Adjustment Summary</h4>
+                        <div className="flex justify-between py-1 text-slate-600">
                             <span>Total In Stock (+):</span>
-                            <span>{fmt(totalIn)} pcs</span>
+                            <span className="font-semibold text-emerald-600 tabular-nums">{fmt(totalIn)} pcs</span>
                         </div>
-                        <div className="flex justify-between py-2.5 border-t border-slate-200 text-rose-700 font-bold">
+                        <div className="flex justify-between py-1 border-t border-slate-100 text-slate-600">
                             <span>Total Out Stock (−):</span>
-                            <span>{fmt(totalOut)} pcs</span>
+                            <span className="font-semibold text-rose-600 tabular-nums">{fmt(totalOut)} pcs</span>
                         </div>
                     </div>
                 </div>
-            </Paper>
+            </div>
         </PrintPage>
     );
 };

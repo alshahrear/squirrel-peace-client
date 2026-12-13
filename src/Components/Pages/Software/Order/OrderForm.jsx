@@ -20,11 +20,11 @@ const EMPTY_CUSTOMER_FIELDS = {
 };
 
 const Card = ({ title, subtitle, right, children }) => (
-    <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5">
-        <div className="flex flex-nowrap items-start justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
+    <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3">
+        <div className="flex flex-nowrap items-start justify-between gap-3 mb-2 pb-2 border-b border-slate-100">
             <div className="min-w-0 flex-1">
-                <h3 className="text-base sm:text-lg font-bold text-slate-800">{title}</h3>
-                {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+                <h3 className="text-sm sm:text-[15px] font-bold text-slate-800">{title}</h3>
+                {subtitle && <p className="text-[11px] text-slate-500">{subtitle}</p>}
             </div>
             {right && <div className="shrink-0 pt-0.5">{right}</div>}
         </div>
@@ -433,13 +433,13 @@ const OrderForm = ({
         ) : null;
 
     return (
-        <div className="relative z-20 max-sm:[&_input]:!text-xs max-sm:[&_input]:!py-2 max-sm:[&_label]:!text-xs">
+        <div className="relative z-20 [&_input]:!py-1.5 [&_input]:!text-xs sm:[&_input]:!text-[13px] [&_input]:!rounded-lg max-sm:[&_label]:!text-xs [&_.max-h-56>div]:!py-1.5 [&_.max-h-56_p:first-child]:!text-[13px]">
             <Card
                 title="Order Information"
                 subtitle="Select customer, delivery man and products for this order"
                 right={directSalesToggle}
             >
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
                     {/* Customer */}
                     <SearchSelect
                         id="ord-customer"
@@ -637,7 +637,7 @@ const OrderForm = ({
                 </div>
 
                 {/* Product */}
-                <div id="ord-product" className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
+                <div id="ord-product" className="mt-2.5 rounded-xl border border-brand-100 bg-brand-50/40 p-2 sm:p-2.5">
                     <SearchSelect
                         label="Select Product"
                         required

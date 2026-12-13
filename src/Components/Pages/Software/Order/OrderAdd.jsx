@@ -1727,7 +1727,7 @@ const OrderAdd = () => {
     };
 
     return (
-        <div className="max-w-[1400px] mx-auto p-3 sm:p-5 md:p-8">
+        <div className="max-w-[1400px] mx-auto p-2 sm:p-3 md:p-4">
             <OrderAddStyle />
 
             {/* Toast Notification */}
@@ -1762,8 +1762,8 @@ const OrderAdd = () => {
                 />
             </Lock>
 
-            <div className="w-full mt-4 sm:mt-6 relative z-0">
-                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 md:p-8">
+            <div className="w-full mt-3 relative z-0">
+                <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
                     <form onSubmit={handleSubmit}>
                         <Lock on={isLocked}>
                             <MainTableSection c={c} />
@@ -1787,11 +1787,11 @@ const OrderAdd = () => {
                         </Lock>
 
                         {/* SUBMIT / DELIVERY BUTTON */}
-                        <div className="mt-6 flex justify-end">
+                        <div className="mt-4 flex justify-end">
                             {isDamageOnly ? (
                                 <button
                                     type="submit"
-                                    className="w-full sm:w-auto px-10 py-2.5 sm:py-3 bg-rose-600 hover:bg-rose-700 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+                                    className="w-full sm:w-auto px-8 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-[13px] font-semibold text-white transition cursor-pointer"
                                 >
                                     Update Damage
                                 </button>
@@ -1799,14 +1799,14 @@ const OrderAdd = () => {
                                 <button
                                     type="button"
                                     onClick={handleDeliverySubmit}
-                                    className="w-full sm:w-auto px-10 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white shadow-sm transition cursor-pointer"
+                                    className="w-full sm:w-auto px-8 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-[13px] font-semibold text-white shadow-sm transition cursor-pointer"
                                 >
                                     {directSales ? 'Direct Delivery' : 'Delivery'}
                                 </button>
                             ) : (
                                 <button
                                     type="submit"
-                                    className="w-full sm:w-auto px-10 py-2.5 sm:py-3 bg-brand-600 hover:bg-brand-700 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+                                    className="w-full sm:w-auto px-8 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-[13px] font-semibold text-white transition cursor-pointer"
                                 >
                                     {isReturnOnly ? 'Update Bulk Return' : isEditMode ? 'Update Order' : 'Create Order'}
                                 </button>

@@ -5,7 +5,7 @@ import { FaTimes, FaChevronDown } from 'react-icons/fa';
 // Shared helpers / UI (OrderForm, OrderAddTwo ew eikhan theke nibe)
 // =====================================================
 export const inputCls =
-    'w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
+    'w-full px-3 py-1.5 text-xs sm:text-[13px] rounded-lg border border-slate-300 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
 export const labelCls = 'block text-slate-600 text-xs font-medium mb-1';
 
 // number input er up/down arrow lukano
@@ -141,7 +141,7 @@ export const SearchSelect = ({
                                     onSelect(item);
                                     setOpen(false);
                                 }}
-                                className="px-3 py-2.5 cursor-pointer hover:bg-brand-50 border-b border-slate-100 last:border-none"
+                                className="px-3 py-1.5 cursor-pointer hover:bg-brand-50 border-b border-slate-100 last:border-none"
                             >
                                 {renderItem(item)}
                             </div>
@@ -156,10 +156,11 @@ export const SearchSelect = ({
 // Chotto screen e table scroll hobe, tai font / padding chotto kora
 export const OrderAddStyle = () => (
     <style>{`
+.pa-cards th{padding-top:8px!important;padding-bottom:8px!important}
 @media (max-width:767px){
-  .pa-cards th{font-size:11px!important;padding:9px 7px!important}
-  .pa-cards td{font-size:12px!important;padding-top:8px!important;padding-bottom:8px!important}
-  .pa-cards td.pt-5{padding-top:14px!important}
+  .pa-cards th{font-size:11px!important;padding:7px 6px!important}
+  .pa-cards td{font-size:12px!important;padding-top:6px!important;padding-bottom:6px!important}
+  .pa-cards td.pa-txt{padding-top:11px!important}
   .pa-cards td input:not([type=checkbox]){font-size:12px!important;padding-top:6px!important;padding-bottom:6px!important}
   .pa-cards td span{font-size:11px!important}
   .pa-cards td div{font-size:12px!important}
@@ -172,11 +173,11 @@ export const OrderAddStyle = () => (
 // -----------------------------------------------------
 // Chotto reusable input gulo
 // -----------------------------------------------------
-export const CELL = 'py-3 px-2 align-top';
-export const CELL_TXT = 'pt-5 pb-3 px-2 align-top';
+export const CELL = 'py-2 px-2 align-top';
+export const CELL_TXT = 'pa-txt pt-3.5 pb-2 px-2 align-top';
 
 const MONEY =
-    'w-full min-w-0 px-2.5 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
+    'w-full min-w-0 px-2 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
 
 export const MoneyInput = ({ value, onChange, disabled, title }) => (
     <input
@@ -221,7 +222,7 @@ export const QtyBox = ({ value, onChange, unit, title, tone = 'brand', sub = fal
     const p = QTY_TONES[tone] || QTY_TONES.brand;
     const chip = sub ? 'bg-slate-100 text-slate-600 border-slate-200' : p.chip;
     return (
-        <div className={`flex items-stretch rounded-xl border bg-white overflow-hidden ${p.box}`}>
+        <div className={`flex items-stretch rounded-lg border bg-white overflow-hidden ${p.box}`}>
             <input
                 type="number"
                 min="0"
@@ -233,7 +234,7 @@ export const QtyBox = ({ value, onChange, unit, title, tone = 'brand', sub = fal
                     const v = e.target.value;
                     if (/^\d*$/.test(v)) onChange(v);
                 }}
-                className={`w-full min-w-0 px-2 py-2 bg-transparent text-sm text-center outline-none ${NO_SPIN}`}
+                className={`w-full min-w-0 px-2 py-1.5 bg-transparent text-[13px] text-center outline-none ${NO_SPIN}`}
             />
             <span title={title} className={`shrink-0 max-w-[48%] truncate px-2 flex items-center border-l text-xs font-semibold select-none ${chip}`}>
                 {unit}
@@ -247,14 +248,14 @@ export const DeleteBtn = ({ onClick }) => (
         type="button"
         aria-label="Remove"
         onClick={onClick}
-        className="w-9 h-9 inline-flex items-center justify-center rounded-xl text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+        className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
     >
         <TrashIcon />
     </button>
 );
 
 const EmptyBox = ({ text }) => (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 py-10 px-4 text-center text-sm text-slate-400">
+    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 py-5 px-4 text-center text-[13px] text-slate-400">
         {text}
     </div>
 );
@@ -332,20 +333,12 @@ export const MainTableSection = ({ c }) => {
     }
 
     return (
-        <div className="pa-cards relative rounded-2xl border border-slate-200 overflow-x-auto">
-            <table className="w-full min-w-[1240px] table-fixed text-left border-collapse">
+        <div className="pa-cards relative rounded-xl border border-slate-200 overflow-x-auto">
+            <table className="w-full min-w-[1120px] table-fixed text-left border-collapse">
                 <colgroup>
-                    <col style={{ width: '13%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '9%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '5%' }} />
+                    {[12, 9, 11, 8, 11, 8, 10, 8, 11, 8, 4].map((w, i) => (
+                        <col key={i} style={{ width: `${w}%` }} />
+                    ))}
                 </colgroup>
 
                 <thead>
@@ -354,7 +347,7 @@ export const MainTableSection = ({ c }) => {
                         <th className="py-3 px-2">Company</th>
                         <th className="py-3 px-2">Unit Qty</th>
                         <th className="py-3 px-2">PCS Qty</th>
-                        <th className="py-3 px-2">Free Unit</th>
+                        <th className="py-3 px-2 border-l border-slate-200">Free Unit</th>
                         <th className="py-3 px-2">Free PCS</th>
                         <th className="py-3 px-2">Sell ({unitLabelOf(orderItems)})</th>
                         <th className="py-3 px-2">Sell (PCS)</th>
@@ -421,7 +414,7 @@ export const MainTableSection = ({ c }) => {
                                 </td>
 
                                 {/* Free Unit */}
-                                <td className={CELL}>
+                                <td className={`${CELL} border-l border-slate-200`}>
                                     <div className="space-y-1.5">
                                         <QtyBox
                                             tone="green"
@@ -466,7 +459,7 @@ export const MainTableSection = ({ c }) => {
                                         <button
                                             type="button"
                                             onClick={() => handleToggleDiscountType(item.uniqueId)}
-                                            className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold cursor-pointer"
+                                            className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[13px] font-bold cursor-pointer"
                                             title="Click to toggle Amount / Percentage"
                                             aria-label="Toggle discount type"
                                         >
@@ -501,18 +494,16 @@ export const MainTableSection = ({ c }) => {
 // =====================================================
 // SUMMARY SECTION
 // =====================================================
-const GROUP =
-    'flex rounded-lg sm:rounded-xl overflow-hidden border border-slate-300 bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100';
-const GROUP_RO = 'flex rounded-lg sm:rounded-xl overflow-hidden border border-slate-200 bg-slate-100';
-const IN = 'flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-transparent text-xs sm:text-sm outline-none';
-const SIDE_RO =
-    'w-20 sm:w-24 shrink-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border-l border-slate-200 bg-slate-100 text-xs sm:text-sm text-slate-600 outline-none cursor-default';
-const RO =
-    'w-full px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-slate-200 bg-slate-100 text-xs sm:text-sm text-slate-700 outline-none cursor-default';
+const BOX = 'h-8 rounded-[6px] border text-[13px]';
+const GROUP = `${BOX} flex overflow-hidden border-slate-300 bg-white focus-within:border-brand-500`;
+const GROUP_RO = `${BOX} flex overflow-hidden border-slate-200 bg-slate-50`;
+const IN = 'flex-1 min-w-0 h-full px-2 bg-transparent outline-none';
+const SIDE_RO = 'w-20 shrink-0 h-full px-2 border-l border-slate-200 bg-slate-50 text-slate-500 outline-none cursor-default';
+const RO = `${BOX} w-full px-2 border-slate-200 bg-slate-50 text-slate-700 outline-none cursor-default`;
 
 const SumRow = ({ label, tone = 'text-slate-600', bold = false, children }) => (
-    <div className="grid grid-cols-1 sm:grid-cols-[11rem_minmax(0,1fr)] gap-1 sm:gap-3 sm:items-center">
-        <span className={`sm:text-right text-[11px] sm:text-sm ${bold ? 'font-bold' : 'font-medium'} ${tone}`}>{label}</span>
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)] gap-2 items-center">
+        <span className={`text-right text-[11px] sm:text-[13px] ${bold ? 'font-bold' : 'font-medium'} ${tone}`}>{label}</span>
         <div className="min-w-0">{children}</div>
     </div>
 );
@@ -546,8 +537,8 @@ export const SummarySection = ({ c }) => {
     } = c;
 
     return (
-        <div className="mt-6 flex justify-end">
-            <div className="w-full md:max-w-[720px] space-y-2 sm:space-y-3 bg-brand-50/50 border border-slate-200 rounded-2xl p-2.5 sm:p-5">
+        <div className="mt-3 flex justify-end">
+            <div className="w-full sm:max-w-[480px] space-y-1.5">
                 <SumRow label="Subtotal">
                     <input type="text" readOnly value={subTotal.toFixed(2)} className={RO} />
                 </SumRow>
@@ -603,7 +594,7 @@ export const SummarySection = ({ c }) => {
                         <button
                             type="button"
                             onClick={() => setOverallDiscountType((prev) => (prev === 'amount' ? 'percent' : 'amount'))}
-                            className="w-11 sm:w-14 shrink-0 bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold cursor-pointer"
+                            className="w-9 shrink-0 h-full !rounded-none bg-amber-500 hover:bg-amber-600 text-white font-bold cursor-pointer"
                             title="Click to toggle Amount / Percentage"
                             aria-label="Toggle discount type"
                         >
@@ -632,12 +623,12 @@ export const SummarySection = ({ c }) => {
                                 const value = e.target.value;
                                 if (/^\d*\.?\d{0,2}$/.test(value)) setAdjustmentAmount(value === '' ? '' : Number(value));
                             }}
-                            className={`w-20 sm:w-24 shrink-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border-l border-slate-200 bg-transparent text-xs sm:text-sm outline-none ${NO_SPIN}`}
+                            className={`w-20 shrink-0 h-full px-2 border-l border-slate-200 bg-transparent outline-none ${NO_SPIN}`}
                         />
                         <select
                             value={adjustmentType}
                             onChange={(e) => setAdjustmentType(e.target.value)}
-                            className="w-14 sm:w-16 shrink-0 px-1.5 sm:px-2 py-1.5 sm:py-2 border-l border-slate-200 bg-white text-xs sm:text-sm font-semibold outline-none cursor-pointer"
+                            className="w-12 shrink-0 h-full !rounded-none px-1 border-l border-slate-200 bg-white font-semibold outline-none cursor-pointer"
                         >
                             <option value="+">+</option>
                             <option value="-">-</option>
@@ -651,7 +642,7 @@ export const SummarySection = ({ c }) => {
                             type="text"
                             readOnly
                             value={`- ৳${damageTotalValue.toFixed(2)}`}
-                            className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-red-200 bg-red-50 text-red-700 font-semibold text-xs sm:text-sm outline-none cursor-default"
+                            className={`${BOX} w-full px-2 border-red-200 bg-red-50 text-red-700 font-semibold outline-none cursor-default`}
                         />
                     </SumRow>
                 )}
@@ -662,7 +653,7 @@ export const SummarySection = ({ c }) => {
                             type="text"
                             readOnly
                             value={`- ৳${returnTotalValue.toFixed(2)}`}
-                            className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-violet-200 bg-violet-50 text-violet-700 font-semibold text-xs sm:text-sm outline-none cursor-default"
+                            className={`${BOX} w-full px-2 border-violet-200 bg-violet-50 text-violet-700 font-semibold outline-none cursor-default`}
                         />
                     </SumRow>
                 )}
@@ -690,7 +681,7 @@ export const SummarySection = ({ c }) => {
                                 type="text"
                                 readOnly
                                 value={`${prevBalance.type === 'Due' ? '+' : '-'} ৳${prevBalance.amount.toFixed(2)}`}
-                                className={`flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold outline-none cursor-default ${prevBalance.type === 'Due' ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}
+                                className={`${BOX} flex-1 min-w-0 px-2 font-semibold outline-none cursor-default ${prevBalance.type === 'Due' ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}
                             />
                         </div>
                     ) : (
@@ -703,13 +694,13 @@ export const SummarySection = ({ c }) => {
                     )}
                 </SumRow>
 
-                <div className="pt-3 mt-1 border-t border-slate-200">
+                <div className="pt-1.5 border-t border-slate-200">
                     <SumRow
                         bold
                         label={payableAmount < 0 ? 'Payable Amount' : 'Receivable Amount'}
                         tone={payableAmount < 0 ? 'text-rose-700' : 'text-slate-900'}
                     >
-                        <div className="px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl border border-brand-200 bg-white text-base sm:text-lg font-extrabold text-emerald-700 tabular-nums">
+                        <div className={`${BOX} flex items-center px-2 border-slate-300 bg-white !text-sm font-bold text-emerald-700 tabular-nums`}>
                             ৳ {Math.abs(payableAmount).toFixed(2)}
                         </div>
                     </SumRow>
@@ -742,11 +733,11 @@ export const FreeProductSection = ({ c }) => {
     } = c;
 
     return (
-        <div className="mt-8">
+        <div className="mt-4">
             <button
                 type="button"
                 onClick={() => setFreeProductOpen((prev) => !prev)}
-                className="w-full sm:w-auto justify-between sm:justify-start flex items-center gap-2 h-9 sm:h-11 px-4 sm:px-5 rounded-lg sm:rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+                className="w-full sm:w-auto justify-between sm:justify-start flex items-center gap-2 h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-[13px] font-semibold text-white transition cursor-pointer"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-4 h-4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -768,10 +759,10 @@ export const FreeProductSection = ({ c }) => {
             </button>
 
             {freeProductOpen && (
-                <div className="mt-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl p-3 sm:p-5 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_label]:!text-xs">
-                    <h3 className="text-sm sm:text-base font-bold text-emerald-800 mb-3 sm:mb-4">Others Free Product</h3>
+                <div className="mt-2 bg-emerald-50/50 border border-emerald-100 rounded-xl p-2.5 sm:p-3 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_label]:!text-xs">
+                    <h3 className="text-[13px] sm:text-sm font-bold text-emerald-800 mb-2">Others Free Product</h3>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                         <SearchSelect
                             label="Filter by Company"
                             placeholder="Search company..."
@@ -833,8 +824,13 @@ export const FreeProductSection = ({ c }) => {
                     </div>
 
                     {freeProductItems.length > 0 && (
-                        <div className="pa-cards relative mt-5 overflow-x-auto rounded-2xl border border-emerald-200 bg-white">
-                            <table className="w-full min-w-[760px] text-left border-collapse">
+                        <div className="pa-cards relative mt-3 overflow-x-auto rounded-xl border border-emerald-200 bg-white">
+                            <table className="w-full min-w-[760px] table-fixed text-left border-collapse">
+                                <colgroup>
+                                    {[24, 18, 24, 18, 12, 4].map((w, i) => (
+                                        <col key={i} style={{ width: `${w}%` }} />
+                                    ))}
+                                </colgroup>
                                 <thead>
                                     <tr className="bg-emerald-100/70 border-b border-emerald-200 text-xs font-semibold text-emerald-800">
                                         <th className="py-3 px-2">Product Name</th>
@@ -884,7 +880,7 @@ export const FreeProductSection = ({ c }) => {
                                             </td>
 
                                             <td className={CELL}>
-                                                <div className="px-3 py-2 rounded-xl bg-slate-100 text-sm text-slate-600 tabular-nums">
+                                                <div className="px-2 py-1.5 rounded-lg bg-slate-100 text-[13px] text-slate-600 tabular-nums">
                                                     {item.totalQty ?? 0}
                                                 </div>
                                             </td>

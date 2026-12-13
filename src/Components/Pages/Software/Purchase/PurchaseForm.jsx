@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import useDraftState from '../../../../hooks/useDraftState';
 import { DateInput } from '../Product/ProductUi';
 import { labelCls, inputCls, ComboField } from './PurchaseUi';
-import { Card } from './PurchaseFormUi';
 import { labelToISO } from './purchaseDate';
 
 // Label + ডানদিকে "+ Add ..." লিংক, একই সারিতে
@@ -232,9 +231,13 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
     const companyInfo = [formData.companyContact, formData.companyAddress].filter(Boolean).join(' | ');
 
     return (
-        <div className="relative z-20 max-sm:[&_input]:!text-xs max-sm:[&_input]:!py-2 max-sm:[&_label]:!text-xs max-sm:[&_span.block]:!text-xs">
-            <Card title="Purchase Information" subtitle="Select company, category and products for this purchase">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="relative z-20 [&_input]:!py-1.5 [&_input]:!text-xs sm:[&_input]:!text-[13px] [&_input]:!rounded-lg max-sm:[&_label]:!text-xs max-sm:[&_span.block]:!text-xs [&_.max-h-56>div]:!py-1.5 [&_.max-h-56_p:first-child]:!text-[13px]">
+            <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3">
+                <div className="mb-2 pb-2 border-b border-slate-100">
+                    <h3 className="text-sm sm:text-[15px] font-bold text-slate-800">Purchase Information</h3>
+                    <p className="text-[11px] text-slate-500">Select company, category and products for this purchase</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
                     {/* Company */}
                     <div id="pur-company" className="min-w-0">
                         {isCompanyLocked ? (
@@ -301,7 +304,7 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                 </div>
 
                 {/* Product */}
-                <div id="pur-product" className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
+                <div id="pur-product" className="mt-2.5 rounded-xl border border-brand-100 bg-brand-50/40 p-2 sm:p-2.5">
                     {formData.company ? (
                         <>
                             <ComboField
@@ -321,7 +324,7 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                                 onClear={handleClearProduct}
                                 onPick={(o) => handleSelectProduct(o.raw)}
                             />
-                            <p className="text-[11px] text-slate-500 mt-1.5">
+                            <p className="text-[10px] sm:text-[11px] text-slate-500 mt-1">
                                 Only active products of {formData.company}{formData.companyContact ? ` (${formData.companyContact})` : ''} are listed. Products already added are hidden.
                             </p>
                         </>
@@ -334,7 +337,7 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
                         </div>
                     )}
                 </div>
-            </Card>
+            </div>
         </div>
     );
 };

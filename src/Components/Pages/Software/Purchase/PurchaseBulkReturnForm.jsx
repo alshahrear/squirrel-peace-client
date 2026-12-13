@@ -7,8 +7,41 @@ import toast from 'react-hot-toast';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from './PurchaseUi';
 import { FaChevronDown } from 'react-icons/fa';
-import { Card, QtyField } from './PurchaseFormUi';
 import { labelToISO } from './purchaseDate';
+
+const compactCls = `${inputCls} !py-1.5 !text-xs sm:!text-[13px] !rounded-lg`;
+
+const NO_SPIN = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+const CELL = 'py-2 px-2 align-top';
+const CELL_TXT = 'pt-3.5 pb-2 px-2 align-top';
+
+const QtyField = ({ label, value, onChange, green = false, sub = false }) => {
+    const box = green
+        ? 'border-emerald-200 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100'
+        : 'border-slate-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100';
+    const chip = sub
+        ? 'bg-slate-100 text-slate-600 border-slate-200'
+        : green
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-brand-50 text-brand-700 border-brand-100';
+    return (
+        <div className={`flex items-stretch min-w-0 rounded-lg border bg-white overflow-hidden ${box}`}>
+            <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                placeholder="0"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                className={`w-full min-w-0 px-2 py-1.5 bg-transparent text-xs sm:text-[13px] text-center outline-none ${NO_SPIN}`}
+            />
+            <span title={label} className={`shrink-0 max-w-[48%] truncate px-2 flex items-center border-l text-xs font-semibold select-none ${chip}`}>
+                {label}
+            </span>
+        </div>
+    );
+};
 
 const roundTo2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
 
@@ -46,7 +79,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled 
                 type="button"
                 disabled={disabled}
                 onClick={() => setOpen((v) => !v)}
-                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+                className={`${compactCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
             >
                 <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
                 <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -63,7 +96,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled 
                                     onChange(o.value);
                                     setOpen(false);
                                 }}
-                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                                className={`px-3 py-1.5 text-[13px] font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
                             >
                                 {o.label}
                             </div>
@@ -581,289 +614,314 @@ const PurchaseBulkReturnForm = () => {
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1400px] mx-auto space-y-4">
-                {/* Top form */}
-                <div className="relative z-20">
-                    <Card
-                        title={isEditMode ? 'Edit Purchase Bulk Return' : 'Purchase Bulk Return'}
-                        subtitle="Select company and products to return in bulk"
-                    >
-                        <div id="br-top" className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {isEditMode ? (
-                                <div>
-                                    <span className={labelCls}>Company *</span>
-                                    <input readOnly disabled value={`${companySearch}${formData.companyContact ? ` (${formData.companyContact})` : ''}`} className={inputCls} />
-                                </div>
-                            ) : (
-                                <ComboField
-                                    label="Company *"
-                                    value={companySearch}
-                                    placeholder="Search or select company..."
-                                    options={filteredCompanies.map((c) => ({
-                                        key: c._id,
-                                        title: c.businessName,
-                                        sub: `📞 ${c.contactNumber || ''} | 📍 ${c.address || ''}`,
-                                        raw: c,
-                                    }))}
-                                    onType={(v) => setCompanySearch(v)}
-                                    onClear={clearCompany}
-                                    onPick={(o) => handleSelectCompany(o.raw)}
-                                />
-                            )}
+        <div className="w-full min-w-0 max-w-[1400px] mx-auto p-2 sm:p-3 md:p-4">
+            {/* Top form */}
+            <div className="relative z-20 [&_input]:!py-1.5 [&_input]:!text-xs sm:[&_input]:!text-[13px] [&_input]:!rounded-lg max-sm:[&_label]:!text-xs [&_.max-h-56>div]:!py-1.5 [&_.max-h-56_p:first-child]:!text-[13px]">
+                <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3">
+                    <div className="mb-2 pb-2 border-b border-slate-100">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-slate-800">{isEditMode ? 'Edit Purchase Bulk Return' : 'Purchase Bulk Return'}</h3>
+                        <p className="text-[11px] text-slate-500">Select company and products to return in bulk</p>
+                    </div>
 
+                    <div id="br-top" className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-2.5">
+                        {isEditMode ? (
+                            <div>
+                                <span className={labelCls}>Company *</span>
+                                <input readOnly disabled value={`${companySearch}${formData.companyContact ? ` (${formData.companyContact})` : ''}`} className={compactCls} />
+                            </div>
+                        ) : (
                             <ComboField
-                                label="Category"
-                                value={categorySearch}
-                                placeholder="Search or select category..."
-                                options={filteredCategories.map((c) => ({ key: c._id, title: c.name, raw: c }))}
-                                onType={(v) => {
-                                    setCategorySearch(v);
-                                    setFormData((p) => ({ ...p, category: v }));
-                                }}
-                                onClear={clearCategory}
-                                onPick={(o) => handleSelectCategory(o.raw)}
+                                label="Company *"
+                                value={companySearch}
+                                placeholder="Search company..."
+                                options={filteredCompanies.map((c) => ({
+                                    key: c._id,
+                                    title: c.businessName,
+                                    sub: [c.contactNumber, c.address].filter(Boolean).join(' | '),
+                                    raw: c,
+                                }))}
+                                onType={(v) => setCompanySearch(v)}
+                                onClear={clearCompany}
+                                onPick={(o) => handleSelectCompany(o.raw)}
                             />
+                        )}
 
-                            <div id="br-date">
-                                <span className={labelCls}>Date *</span>
-                                <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
-                            </div>
+                        <ComboField
+                            label="Category"
+                            value={categorySearch}
+                            placeholder="Search category..."
+                            options={filteredCategories.map((c) => ({ key: c._id, title: c.name, raw: c }))}
+                            onType={(v) => {
+                                setCategorySearch(v);
+                                setFormData((p) => ({ ...p, category: v }));
+                            }}
+                            onClear={clearCategory}
+                            onPick={(o) => handleSelectCategory(o.raw)}
+                        />
+
+                        <div id="br-date">
+                            <span className={labelCls}>Date *</span>
+                            <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
                         </div>
+                    </div>
 
-                        <div id="br-product" className="mt-4">
-                            {formData.company ? (
-                                <ComboField
-                                    label="Select Product *"
-                                    value={productSearch}
-                                    placeholder="Search or select product..."
-                                    options={filteredProducts.map((p) => ({
-                                        key: p._id,
-                                        title: p.productName,
-                                        sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
-                                        raw: p,
-                                    }))}
-                                    onType={(v) => setProductSearch(v)}
-                                    onClear={() => setProductSearch('')}
-                                    onPick={(o) => handleSelectProduct(o.raw)}
-                                />
-                            ) : (
-                                <div>
-                                    <span className={labelCls}>Select Product *</span>
-                                    <input disabled placeholder="Select a company first..." className={inputCls} />
-                                </div>
-                            )}
-                        </div>
-                    </Card>
-                </div>
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    {/* Items */}
-                    {items.length === 0 ? (
-                        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-400">
-                            No products added yet. Please select a company and product above.
-                        </div>
-                    ) : (
-                        items.map((item) => {
-                            const st = getStock(item);
-                            const b = calcBorrow(item);
-                            const rowSubtotal = roundTo2((Number(item.buyPrice) || 0) * (Number(item.totalQty) || 0));
-                            const num = (field) => (v) => /^\d*$/.test(v) && handleItemChange(item.uniqueId, field, v);
-                            return (
-                                <div key={item.uniqueId} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
-                                    <div className="flex items-start justify-between gap-3 mb-2">
-                                        <div className="min-w-0">
-                                            <p className="font-bold text-slate-800 truncate">{item.productName}</p>
-                                            <p className="text-xs text-slate-500">{item.company}{formData.companyContact ? ` (${formData.companyContact})` : ''}</p>
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <div className="text-right">
-                                                <p className="text-[11px] text-slate-400">Item Total</p>
-                                                <p className="font-bold text-emerald-700">{rowSubtotal.toFixed(2)}</p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                aria-label="Remove product"
-                                                onClick={() => handleRemoveItem(item.uniqueId)}
-                                                className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                                            >
-                                                ✕
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 lg:grid-cols-[160px_1fr_1fr] gap-2 sm:gap-3">
-                                        <div className="col-span-2 lg:col-span-1 flex items-center gap-2 lg:block">
-                                            <label className={`${labelCls} !mb-0 lg:!mb-1.5 shrink-0`}>Buy Price</label>
-                                            <input
-                                                type="number"
-                                                inputMode="decimal"
-                                                min="0"
-                                                step="0.01"
-                                                value={item.buyPrice}
-                                                onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && handleItemChange(item.uniqueId, 'buyPrice', e.target.value)}
-                                                className={`${inputCls} text-center !py-1 !px-2 !text-xs !rounded-lg !w-20 lg:!w-full lg:!py-2.5 lg:!text-sm lg:!rounded-xl`}
-                                            />
-                                        </div>
-
-                                        {/* Main */}
-                                        <div id={`br-qty-${item.uniqueId}`} className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                                                <span className="text-[11px] sm:text-xs font-bold text-brand-700">
-                                                    Main · Total {item.totalQty} · Stock {st ? st.paid - b.freeFromMain : '...'}
-                                                    {b.mainFromFree > 0 && <span className="ml-1 text-amber-600">(Free theke: {b.mainFromFree})</span>}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleToggleBorrow(item.uniqueId, 'borrowMain')}
-                                                    className={`h-6 sm:h-8 px-2.5 sm:px-3 rounded-full text-[10px] sm:text-[11px] font-bold cursor-pointer ${item.borrowMain ? 'bg-amber-500 text-white' : 'bg-white border border-brand-300 text-brand-700'}`}
-                                                >
-                                                    Free {item.borrowMain ? '✓' : '+'}
-                                                </button>
-                                            </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                                                <QtyField label={item.unit || 'Pcs'} value={item.unitQty} onChange={num('unitQty')} />
-                                                {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num('subQty')} />}
-                                                <QtyField label="Pcs" value={item.pcsQty} onChange={num('pcsQty')} />
-                                            </div>
-                                        </div>
-
-                                        {/* Free */}
-                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                                                <span className="text-[11px] sm:text-xs font-bold text-emerald-700">
-                                                    Free · Total {item.freeQty} · Stock {st ? st.free - b.mainFromFree : '...'}
-                                                    {b.freeFromMain > 0 && <span className="ml-1 text-amber-600">(Main theke: {b.freeFromMain})</span>}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleToggleBorrow(item.uniqueId, 'borrowFree')}
-                                                    className={`h-6 sm:h-8 px-2.5 sm:px-3 rounded-full text-[10px] sm:text-[11px] font-bold cursor-pointer ${item.borrowFree ? 'bg-amber-500 text-white' : 'bg-white border border-emerald-300 text-emerald-700'}`}
-                                                >
-                                                    Main {item.borrowFree ? '✓' : '+'}
-                                                </button>
-                                            </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                                                <QtyField label={item.unit || 'Pcs'} value={item.freeUnitQty} onChange={num('freeUnitQty')} />
-                                                {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num('freeSubQty')} />}
-                                                <QtyField label="Pcs" value={item.freePcsQty} onChange={num('freePcsQty')} />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })
-                    )}
-
-                    {/* Return amount */}
-                    <Card>
-                        <div className="flex items-center justify-between gap-3">
-                            <span className="text-sm font-bold text-slate-700">Return Amount</span>
-                            <span className="text-xl font-bold text-emerald-700">৳{returnAmount.toFixed(2)}</span>
-                        </div>
-                    </Card>
-
-                    <Card>
-                        <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="text-sm sm:text-base font-bold text-slate-800">Payment (Optional)</p>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    Return Amount: <b className="text-orange-600">৳{returnAmount.toFixed(2)}</b>
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setPaymentOpen((p) => !p)}
-                                aria-expanded={paymentOpen}
-                                className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
-                            >
-                                {paymentOpen ? 'Close Payment' : 'Add Payment'}
-                            </button>
-                        </div>
-
-                        {paymentOpen && (
-                            <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                <div id="br-pay-amount">
-                                    <span className={labelCls}>Payment Amount</span>
-                                    <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        placeholder="0.00"
-                                        value={paymentAmount}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-                                            if (val !== '' && !/^\d*\.?\d{0,2}$/.test(val)) return;
-                                            setPaymentAmountTouched(true);
-                                            setPaymentAmount(val);
-                                        }}
-                                        className={inputCls}
-                                    />
-                                </div>
-                                <div id="br-pay-method">
-                                    <span className={labelCls}>Payment Method</span>
-                                    <SelectBox
-                                        value={paymentAccountType}
-                                        options={accountTypes.map((t) => ({ value: t, label: t }))}
-                                        placeholder="Select method"
-                                        onChange={(val) => {
-                                            setPaymentAccountType(val);
-                                            setSelectedAccountKey(val === 'Cash' ? 'cash' : '');
-                                        }}
-                                    />
-                                </div>
-                                <div id="br-pay-account">
-                                    <span className={labelCls}>Account</span>
-                                    <SelectBox
-                                        value={selectedAccountKey}
-                                        disabled={!paymentAccountType}
-                                        placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
-                                        options={uniqueAccounts.map((inv) => ({
-                                            value: getAccountKey(inv),
-                                            label:
-                                                inv.accountType === 'Bank'
-                                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
-                                                    : inv.accountType === 'Mobile Banking'
-                                                        ? `${inv.accountName} (${inv.accountNumber})`
-                                                        : 'Cash',
-                                        }))}
-                                        onChange={(val) => setSelectedAccountKey(val)}
-                                    />
-                                </div>
-                                <div className="sm:col-span-2 lg:col-span-3">
-                                    <span className={labelCls}>Payment Note</span>
-                                    <input
-                                        type="text"
-                                        placeholder="Optional note..."
-                                        value={paymentNote}
-                                        onChange={(e) => setPaymentNote(e.target.value)}
-                                        className={inputCls}
-                                    />
-                                </div>
+                    <div id="br-product" className="mt-2.5 rounded-xl border border-brand-100 bg-brand-50/40 p-2 sm:p-2.5">
+                        {formData.company ? (
+                            <ComboField
+                                label="Select Product *"
+                                value={productSearch}
+                                placeholder="Search name or SKU..."
+                                options={filteredProducts.map((p) => ({
+                                    key: p._id,
+                                    title: p.productName,
+                                    sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
+                                    raw: p,
+                                }))}
+                                onType={(v) => setProductSearch(v)}
+                                onClear={() => setProductSearch('')}
+                                onPick={(o) => handleSelectProduct(o.raw)}
+                            />
+                        ) : (
+                            <div>
+                                <span className={labelCls}>Select Product *</span>
+                                <input disabled placeholder="Select a company first..." className={compactCls} />
                             </div>
                         )}
-                    </Card>
-
-                    <Card>
-                        <label className={labelCls}>Note</label>
-                        <textarea
-                            rows="3"
-                            placeholder="Write any note about this return..."
-                            value={note}
-                            onChange={(e) => setNote(e.target.value)}
-                            className={`${inputCls} resize-y`}
-                        />
-                    </Card>
-
-                    <div className="flex justify-end">
-                        <button
-                            type="submit"
-                            disabled={isSaving}
-                            className="bg-brand-600 text-white text-sm font-semibold px-10 py-3 w-full sm:w-auto disabled:opacity-60 cursor-pointer"
-                        >
-                            {isSaving ? 'Saving...' : isEditMode ? 'Update Bulk Return' : 'Bulk Return'}
-                        </button>
                     </div>
-                </form>
+                </div>
+            </div>
+
+            <div className="w-full mt-3 relative z-0">
+                <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
+                    <form onSubmit={handleSubmit}>
+                        {/* Product Table */}
+                        {items.length === 0 ? (
+                            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 py-5 px-4 text-center text-[13px] text-slate-400">
+                                No products added yet. Please select a company and product above.
+                            </div>
+                        ) : (
+                            <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
+                                <table className="w-full min-w-[1100px] table-fixed text-left border-collapse">
+                                    <colgroup>
+                                        {[13, 11, 14, 11, 14, 11, 12, 10, 4].map((w, i) => (
+                                            <col key={i} style={{ width: `${w}%` }} />
+                                        ))}
+                                    </colgroup>
+                                    <thead>
+                                        <tr className="bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                            <th className="py-2 px-2">Product Name</th>
+                                            <th className="py-2 px-2">Company</th>
+                                            <th className="py-2 px-2 text-brand-700">Unit Qty</th>
+                                            <th className="py-2 px-2 text-brand-700">PCS Qty</th>
+                                            <th className="py-2 px-2 text-emerald-700 border-l border-slate-200">Free Unit</th>
+                                            <th className="py-2 px-2 text-emerald-700">Free PCS</th>
+                                            <th className="py-2 px-2">Return Amount</th>
+                                            <th className="py-2 px-2">Item Total</th>
+                                            <th className="py-2 px-1"><span className="sr-only">Action</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-[13px]">
+                                        {items.map((item) => {
+                                            const st = getStock(item);
+                                            const b = calcBorrow(item);
+                                            const rowSubtotal = roundTo2((Number(item.buyPrice) || 0) * (Number(item.totalQty) || 0));
+                                            const num = (field) => (v) => /^\d*$/.test(v) && handleItemChange(item.uniqueId, field, v);
+                                            return (
+                                                <tr key={item.uniqueId} className="hover:bg-slate-50/70">
+                                                    <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
+                                                    <td className={`${CELL_TXT} text-slate-600 break-words`}>
+                                                        {item.company}
+                                                        {item.companyContact && <span className="block text-[10px] text-slate-400">{item.companyContact}</span>}
+                                                    </td>
+                                                    {/* Main */}
+                                                    <td id={`br-qty-${item.uniqueId}`} colSpan={2} className="py-2 px-2 align-top">
+                                                        <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
+                                                            <div className="space-y-1">
+                                                                <QtyField label={item.unit || 'Pcs'} value={item.unitQty} onChange={num('unitQty')} />
+                                                                {item.parentMode && <QtyField sub label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num('subQty')} />}
+                                                            </div>
+                                                            <QtyField label="Pcs" value={item.pcsQty} onChange={num('pcsQty')} />
+                                                        </div>
+                                                        <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+                                                            <p className="text-[11px] font-semibold text-brand-700">
+                                                                Total: {item.totalQty} | Stock: {st ? st.paid - b.freeFromMain : '...'}
+                                                                {b.mainFromFree > 0 && <span className="ml-1 text-amber-600">(Free theke: {b.mainFromFree})</span>}
+                                                            </p>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleBorrow(item.uniqueId, 'borrowMain')}
+                                                                className={`h-5 px-2 rounded-full text-[10px] font-bold cursor-pointer ${item.borrowMain ? 'bg-amber-500 text-white' : 'bg-white border border-brand-200 text-brand-700'}`}
+                                                            >
+                                                                Free {item.borrowMain ? '✓' : '+'}
+                                                            </button>
+                                                        </div>
+                                                    </td>
+
+                                                    {/* Free */}
+                                                    <td colSpan={2} className="py-2 px-2 align-top border-l border-slate-200">
+                                                        <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
+                                                            <div className="space-y-1">
+                                                                <QtyField green label={item.unit || 'Pcs'} value={item.freeUnitQty} onChange={num('freeUnitQty')} />
+                                                                {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num('freeSubQty')} />}
+                                                            </div>
+                                                            <QtyField green label="Pcs" value={item.freePcsQty} onChange={num('freePcsQty')} />
+                                                        </div>
+                                                        <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+                                                            <p className="text-[11px] font-semibold text-emerald-700">
+                                                                Total: {item.freeQty} | Stock: {st ? st.free - b.mainFromFree : '...'}
+                                                                {b.freeFromMain > 0 && <span className="ml-1 text-amber-600">(Main theke: {b.freeFromMain})</span>}
+                                                            </p>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleBorrow(item.uniqueId, 'borrowFree')}
+                                                                className={`h-5 px-2 rounded-full text-[10px] font-bold cursor-pointer ${item.borrowFree ? 'bg-amber-500 text-white' : 'bg-white border border-emerald-200 text-emerald-700'}`}
+                                                            >
+                                                                Main {item.borrowFree ? '✓' : '+'}
+                                                            </button>
+                                                        </div>
+                                                    </td>
+
+                                                    <td className={CELL}>
+                                                        <input
+                                                            type="number"
+                                                            inputMode="decimal"
+                                                            min="0"
+                                                            step="0.01"
+                                                            value={item.buyPrice}
+                                                            onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && handleItemChange(item.uniqueId, 'buyPrice', e.target.value)}
+                                                            className={`${compactCls} !px-2 ${NO_SPIN}`}
+                                                        />
+                                                    </td>
+                                                    <td className={`${CELL_TXT} font-bold text-emerald-700 tabular-nums`}>{rowSubtotal.toFixed(2)}</td>
+                                                    <td className={`${CELL} px-0.5 text-center`}>
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Remove product"
+                                                            onClick={() => handleRemoveItem(item.uniqueId)}
+                                                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        {/* Summary */}
+                        <div className="mt-3 flex justify-end">
+                            <div className="w-full sm:max-w-[480px] grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)] gap-2 items-center">
+                                <span className="text-right text-[11px] sm:text-[13px] font-bold text-slate-900">Return Amount</span>
+                                <div className="h-8 flex items-center px-2 rounded-[6px] border border-slate-300 bg-white text-sm font-bold text-emerald-700 tabular-nums">
+                                    ৳ {returnAmount.toFixed(2)}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Note */}
+                        <div className="mt-4">
+                            <label className={labelCls}>Note</label>
+                            <textarea
+                                rows="2"
+                                placeholder="Write any note about this return..."
+                                value={note}
+                                onChange={(e) => setNote(e.target.value)}
+                                className={`${compactCls} resize-y !min-h-0 h-12`}
+                            />
+                        </div>
+
+                        {/* Payment */}
+                        <div className="mt-4 bg-emerald-50/50 border border-emerald-100 rounded-xl p-2.5 sm:p-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm sm:text-base font-bold text-emerald-800">
+                                    Payment <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                                </h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setPaymentOpen((p) => !p)}
+                                    aria-expanded={paymentOpen}
+                                    className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
+                                >
+                                    {paymentOpen ? 'Close Payment' : 'Add Payment'}
+                                </button>
+                            </div>
+
+                            {paymentOpen && (
+                                <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+                                    <div id="br-pay-amount">
+                                        <span className={labelCls}>Payment Amount</span>
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            placeholder="0.00"
+                                            value={paymentAmount}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                if (val !== '' && !/^\d*\.?\d{0,2}$/.test(val)) return;
+                                                setPaymentAmountTouched(true);
+                                                setPaymentAmount(val);
+                                            }}
+                                            className={compactCls}
+                                        />
+                                    </div>
+                                    <div id="br-pay-method">
+                                        <span className={labelCls}>Payment Method</span>
+                                        <SelectBox
+                                            value={paymentAccountType}
+                                            options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                            placeholder="Method..."
+                                            onChange={(val) => {
+                                                setPaymentAccountType(val);
+                                                setSelectedAccountKey(val === 'Cash' ? 'cash' : '');
+                                            }}
+                                        />
+                                    </div>
+                                    <div id="br-pay-account">
+                                        <span className={labelCls}>Account</span>
+                                        <SelectBox
+                                            value={selectedAccountKey}
+                                            disabled={!paymentAccountType}
+                                            placeholder={paymentAccountType ? 'Account...' : 'Select method first'}
+                                            options={uniqueAccounts.map((inv) => ({
+                                                value: getAccountKey(inv),
+                                                label:
+                                                    inv.accountType === 'Bank'
+                                                        ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
+                                                        : inv.accountType === 'Mobile Banking'
+                                                            ? `${inv.accountName} (${inv.accountNumber})`
+                                                            : 'Cash',
+                                            }))}
+                                            onChange={(val) => setSelectedAccountKey(val)}
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-3">
+                                        <span className={labelCls}>Payment Note</span>
+                                        <input
+                                            type="text"
+                                            placeholder="Payment note..."
+                                            value={paymentNote}
+                                            onChange={(e) => setPaymentNote(e.target.value)}
+                                            className={compactCls}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="mt-4 flex justify-end">
+                            <button
+                                type="submit"
+                                disabled={isSaving}
+                                className="w-full sm:w-auto px-8 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-[13px] font-semibold text-white disabled:opacity-60 cursor-pointer"
+                            >
+                                {isSaving ? 'Saving...' : isEditMode ? 'Update Bulk Return' : 'Bulk Return'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
     );

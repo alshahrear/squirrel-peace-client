@@ -1743,7 +1743,7 @@ const PurchaseAddInner = () => {
     };
 
     return (
-        <div className="max-w-[1400px] mx-auto p-3 sm:p-5 md:p-8">
+        <div className="max-w-[1400px] mx-auto p-2 sm:p-3 md:p-4">
             <PurchaseAddStyle />
 
             {/* Product Select Form */}
@@ -1759,8 +1759,8 @@ const PurchaseAddInner = () => {
                 />
             </fieldset>
 
-            <div className="w-full mt-4 sm:mt-6 relative z-0">
-                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 md:p-8">
+            <div className="w-full mt-3 relative z-0">
+                <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
                     <form onSubmit={handleSubmit}>
                         <fieldset disabled={isReturnOnly} className="contents">
                             <MainTableSection c={c} />
@@ -1778,20 +1778,20 @@ const PurchaseAddInner = () => {
                         </fieldset>
 
                         {/* SUBMIT / RECEIVE BUTTON */}
-                        <div className="mt-6 flex justify-end">
+                        <div className="mt-4 flex justify-end">
                             {isReceiveMode ? (
                                 <button
                                     type="button"
                                     onClick={handleReceiveSubmit}
                                     disabled={isReceiving}
-                                    className="w-full sm:w-auto px-10 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-sm font-semibold text-white shadow-sm transition cursor-pointer"
+                                    className="w-full sm:w-auto px-8 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-[13px] font-semibold text-white shadow-sm transition cursor-pointer"
                                 >
                                     Receive
                                 </button>
                             ) : (
                                 <button
                                     type="submit"
-                                    className="w-full sm:w-auto px-10 py-2.5 sm:py-3 bg-brand-600 hover:bg-brand-700 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+                                    className="w-full sm:w-auto px-8 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-[13px] font-semibold text-white transition cursor-pointer"
                                 >
                                     {isReturnOnly ? 'Update Return' : isOrderEdit ? 'Update & Go to Receive' : isEditMode ? 'Update Purchase' : 'Purchase'}
                                 </button>

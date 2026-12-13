@@ -26,6 +26,9 @@ export const TrashIcon = () => (
 // number input er up/down arrow lukano
 const NO_SPIN = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
+// compact input
+export const compactCls = `${inputCls} !py-1.5 !text-xs sm:!text-[13px] !rounded-lg`;
+
 export const SearchSelect = ({ label, placeholder, searchValue, onSearchChange, onClear, onSelect, items, getKey, emptyText, renderItem }) => {
     const [open, setOpen] = useState(false);
     return (
@@ -43,7 +46,7 @@ export const SearchSelect = ({ label, placeholder, searchValue, onSearchChange, 
                         setOpen(true);
                     }}
                     onBlur={() => setTimeout(() => setOpen(false), 150)}
-                    className={`${inputCls} pr-14`}
+                    className={`${compactCls} pr-14`}
                 />
                 <FaChevronDown
                     size={11}
@@ -76,7 +79,7 @@ export const SearchSelect = ({ label, placeholder, searchValue, onSearchChange, 
                                     onSelect(item);
                                     setOpen(false);
                                 }}
-                                className="px-3 py-2.5 cursor-pointer hover:bg-brand-50 border-b border-slate-100 last:border-none"
+                                className="px-3 py-1.5 cursor-pointer hover:bg-brand-50 border-b border-slate-100 last:border-none"
                             >
                                 {renderItem(item)}
                             </div>
@@ -127,10 +130,11 @@ export const PurchaseAddStyle = () => {
   .pa-cards td:last-child:not([colspan]){text-align:right}
   ${css}
 }
+.pa-cards th{padding-top:8px!important;padding-bottom:8px!important}
 @media (max-width:767px){
-   .pa-cards th{font-size:11px!important;padding:9px 7px!important}
-  .pa-cards td{font-size:12px!important;padding-top:8px!important;padding-bottom:8px!important}
-  .pa-cards td.pt-5{padding-top:14px!important}
+   .pa-cards th{font-size:11px!important;padding:7px 6px!important}
+  .pa-cards td{font-size:12px!important;padding-top:6px!important;padding-bottom:6px!important}
+  .pa-cards td.pa-txt{padding-top:11px!important}
   .pa-cards td input:not([type=checkbox]){font-size:12px!important;padding-top:6px!important;padding-bottom:6px!important}
   .pa-cards td span{font-size:11px!important}
   .pa-cards td div{font-size:12px!important}
@@ -149,11 +153,11 @@ export const PurchaseAddStyle = () => {
 // -----------------------------------------------------
 // Chotto reusable input gulo (ei file er bhitore)
 // -----------------------------------------------------
-const CELL = 'py-3 px-2 align-top';
-const CELL_TXT = 'pt-5 pb-3 px-2 align-top';
+const CELL = 'py-2 px-2 align-top';
+const CELL_TXT = 'pa-txt pt-3.5 pb-2 px-2 align-top';
 
 const MONEY =
-    'w-full min-w-0 px-2.5 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
+    'w-full min-w-0 px-2 py-1.5 text-[13px] rounded-lg border border-slate-300 bg-white outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed';
 
 const MoneyInput = ({ value, onChange, disabled }) => (
     <input
@@ -184,7 +188,7 @@ const QtyBox = ({ value, onChange, unit, title, tone = 'brand', sub = false }) =
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
             : 'bg-brand-50 text-brand-700 border-brand-100';
     return (
-        <div className={`flex items-stretch rounded-xl border bg-white overflow-hidden ${box}`}>
+        <div className={`flex items-stretch rounded-lg border bg-white overflow-hidden ${box}`}>
             <input
                 type="number"
                 min="0"
@@ -196,7 +200,7 @@ const QtyBox = ({ value, onChange, unit, title, tone = 'brand', sub = false }) =
                     const v = e.target.value;
                     if (/^\d*$/.test(v)) onChange(v);
                 }}
-                className={`w-full min-w-0 px-2 py-2 bg-transparent text-sm text-center outline-none ${NO_SPIN}`}
+                className={`w-full min-w-0 px-2 py-1.5 bg-transparent text-[13px] text-center outline-none ${NO_SPIN}`}
             />
             <span title={title} className={`shrink-0 max-w-[48%] truncate px-2 flex items-center border-l text-xs font-semibold select-none ${chip}`}>
                 {unit}
@@ -210,14 +214,14 @@ const DeleteBtn = ({ onClick }) => (
         type="button"
         aria-label="Remove"
         onClick={onClick}
-        className="w-9 h-9 inline-flex items-center justify-center rounded-xl text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+        className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
     >
         <TrashIcon />
     </button>
 );
 
 const EmptyBox = ({ text }) => (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 py-10 px-4 text-center text-sm text-slate-400">
+    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 py-5 px-4 text-center text-[13px] text-slate-400">
         {text}
     </div>
 );
@@ -244,17 +248,9 @@ export const MainTableSection = ({ c }) => {
         <div className="pa-cards pa-main relative rounded-2xl border border-slate-200 overflow-x-auto">
             <table className="w-full min-w-[1120px] table-fixed text-left border-collapse">
                 <colgroup>
-                    <col style={{ width: '13%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '9%' }} />
-                    <col style={{ width: '9%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '4%' }} />
+                    {[12, 9, 9, 9, 11, 8, 11, 8, 11, 8, 4].map((w, i) => (
+                        <col key={i} style={{ width: `${w}%` }} />
+                    ))}
                 </colgroup>
 
                 <thead>
@@ -263,10 +259,10 @@ export const MainTableSection = ({ c }) => {
                         <th className="py-3 px-2">Company</th>
                         <th className="py-3 px-2">Buy Price</th>
                         <th className="py-3 px-2">Sell Price</th>
-                        <th className="py-3 px-2">Unit Qty</th>
-                        <th className="py-3 px-2">PCS Qty</th>
-                        <th className="py-3 px-2">Free Unit</th>
-                        <th className="py-3 px-2">Free PCS</th>
+                        <th className="py-3 px-2 text-brand-700">Unit Qty</th>
+                        <th className="py-3 px-2 text-brand-700">PCS Qty</th>
+                        <th className="py-3 px-2 text-emerald-700 border-l border-slate-200">Free Unit</th>
+                        <th className="py-3 px-2 text-emerald-700">Free PCS</th>
                         <th className="py-3 px-2">Discount</th>
                         <th className="py-3 px-2">Item Total</th>
                         <th className="py-3 px-1 text-center"><span className="sr-only">Action</span></th>
@@ -310,76 +306,76 @@ export const MainTableSection = ({ c }) => {
                                     <MoneyInput value={item.sellPrice} onChange={(v) => handleItemChange(item.uniqueId, 'sellPrice', v)} />
                                 </td>
 
-                                {/* Unit Qty */}
-                                <td className={CELL}>
-                                    <div className="space-y-1.5">
-                                        <QtyBox
-                                            value={item.unitQty}
-                                            unit={currentUnitLabel}
-                                            title="Unit"
-                                            onChange={(v) => handleItemChange(item.uniqueId, 'unitQty', v)}
-                                        />
-                                        {item.parentMode && (
+                                {/* Main: Unit + PCS */}
+                                <td colSpan={2} className="py-1.5 px-1 align-top">
+                                    <div className="p-1">
+                                        <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
+                                            <div className="space-y-1">
+                                                <QtyBox
+                                                    value={item.unitQty}
+                                                    unit={currentUnitLabel}
+                                                    title="Unit"
+                                                    onChange={(v) => handleItemChange(item.uniqueId, 'unitQty', v)}
+                                                />
+                                                {item.parentMode && (
+                                                    <QtyBox
+                                                        sub
+                                                        value={item.subQty ?? ''}
+                                                        unit={item.subUnit}
+                                                        title="Sub Unit"
+                                                        onChange={(v) => handleItemChange(item.uniqueId, 'subQty', v)}
+                                                    />
+                                                )}
+                                            </div>
                                             <QtyBox
-                                                sub
-                                                value={item.subQty ?? ''}
-                                                unit={item.subUnit}
-                                                title="Sub Unit"
-                                                onChange={(v) => handleItemChange(item.uniqueId, 'subQty', v)}
+                                                value={item.pcsQty}
+                                                unit="Pcs"
+                                                title="Pcs"
+                                                onChange={(v) => handleItemChange(item.uniqueId, 'pcsQty', v)}
                                             />
-                                        )}
+                                        </div>
+                                        <p className={`mt-1 text-[11px] font-semibold ${Number(item.totalQty) > 0 ? 'text-brand-700' : 'text-slate-400'}`}>
+                                            Total: {item.totalQty}
+                                            {(isReceiveMode || isReceivedEdit) && item.orderQty > 0 ? ` (Order: ${item.orderQty})` : ''}
+                                        </p>
                                     </div>
-                                    <p className={`mt-1.5 text-[11px] font-semibold ${Number(item.totalQty) > 0 ? 'text-brand-700' : 'text-slate-400'}`}>
-                                        Total: {item.totalQty}
-                                        {(isReceiveMode || isReceivedEdit) && item.orderQty > 0 ? ` (Order: ${item.orderQty})` : ''}
-                                    </p>
                                 </td>
 
-                                {/* PCS Qty */}
-                                <td className={CELL}>
-                                    <QtyBox
-                                        value={item.pcsQty}
-                                        unit="Pcs"
-                                        title="Pcs"
-                                        onChange={(v) => handleItemChange(item.uniqueId, 'pcsQty', v)}
-                                    />
-                                </td>
-
-                                {/* Free Unit Qty */}
-                                <td className={CELL}>
-                                    <div className="space-y-1.5">
-                                        <QtyBox
-                                            tone="green"
-                                            value={item.freeUnitQty}
-                                            unit={currentUnitLabel}
-                                            title="Unit"
-                                            onChange={(v) => handleItemChange(item.uniqueId, 'freeUnitQty', v)}
-                                        />
-                                        {item.parentMode && (
+                                {/* Free: Unit + PCS */}
+                                <td colSpan={2} className="py-1.5 px-1 align-top border-l border-slate-200">
+                                    <div className="p-1">
+                                        <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
+                                            <div className="space-y-1">
+                                                <QtyBox
+                                                    tone="green"
+                                                    value={item.freeUnitQty}
+                                                    unit={currentUnitLabel}
+                                                    title="Unit"
+                                                    onChange={(v) => handleItemChange(item.uniqueId, 'freeUnitQty', v)}
+                                                />
+                                                {item.parentMode && (
+                                                    <QtyBox
+                                                        tone="green"
+                                                        sub
+                                                        value={item.freeSubQty ?? ''}
+                                                        unit={item.subUnit}
+                                                        title="Sub Unit"
+                                                        onChange={(v) => handleItemChange(item.uniqueId, 'freeSubQty', v)}
+                                                    />
+                                                )}
+                                            </div>
                                             <QtyBox
                                                 tone="green"
-                                                sub
-                                                value={item.freeSubQty ?? ''}
-                                                unit={item.subUnit}
-                                                title="Sub Unit"
-                                                onChange={(v) => handleItemChange(item.uniqueId, 'freeSubQty', v)}
+                                                value={item.freePcsQty}
+                                                unit="Pcs"
+                                                title="Pcs"
+                                                onChange={(v) => handleItemChange(item.uniqueId, 'freePcsQty', v)}
                                             />
-                                        )}
+                                        </div>
+                                        <p className={`mt-1 text-[11px] font-semibold ${Number(item.freeQty) > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                            Total: {item.freeQty}
+                                        </p>
                                     </div>
-                                    <p className={`mt-1.5 text-[11px] font-semibold ${Number(item.freeQty) > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                        Total: {item.freeQty}
-                                    </p>
-                                </td>
-
-                                {/* Free PCS Qty */}
-                                <td className={CELL}>
-                                    <QtyBox
-                                        tone="green"
-                                        value={item.freePcsQty}
-                                        unit="Pcs"
-                                        title="Pcs"
-                                        onChange={(v) => handleItemChange(item.uniqueId, 'freePcsQty', v)}
-                                    />
                                 </td>
 
                                 {/* Discount */}
@@ -388,7 +384,7 @@ export const MainTableSection = ({ c }) => {
                                         <button
                                             type="button"
                                             onClick={() => handleToggleDiscountType(item.uniqueId)}
-                                            className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold cursor-pointer"
+                                            className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[13px] font-bold cursor-pointer"
                                             title="Click to toggle Amount / Percentage"
                                             aria-label="Toggle discount type"
                                         >
@@ -425,16 +421,16 @@ export const MainTableSection = ({ c }) => {
 // =====================================================
 // SUMMARY SECTION
 // =====================================================
-const GROUP =
-    'flex rounded-lg sm:rounded-xl overflow-hidden border border-slate-300 bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100';
-const GROUP_RO = 'flex rounded-lg sm:rounded-xl overflow-hidden border border-slate-200 bg-slate-100';
-const IN = 'flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-transparent text-xs sm:text-sm outline-none';
-const SIDE_RO = 'w-20 sm:w-24 shrink-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border-l border-slate-200 bg-slate-100 text-xs sm:text-sm text-slate-600 outline-none cursor-default';
-const RO = 'w-full px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-slate-200 bg-slate-100 text-xs sm:text-sm text-slate-700 outline-none cursor-default';
+const BOX = 'h-8 rounded-[6px] border text-[13px]';
+const GROUP = `${BOX} flex overflow-hidden border-slate-300 bg-white focus-within:border-brand-500`;
+const GROUP_RO = `${BOX} flex overflow-hidden border-slate-200 bg-slate-50`;
+const IN = 'flex-1 min-w-0 h-full px-2 bg-transparent outline-none';
+const SIDE_RO = 'w-20 shrink-0 h-full px-2 border-l border-slate-200 bg-slate-50 text-slate-500 outline-none cursor-default';
+const RO = `${BOX} w-full px-2 border-slate-200 bg-slate-50 text-slate-700 outline-none cursor-default`;
 
 const SumRow = ({ label, tone = 'text-slate-600', bold = false, children }) => (
-    <div className="grid grid-cols-1 sm:grid-cols-[11rem_minmax(0,1fr)] gap-1 sm:gap-3 sm:items-center">
-        <span className={`sm:text-right text-[11px] sm:text-sm ${bold ? 'font-bold' : 'font-medium'} ${tone}`}>{label}</span>
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)] gap-2 items-center">
+        <span className={`text-right text-[11px] sm:text-[13px] ${bold ? 'font-bold' : 'font-medium'} ${tone}`}>{label}</span>
         <div className="min-w-0">{children}</div>
     </div>
 );
@@ -468,14 +464,12 @@ export const SummarySection = ({ c }) => {
     } = c;
 
     return (
-        <div className="mt-6 flex justify-end">
-            <div className="w-full md:max-w-[720px] space-y-2 sm:space-y-3 bg-brand-50/50 border border-slate-200 rounded-2xl p-2.5 sm:p-5">
-                {/* Grand Total */}
+        <div className="mt-3 flex justify-end">
+            <div className="w-full sm:max-w-[480px] space-y-1.5">
                 <SumRow label="Subtotal">
                     <input type="text" readOnly value={subTotal.toFixed(2)} className={RO} />
                 </SumRow>
 
-                {/* Product Wise Discount */}
                 <SumRow label="Product Wise Discount">
                     <div className={GROUP_RO}>
                         <input type="text" readOnly value={productWiseDiscount.toFixed(2)} className={`${IN} cursor-default`} />
@@ -490,7 +484,6 @@ export const SummarySection = ({ c }) => {
                     </div>
                 </SumRow>
 
-                {/* Overall Discount */}
                 <SumRow label="Overall Discount">
                     <div className={GROUP}>
                         <input
@@ -508,31 +501,21 @@ export const SummarySection = ({ c }) => {
                             }}
                             className={`${IN} ${NO_SPIN}`}
                         />
-
-                        {overallDiscountType === 'percent' ? (
-                            <input
-                                type="text"
-                                readOnly
-                                value={overallDiscountValue ? overallDiscountValue.toFixed(2) : ''}
-                                placeholder="৳0.00"
-                                title="Discount amount in Taka"
-                                className={SIDE_RO}
-                            />
-                        ) : (
-                            <input
-                                type="text"
-                                readOnly
-                                value={overallDiscountPercent ? `${overallDiscountPercent.toFixed(2)}%` : ''}
-                                placeholder="0%"
-                                title="Discount percentage"
-                                className={SIDE_RO}
-                            />
-                        )}
-
+                        <input
+                            type="text"
+                            readOnly
+                            value={
+                                overallDiscountType === 'percent'
+                                    ? (overallDiscountValue ? overallDiscountValue.toFixed(2) : '')
+                                    : (overallDiscountPercent ? `${overallDiscountPercent.toFixed(2)}%` : '')
+                            }
+                            placeholder={overallDiscountType === 'percent' ? '৳0.00' : '0%'}
+                            className={SIDE_RO}
+                        />
                         <button
                             type="button"
                             onClick={() => setOverallDiscountType((prev) => (prev === 'amount' ? 'percent' : 'amount'))}
-                            className="w-11 sm:w-14 shrink-0 bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold cursor-pointer"
+                            className="w-9 shrink-0 h-full !rounded-none bg-amber-500 hover:bg-amber-600 text-white font-bold cursor-pointer"
                             title="Click to toggle Amount / Percentage"
                             aria-label="Toggle discount type"
                         >
@@ -541,7 +524,6 @@ export const SummarySection = ({ c }) => {
                     </div>
                 </SumRow>
 
-                {/* Adjustment */}
                 <SumRow label="Adjustment">
                     <div className={GROUP}>
                         <input
@@ -564,12 +546,12 @@ export const SummarySection = ({ c }) => {
                                     setAdjustmentAmount(value === '' ? '' : Number(value));
                                 }
                             }}
-                            className={`w-20 sm:w-24 shrink-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border-l border-slate-200 bg-transparent text-xs sm:text-sm outline-none ${NO_SPIN}`}
+                            className={`w-20 shrink-0 h-full px-2 border-l border-slate-200 bg-transparent outline-none ${NO_SPIN}`}
                         />
                         <select
                             value={adjustmentType}
                             onChange={(e) => setAdjustmentType(e.target.value)}
-                            className="w-14 sm:w-16 shrink-0 px-1.5 sm:px-2 py-1.5 sm:py-2 border-l border-slate-200 bg-white text-xs sm:text-sm font-semibold outline-none cursor-pointer"
+                            className="w-12 shrink-0 h-full !rounded-none px-1 border-l border-slate-200 bg-white font-semibold outline-none cursor-pointer"
                         >
                             <option value="+">+</option>
                             <option value="-">-</option>
@@ -577,31 +559,18 @@ export const SummarySection = ({ c }) => {
                     </div>
                 </SumRow>
 
-                {/* Return Amount (Toggle On হলে দেখাবে) */}
                 {addReturnToAdjustment && returnTotalValue > 0 && (
-                    <SumRow label="Return Products Amount" tone="text-violet-600">
-                        <input
-                            type="text"
-                            readOnly
-                            value={`- ৳${returnTotalValue.toFixed(2)}`}
-                            className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-violet-200 bg-violet-50 text-violet-700 font-semibold text-xs sm:text-sm outline-none cursor-default"
-                        />
+                    <SumRow label="Return Amount" tone="text-violet-600">
+                        <input type="text" readOnly value={`- ৳${returnTotalValue.toFixed(2)}`} className={`${RO} !text-violet-700 font-semibold`} />
                     </SumRow>
                 )}
 
-                {/* Damage Amount (Toggle On হলে দেখাবে) */}
                 {addDamageToAdjustment && damageTotalValue > 0 && (
-                    <SumRow label="Damage Products Amount" tone="text-red-600">
-                        <input
-                            type="text"
-                            readOnly
-                            value={`- ৳${damageTotalValue.toFixed(2)}`}
-                            className="w-full px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-red-200 bg-red-50 text-red-700 font-semibold text-xs sm:text-sm outline-none cursor-default"
-                        />
+                    <SumRow label="Damage Amount" tone="text-red-600">
+                        <input type="text" readOnly value={`- ৳${damageTotalValue.toFixed(2)}`} className={`${RO} !text-red-700 font-semibold`} />
                     </SumRow>
                 )}
 
-                {/* Previous Due / Get */}
                 <SumRow
                     label={
                         prevBalance.type === 'Due'
@@ -613,18 +582,18 @@ export const SummarySection = ({ c }) => {
                     tone={prevBalance.type === 'Due' ? 'text-rose-600' : prevBalance.type === 'Get' ? 'text-sky-600' : 'text-slate-500'}
                 >
                     {prevBalance.amount > 0 ? (
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2">
                             <input
                                 type="checkbox"
                                 checked={usePrevBalance}
                                 onChange={(e) => setUsePrevBalance(e.target.checked)}
-                                className={`w-5 h-5 shrink-0 cursor-pointer ${prevBalance.type === 'Due' ? 'accent-rose-600' : 'accent-sky-600'}`}
+                                className={`w-4 h-4 shrink-0 cursor-pointer ${prevBalance.type === 'Due' ? 'accent-rose-600' : 'accent-sky-600'}`}
                             />
                             <input
                                 type="text"
                                 readOnly
                                 value={`${prevBalance.type === 'Due' ? '+' : '-'} ৳${prevBalance.amount.toFixed(2)}`}
-                                className={`flex-1 min-w-0 px-2.5 sm:px-3 py-1.5 sm:py-2 border rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold outline-none cursor-default ${prevBalance.type === 'Due' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-sky-200 bg-sky-50 text-sky-700'}`}
+                                className={`${RO} flex-1 min-w-0 font-semibold ${prevBalance.type === 'Due' ? '!text-rose-700' : '!text-sky-700'}`}
                             />
                         </div>
                     ) : (
@@ -632,19 +601,18 @@ export const SummarySection = ({ c }) => {
                             type="text"
                             readOnly
                             value={purchaseFormData.company ? 'No Previous Due or Get' : 'Select a company first'}
-                            className={`${RO} text-slate-500`}
+                            className={`${RO} !text-slate-500`}
                         />
                     )}
                 </SumRow>
 
-                {/* Payable Amount */}
-                <div className="pt-3 mt-1 border-t border-slate-200">
+                <div className="pt-1.5 border-t border-slate-200">
                     <SumRow
                         bold
                         label={payableAmount < 0 ? 'Receivable Amount' : 'Payable Amount'}
                         tone={payableAmount < 0 ? 'text-sky-700' : 'text-slate-900'}
                     >
-                        <div className="px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl border border-brand-200 bg-white text-base sm:text-lg font-extrabold text-emerald-700 tabular-nums">
+                        <div className={`${BOX} flex items-center px-2 border-slate-300 bg-white !text-sm font-bold text-emerald-700 tabular-nums`}>
                             ৳ {Math.abs(payableAmount).toFixed(2)}
                         </div>
                     </SumRow>
@@ -653,6 +621,8 @@ export const SummarySection = ({ c }) => {
         </div>
     );
 };
+
+// =====================================================
 
 // =====================================================
 // OTHERS FREE PRODUCT
@@ -676,11 +646,11 @@ export const FreeProductSection = ({ c }) => {
     } = c;
 
     return (
-        <div className="mt-8">
+        <div className="mt-4">
             <button
                 type="button"
                 onClick={() => setFreeProductOpen((prev) => !prev)}
-                className="w-full sm:w-auto justify-between sm:justify-start flex items-center gap-2 h-9 sm:h-11 px-4 sm:px-5 rounded-lg sm:rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+                className="w-full sm:w-auto justify-between sm:justify-start flex items-center gap-2 h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-[13px] font-semibold text-white transition cursor-pointer"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-4 h-4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -702,10 +672,10 @@ export const FreeProductSection = ({ c }) => {
             </button>
 
             {freeProductOpen && (
-                <div className="mt-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl p-3 sm:p-5 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_label]:!text-xs max-sm:[&_span.block]:!text-xs">
-                    <h3 className="text-sm sm:text-base font-bold text-emerald-800 mb-3 sm:mb-4">Others Free Product</h3>
+                <div className="mt-2 bg-emerald-50/50 border border-emerald-100 rounded-xl p-2.5 sm:p-3 max-sm:[&_input:not([type=checkbox])]:!text-xs max-sm:[&_input:not([type=checkbox])]:!py-2 max-sm:[&_label]:!text-xs max-sm:[&_span.block]:!text-xs">
+                    <h3 className="text-[13px] sm:text-sm font-bold text-emerald-800 mb-2">Others Free Product</h3>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                         <SearchSelect
                             label="Filter by Category"
                             placeholder="Search category..."
@@ -749,8 +719,13 @@ export const FreeProductSection = ({ c }) => {
                     </div>
 
                     {freeProductItems.length > 0 && (
-                        <div className="pa-cards pa-free relative mt-5 overflow-x-auto rounded-2xl border border-emerald-200 bg-white">
-                            <table className="w-full min-w-[860px] text-left border-collapse">
+                        <div className="pa-cards pa-free relative mt-3 overflow-x-auto rounded-xl border border-emerald-200 bg-white">
+                            <table className="w-full min-w-[860px] table-fixed text-left border-collapse">
+                                <colgroup>
+                                    {[17, 13, 16, 11, 10, 14, 15, 4].map((w, i) => (
+                                        <col key={i} style={{ width: `${w}%` }} />
+                                    ))}
+                                </colgroup>
                                 <thead>
                                     <tr className="bg-emerald-100/70 border-b border-emerald-200 text-xs font-semibold text-emerald-800">
                                         <th className="py-3 px-2">Product Name</th>
@@ -769,43 +744,41 @@ export const FreeProductSection = ({ c }) => {
                                             <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
                                             <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
 
-                                            {/* Unit Qty */}
-                                            <td className={`${CELL} w-44`}>
-                                                <div className="space-y-1.5">
-                                                    <QtyBox
-                                                        tone="green"
-                                                        value={item.unitQty}
-                                                        unit={item.unit || 'Pcs'}
-                                                        title="Unit"
-                                                        onChange={(v) => handleFreeItemChange(item.uniqueId, 'unitQty', v)}
-                                                    />
-                                                    {item.parentMode && (
+                                            {/* Unit + PCS */}
+                                            <td colSpan={2} className="py-1.5 px-1 align-top w-72">
+                                                <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start p-1">
+                                                    <div className="space-y-1">
                                                         <QtyBox
                                                             tone="green"
-                                                            sub
-                                                            value={item.subQty ?? ''}
-                                                            unit={item.subUnit}
-                                                            title="Sub Unit"
-                                                            onChange={(v) => handleFreeItemChange(item.uniqueId, 'subQty', v)}
+                                                            value={item.unitQty}
+                                                            unit={item.unit || 'Pcs'}
+                                                            title="Unit"
+                                                            onChange={(v) => handleFreeItemChange(item.uniqueId, 'unitQty', v)}
                                                         />
-                                                    )}
+                                                        {item.parentMode && (
+                                                            <QtyBox
+                                                                tone="green"
+                                                                sub
+                                                                value={item.subQty ?? ''}
+                                                                unit={item.subUnit}
+                                                                title="Sub Unit"
+                                                                onChange={(v) => handleFreeItemChange(item.uniqueId, 'subQty', v)}
+                                                            />
+                                                        )}
+                                                    </div>
+                                                    <QtyBox
+                                                        tone="green"
+                                                        value={item.pcsQty}
+                                                        unit="Pcs"
+                                                        title="Pcs"
+                                                        onChange={(v) => handleFreeItemChange(item.uniqueId, 'pcsQty', v)}
+                                                    />
                                                 </div>
-                                            </td>
-
-                                            {/* PCS Qty */}
-                                            <td className={`${CELL} w-32`}>
-                                                <QtyBox
-                                                    tone="green"
-                                                    value={item.pcsQty}
-                                                    unit="Pcs"
-                                                    title="Pcs"
-                                                    onChange={(v) => handleFreeItemChange(item.uniqueId, 'pcsQty', v)}
-                                                />
                                             </td>
 
                                             {/* Total Qty */}
                                             <td className={CELL}>
-                                                <div className="px-3 py-2 rounded-xl bg-slate-100 text-sm text-slate-600 tabular-nums">
+                                                <div className="px-2 py-1.5 rounded-lg bg-slate-100 text-[13px] text-slate-600 tabular-nums">
                                                     {item.totalQty ?? 0}
                                                 </div>
                                             </td>
