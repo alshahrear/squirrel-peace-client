@@ -55,9 +55,9 @@ const PrintStyle = () => {
 };
 
 export const PrintPage = ({ children }) => (
-    <div className="min-h-screen p-3 sm:p-5 md:p-8 print:bg-white print:p-0">
+    <div className="min-h-screen p-2 sm:p-3 md:p-4 print:bg-white print:p-0">
         <PrintStyle />
-        <div className="max-w-6xl mx-auto space-y-4 print:space-y-0 print:max-w-full">{children}</div>
+        <div className="max-w-[1600px] mx-auto space-y-4 print:space-y-0 print:max-w-full">{children}</div>
     </div>
 );
 
@@ -74,7 +74,7 @@ export const ActionBar = ({ backLabel, onBack, onPrint, printLabel = 'Print' }) 
         <button
             type="button"
             onClick={onPrint}
-            className="bg-brand-600 text-white text-sm font-semibold px-5 py-2.5 inline-flex items-center gap-2 shrink-0 cursor-pointer"
+            className="h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer"
         >
             <Printer className="w-4 h-4" /> {printLabel}
         </button>
@@ -173,12 +173,12 @@ export const Toggle = ({ label, on, onClick, onCls = 'bg-emerald-500', txtCls = 
 // k = main | free | ret | rv | rvf | bulk  (mobile card label set)
 // Table: md er upore ar print e. Mobile e CardList / ItemCard dekhabe.
 export const TableBox = ({ children }) => (
-    <div className="hidden md:block print:block overflow-x-auto">
-        <table className="w-full min-w-[720px] print:min-w-0 text-left border-collapse">{children}</table>
+    <div className="block overflow-x-auto rounded-xl border border-slate-200 print:border-none print:overflow-visible">
+        <table className="w-full text-left text-xs border-collapse [zoom:0.88] md:[zoom:1] print:[zoom:1] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap print:[&_th]:whitespace-normal print:[&_td]:whitespace-normal [&_th]:!px-2 [&_td]:!px-2 [&_th]:!py-2 [&_td]:!py-2">{children}</table>
     </div>
 );
 
-export const CardList = ({ children }) => <div className="md:hidden print:hidden space-y-1.5">{children}</div>;
+export const CardList = ({ children }) => <div className="hidden">{children}</div>;
 
 // boxes: [{ label, value, cls, span }]
 export const ItemCard = ({ index, title, sub, boxes = [], total, totalLabel = 'Item Total', totalCls = 'text-slate-900' }) => {

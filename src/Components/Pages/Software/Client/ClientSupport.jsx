@@ -49,8 +49,8 @@ const ClientSupport = () => {
     }, []);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Page title + tabs */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -60,7 +60,7 @@ const ClientSupport = () => {
                         <h1 className="text-lg sm:text-xl font-bold text-slate-800">Client Support</h1>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 sm:w-72">
+                    <div className="flex flex-wrap gap-1.5">
                         {TABS.map((t) => {
                             const active = tab === t.key;
                             return (
@@ -69,9 +69,9 @@ const ClientSupport = () => {
                                     type="button"
                                     onClick={() => setTab(t.key)}
                                     aria-pressed={active}
-                                    className={`min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold transition cursor-pointer ${active
-                                        ? "bg-white text-brand-700 shadow-sm"
-                                        : "text-slate-500 hover:text-slate-700"
+                                    className={`h-8 sm:h-9 px-2.5 sm:px-3 inline-flex items-center gap-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${active
+                                        ? "bg-brand-600 border-brand-600 text-white shadow-sm"
+                                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-700"
                                         }`}
                                 >
                                     {t.icon}

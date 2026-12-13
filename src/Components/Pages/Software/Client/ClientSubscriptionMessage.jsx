@@ -655,7 +655,6 @@ const ClientSubscriptionMessage = () => {
     const [filters, setFilters] = useState(emptyFilters);
     const [filterOpen, setFilterOpen] = useState(false);
     const [openId, setOpenId] = useState(null);
-    const [pos, setPos] = useState({ top: 0, left: 0 });
     const [approvedModal, setApprovedModal] = useState(null);
     const [noteModal, setNoteModal] = useState(null);
     const [createOpen, setCreateOpen] = useState(false);
@@ -1018,7 +1017,7 @@ const ClientSubscriptionMessage = () => {
             <div className="space-y-4 sm:space-y-5">
 
                 {/* Filters */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -1151,9 +1150,13 @@ const ClientSubscriptionMessage = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3">
                     <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3 px-1">
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800">Subscription Requests</h3>
+                        <h3 className="text-base font-bold text-slate-800 whitespace-nowrap">
+    <span className="sm:hidden">Requests</span>
+    <span className="hidden sm:inline">Subscription Requests</span>
+</h3>
+<div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
                         <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-xs font-bold">
                             <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
                             Total
@@ -1174,13 +1177,16 @@ const ClientSubscriptionMessage = () => {
                             Rejected
                             <span className="px-1.5 rounded-full bg-white/80 text-[11px] font-extrabold">{list.filter((m) => m.status === "Rejected").length}</span>
                         </span>
-                        <div className="ml-auto flex items-center gap-2">
+                        </div>
+<div className="ml-auto flex items-center gap-2">
                             <button
                                 type="button"
                                 onClick={() => setCreateOpen(true)}
                                 className="h-9 px-3 inline-flex items-center gap-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer transition"
                             >
-                                <FaPlus size={10} /> Create Payment
+                                <FaPlus size={10} />
+<span className="sm:hidden">Create</span>
+<span className="hidden sm:inline">Create Payment</span>
                             </button>
                             <button
                                 type="button"
@@ -1212,7 +1218,7 @@ const ClientSubscriptionMessage = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden p-2 space-y-2">
+                            <div className="hidden space-y-2">
                                 {rows.map((m, i) => (
                                     <div
                                         key={m._id}
@@ -1274,11 +1280,11 @@ const ClientSubscriptionMessage = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1080px] text-left">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead>
                                         <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                                            <th className="px-4 py-3 w-12">#</th>
+                                            <th className="px-4 py-3 hidden md:table-cell">#</th>
                                             <th className="px-4 py-3">Date</th>
                                             <th className="px-4 py-3">Name / Role</th>
                                             <th className="px-4 py-3">Phone / Email</th>
@@ -1289,7 +1295,7 @@ const ClientSubscriptionMessage = () => {
                                             <th className="px-4 py-3 text-center">Select</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100 text-sm">
+                                    <tbody className="divide-y divide-slate-100 text-xs">
                                         {rows.map((m, i) => (
                                             <tr
                                                 key={m._id}
@@ -1297,7 +1303,7 @@ const ClientSubscriptionMessage = () => {
                                                 data-hl={highlightId === m._id ? "1" : undefined}
                                                 className={`transition-colors ${highlightId === m._id ? "bg-amber-50 ring-2 ring-inset ring-amber-300" : "hover:bg-slate-50/70"}`}
                                             >
-                                                <td className="px-4 py-3 font-semibold text-slate-400">{start + i + 1}</td>
+                                                <td className="px-4 py-3 font-semibold text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap">
                                                     <p className="font-semibold text-slate-800">{fmtDate(m.createdAt)}</p>
                                                     <p className="text-xs text-slate-400">{fmtTime(m.createdAt)}</p>
@@ -1322,56 +1328,17 @@ const ClientSubscriptionMessage = () => {
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-3 text-center">
-                                                    <div className="relative inline-block action-dropdown-container">
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                const rect = e.currentTarget.getBoundingClientRect();
-                                                                setPos({ top: rect.top - 8, left: rect.right });
-                                                                setOpenId(openId === m._id ? null : m._id);
-                                                            }}
-                                                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold cursor-pointer transition"
-                                                        >
-                                                            Select
-                                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"
-                                                                className={`w-3.5 h-3.5 transition-transform duration-200 ${openId === m._id ? "rotate-180" : ""}`}>
-                                                                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-                                                            </svg>
-                                                        </button>
-
-                                                        {openId === m._id && (
-                                                            <div
-                                                                style={{ top: pos.top, left: pos.left, transform: "translate(-100%, -100%)" }}
-                                                                className="fixed w-40 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-[9999] text-left"
-                                                            >
-                                                                {m.status !== "Approved" && m.status !== "Rejected" && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleApprove(m._id)}
-                                                                        className="w-full px-4 py-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 bg-transparent border-0 cursor-pointer"
-                                                                    >
-                                                                        <FaCheckCircle size={12} /> Approve
-                                                                    </button>
-                                                                )}
-                                                                {m.status !== "Approved" && m.status !== "Rejected" && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleReject(m._id)}
-                                                                        className="w-full px-4 py-2.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 flex items-center gap-2 bg-transparent border-0 cursor-pointer"
-                                                                    >
-                                                                        <FaTimes size={12} /> Reject
-                                                                    </button>
-                                                                )}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleDelete(m._id)}
-                                                                    className="w-full px-4 py-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 bg-transparent border-0 cursor-pointer"
-                                                                >
-                                                                    <FaTrash size={12} /> Delete
-                                                                </button>
-                                                            </div>
-                                                        )}
-                                                    </div>
+                                                    <RowMenu
+                                                        items={[
+                                                            ...(m.status === "Approved" || m.status === "Rejected"
+                                                                ? []
+                                                                : [
+                                                                    { label: "Approve", icon: <FaCheckCircle size={12} />, tone: "emerald", onClick: () => handleApprove(m._id) },
+                                                                    { label: "Reject", icon: <FaTimes size={12} />, tone: "rose", onClick: () => handleReject(m._id) },
+                                                                ]),
+                                                            { label: "Delete", icon: <FaTrash size={12} />, tone: "rose", onClick: () => handleDelete(m._id) },
+                                                        ]}
+                                                    />
                                                 </td>
                                             </tr>
                                         ))}

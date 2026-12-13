@@ -5,7 +5,6 @@ import { FileText, PackageX, User, Truck, AlertTriangle, Undo2, Phone, Mail, Map
 import {
     PrintPage,
     ActionBar,
-    Paper,
     Toggle,
     TableBox,
     headCls,
@@ -23,8 +22,25 @@ const BUSINESS = {
     phone: '01997074920',
 };
 
-const th = 'py-3 px-3.5';
-const td = 'py-4 px-3.5';
+const th = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
+const td = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
+
+// 0 হলে সেই অংশ দেখাবে না: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (u, s, p, unit, subUnit, parentMode) => {
+    const parts = [];
+    if (Number(u) > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && Number(s) > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (Number(p) > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
+const QtyLine = ({ label, cls, u, s, p, total, item }) => (
+    <div className={`font-semibold ${cls}`}>
+        {label && <span className="font-bold mr-1">{label}:</span>}
+        {qtyText(u, s, p, item.unit, item.subUnit, item.parentMode)}
+        <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({total})</b>
+    </div>
+);
 
 // ---------- small pure helpers ----------
 const splitQty = (total, perUnit, perSub, parentMode) => {
@@ -47,6 +63,12 @@ const getPcsTotal = (item) => (Number(item.pcsQty) || 0) * (Number(item.sellPric
 const getRowGross = (item) => getUnitTotal(item) + getSubTotal(item) + getPcsTotal(item);
 const money = (v) => `৳${(Number(v) || 0).toFixed(2)}`;
 const compTxt = (it) => (it.companyContact ? `${it.company} (${it.companyContact})` : it.company);
+const compNode = (it) => (
+    <>
+        {it.company}
+        {it.companyContact && <div className="text-[11px] text-slate-400">{it.companyContact}</div>}
+    </>
+);
 
 // ---------- small UI pieces ----------
 const Tag = ({ children }) => (
@@ -66,7 +88,7 @@ const InfoBox = ({ icon, iconCls, label, value }) => (
 );
 
 const PartyBlock = ({ order }) => (
-    <div className="p-3 sm:p-5 border-b border-slate-200 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
+    <div className="p-3 sm:p-5 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
             <div className="flex items-center gap-2.5 sm:gap-3">
                 <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0 print:hidden">
@@ -126,12 +148,12 @@ const PartyBlock = ({ order }) => (
 
 const PriceCell = ({ total, price, unit, subTotal, subPrice, subUnit, parentMode }) => (
     <>
-        {money(total)}
-        <span className="text-[10px] text-slate-400 ml-1">({money(price)}/{unit || 'unit'})</span>
+        <span className="block font-bold text-orange-600">{money(total)}</span>
+        <span className="block text-[10px] text-slate-400">({money(price)}/{unit || 'unit'})</span>
         {parentMode && (
-            <div className="text-fuchsia-600">
-                {money(subTotal)}
-                <span className="text-[10px] text-slate-400 ml-1">({money(subPrice)}/{subUnit || 'sub'})</span>
+            <div className="mt-1">
+                <span className="block font-bold text-fuchsia-600">{money(subTotal)}</span>
+                <span className="block text-[10px] text-slate-400">({money(subPrice)}/{subUnit || 'sub'})</span>
             </div>
         )}
     </>
@@ -192,8 +214,8 @@ const PriceStack = ({ item, type }) => {
         <div className="space-y-1">
             {priceLines(item, type).map((l) => (
                 <div key={l.key} className="whitespace-nowrap tabular-nums">
-                    <span className="font-semibold">{money(l.total)}</span>
-                    <span className="text-[10px] text-slate-400 ml-1">({money(l.price)}/{l.label})</span>
+                    <span className={`block font-bold ${type === 'cost' ? 'text-orange-600' : 'text-emerald-600'}`}>{money(l.total)}</span>
+                    <span className="block text-[10px] text-slate-400">({money(l.price)}/{l.label})</span>
                 </div>
             ))}
         </div>
@@ -232,7 +254,7 @@ const SellItemCards = ({ items }) => (
 
 // Damage / Return products (table)
 const SellItemTable = ({ items, tone, divide, hover }) => (
-    <TableBox>
+    <TableBox k="ret">
         <thead>
             <tr className={headCls(tone)}>
                 <th className={`${th} rounded-l-xl`}>SL</th>
@@ -245,19 +267,21 @@ const SellItemTable = ({ items, tone, divide, hover }) => (
                 <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
             </tr>
         </thead>
-        <tbody className={`divide-y ${divide} text-xs sm:text-sm text-slate-700`}>
+        <tbody className={`divide-y ${divide} text-xs text-slate-700`}>
             {items.map((item, index) => (
                 <tr key={index} className={`${hover} transition-colors`}>
                     <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                     <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                    <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
-                    <td className={`${td} font-semibold text-orange-600`}>
-                        {item.unitQty || 0} {item.unit} {item.parentMode && <>{item.subQty || 0} {item.subUnit} </>}{item.pcsQty || 0} Pcs
-                        <span className="text-xs text-brand-700 ml-1 font-bold">(Total: {item.totalQty || 0})</span>
+                    <td className={`${td} text-slate-600`}>{compNode(item)}</td>
+                    <td className={td}>
+                        {Number(item.totalQty) > 0 ? (
+                            <QtyLine cls="text-orange-600" u={item.unitQty} s={item.subQty} p={item.pcsQty} total={item.totalQty} item={item} />
+                        ) : '-'}
                     </td>
-                    <td className={`${td} font-semibold text-emerald-600`}>
-                        {item.freeUnitQty || 0} {item.unit} {item.parentMode && <>{item.freeSubQty || 0} {item.subUnit} </>}{item.freePcsQty || 0} Pcs
-                        <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {item.freeQty || 0})</span>
+                    <td className={td}>
+                        {Number(item.freeQty) > 0 ? (
+                            <QtyLine cls="text-emerald-600" u={item.freeUnitQty} s={item.freeSubQty} p={item.freePcsQty} total={item.freeQty} item={item} />
+                        ) : '-'}
                     </td>
                     <td className={`${td} text-right text-amber-700 print:hidden`}>
                         <PriceStack item={item} type="cost" />
@@ -296,7 +320,7 @@ const SalesDetails = () => {
     };
     const [rawOrder, setSelectedOrder] = useState(null);
     const [showOrder, setShowOrder] = useState(false);
-    const [showRemainingToggle, setShowRemaining] = useState(true); // default ON
+    const [showRemainingToggle, setShowRemaining] = useState(!location.state?.fromReport); // report থেকে এলে default OFF, নাহলে ON
 
     // Order r Delivery er moddhe parthokko thakle tobei toggle dekhabe
     const hasOrderSnapshot = (() => {
@@ -324,7 +348,11 @@ const SalesDetails = () => {
             ...rawOrder,
             ...rawOrder.orderSnapshot,
             subTotal: rawOrder.orderSnapshot.subTotal ?? rawOrder.orderSnapshot.grandTotal,
+            returnItems: [],
+            damageItems: [],
             returnHistory: [],
+            returnAdjustmentAmount: 0,
+            damageAdjustmentAmount: 0,
             paidAmount: 0,
             paymentNote: '',
         }
@@ -492,7 +520,7 @@ const SalesDetails = () => {
             if (inv.previousBalanceType === 'Due') payable += Number(inv.previousBalanceAmount);
             else if (inv.previousBalanceType === 'Get') payable -= Number(inv.previousBalanceAmount);
         }
-        if (payable < 0) payable = 0;
+        // payable negative হলেও আসল হিসাব থাকবে
 
         return {
             grand,
@@ -559,11 +587,12 @@ const SalesDetails = () => {
     }
 
     const totals = showRemaining ? getTotals() : null;
-    const due = Number(selectedOrder.payableAmount) - Number(selectedOrder.paidAmount || 0);
+    const shownPayable = totals ? totals.payable : Number(selectedOrder.payableAmount) || 0;
+    const due = shownPayable - Number(selectedOrder.paidAmount || 0);
 
     // Customer system: beshi dile Due er jaigay Pay Amount (positive) dekhabe
     const getBalanceInfo = () => {
-        const payable = Number(selectedOrder.payableAmount) || 0;
+        const payable = shownPayable;
         const paid = Number(selectedOrder.paidAmount || 0);
         if (payable < 0) {
             const net = payable + paid;
@@ -585,8 +614,6 @@ const SalesDetails = () => {
         ? totals.pwdPct
         : selectedOrder.productWiseDiscountPercent ??
         (baseSubTotal > 0 ? (shownPwd / baseSubTotal) * 100 : 0);
-    const shownPayable = Number(selectedOrder.payableAmount) || 0;
-
     // এক row এর সব হিসাব (mobile card + desktop table দুটোতেই লাগে)
     const rowCalc = (item) => {
         const rem = getRemainingInfo(item);
@@ -596,8 +623,11 @@ const SalesDetails = () => {
                 item.discountAmount ??
                 (item.discountType === 'percent' ? (gross * Number(item.discount)) / 100 : Number(item.discount))
             ) || 0;
+        const remGross = showRemaining ? rem.remGross : gross;
         const discPct =
-            item.discountType === 'percent' ? Number(item.discount) || 0 : gross > 0 ? (discAmt / gross) * 100 : 0;
+            item.discountType === 'percent' && !showRemaining
+                ? Number(item.discount) || 0
+                : remGross > 0 ? (discAmt / remGross) * 100 : 0;
         return {
             discAmt,
             discPct,
@@ -620,12 +650,14 @@ const SalesDetails = () => {
         <PrintPage>
             <ActionBar backLabel="Back to Wholesale" onBack={() => navigate('/wholesale')} onPrint={handlePrint} printLabel="Print Invoice" />
 
-            <Paper>
-                <PartyBlock order={{ ...selectedOrder, sr: withPh(selectedOrder.sr, selectedOrder.srId), deliveredBy: withPh(selectedOrder.deliveredBy, selectedOrder.deliveredById) }} />
+            <div className="flex flex-col gap-4 print:gap-0">
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden print:border-none print:rounded-none">
+                    <PartyBlock order={{ ...selectedOrder, sr: withPh(selectedOrder.sr, selectedOrder.srId), deliveredBy: withPh(selectedOrder.deliveredBy, selectedOrder.deliveredById) }} />
+                </div>
 
                 {/* Toggles */}
                 {(hasReturn || hasOrderSnapshot) && (
-                    <div className="px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-x-6 print:hidden">
+                    <div className="px-3 sm:px-4 py-1 flex flex-wrap items-center justify-between gap-x-6 rounded-2xl border border-slate-200 bg-white print:hidden">
                         {hasReturn ? (
                             <Toggle label="Remaining After Return" on={showRemaining} onClick={() => setShowRemaining((prev) => !prev)} />
                         ) : (
@@ -644,7 +676,7 @@ const SalesDetails = () => {
                 )}
 
                 {/* Main products */}
-                <div className="px-2 sm:px-6 pb-3 sm:pb-5 pt-2 sm:pt-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                     <CardList>
                         {(selectedOrder.items || []).map((item, index) => {
                             const r = rowCalc(item);
@@ -671,7 +703,7 @@ const SalesDetails = () => {
                         })}
                     </CardList>
 
-                    <TableBox>
+                    <TableBox k="main">
                         <thead>
                             <tr className={headCls('brand')}>
                                 <th className={`${th} rounded-l-xl`}>SL</th>
@@ -685,7 +717,7 @@ const SalesDetails = () => {
                                 <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
+                        <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                             {(selectedOrder.items || []).map((item, index) => {
                                 const r = rowCalc(item);
                                 const c = getCombinedQty(item);
@@ -693,24 +725,19 @@ const SalesDetails = () => {
                                     <tr key={index} className="hover:bg-slate-50/70 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                         <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                        <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
+                                        <td className={`${td} text-slate-600`}>{compNode(item)}</td>
                                         <td className={td}>
                                             <div className="space-y-0.5">
-                                                <div className="font-semibold text-orange-600">
-                                                    <span className="font-bold mr-1">Main:</span>
-                                                    {r.qUnit} {item.unit} {item.parentMode && <>{r.qSub} {item.subUnit} </>}{r.qPcs} Pcs
-                                                    <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({r.qTotal})</b>
-                                                </div>
-                                                <div className="font-semibold text-emerald-600">
-                                                    <span className="font-bold mr-1">Free:</span>
-                                                    {r.fUnit} {item.unit} {item.parentMode && <>{r.fSub} {item.subUnit} </>}{r.fPcs} Pcs
-                                                    <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({r.fTotal})</b>
-                                                </div>
+                                                {(Number(r.qTotal) > 0 || Number(r.fTotal) <= 0) && (
+                                                    <QtyLine label={Number(r.fTotal) > 0 ? 'Main' : ''} cls="text-orange-600" u={r.qUnit} s={r.qSub} p={r.qPcs} total={r.qTotal} item={item} />
+                                                )}
+                                                {Number(r.fTotal) > 0 && (
+                                                    <QtyLine label="Free" cls="text-emerald-600" u={r.fUnit} s={r.fSub} p={r.fPcs} total={r.fTotal} item={item} />
+                                                )}
                                             </div>
                                         </td>
-                                        <td className={`${td} font-semibold text-brand-700`}>
-                                            {c.u} {item.unit} {item.parentMode && <>{c.s} {item.subUnit} </>}{c.p} Pcs
-                                            <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({c.total})</b>
+                                        <td className={td}>
+                                            <QtyLine cls="text-brand-700" u={c.u} s={c.s} p={c.p} total={c.total} item={item} />
                                         </td>
                                         <td className={`${td} text-right font-medium text-slate-600`}>
                                             <PriceCell
@@ -724,14 +751,14 @@ const SalesDetails = () => {
                                             />
                                         </td>
                                         <td className={`${td} text-right font-medium text-slate-600`}>
-                                            {money(r.pcsTotal)}
-                                            <span className="text-[10px] text-slate-400 ml-1">({money(item.sellPricePcs)}/pcs)</span>
+                                            <span className="block font-bold text-emerald-600">{money(r.pcsTotal)}</span>
+                                            <span className="block text-[10px] text-slate-400">({money(item.sellPricePcs)}/pcs)</span>
                                         </td>
                                         <td className={`${td} text-right font-medium`}>
-                                            <span className={item.discountType === 'amount' ? 'text-rose-600 font-bold' : 'text-slate-400 font-medium'}>
+                                            <span className="block font-bold text-rose-600">
                                                 {money(r.discAmt)}
-                                            </span>{' '}
-                                            <span className={item.discountType === 'percent' ? 'text-rose-600 font-bold' : 'text-slate-400 font-medium'}>
+                                            </span>
+                                            <span className={`block text-[10px] ${item.discountType === 'percent' ? 'text-rose-600 font-bold' : 'text-slate-400 font-medium'}`}>
                                                 ({r.discPct.toFixed(2)}%)
                                             </span>
                                         </td>
@@ -745,7 +772,7 @@ const SalesDetails = () => {
 
                 {/* Others Free */}
                 {selectedOrder.freeItems && selectedOrder.freeItems.length > 0 && (
-                    <div className="order-2 px-2 sm:px-6 pb-3 sm:pb-5 pt-2 sm:pt-4 print:pt-4">
+                    <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0 print:pt-4">
                         <SectionHeading tone="amber">
                             <PackageX className="w-3.5 h-3.5" /> Others Free Products
                         </SectionHeading>
@@ -780,7 +807,7 @@ const SalesDetails = () => {
                                 );
                             })}
                         </CardList>
-                        <TableBox>
+                        <TableBox k="free">
                             <thead>
                                 <tr className={headCls('amber')}>
                                     <th className={`${th} rounded-l-xl`}>SL</th>
@@ -789,7 +816,7 @@ const SalesDetails = () => {
                                     <th className={`${th} rounded-r-xl`}>Quantity</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-amber-100 text-xs sm:text-sm text-slate-700">
+                            <tbody className="divide-y divide-amber-100 text-xs text-slate-700">
                                 {selectedOrder.freeItems.map((item, index) => {
                                     const fr = getFreeItemRemaining(item);
                                     const dUnit = showRemaining ? fr.remUnit : Number(item.unitQty) || 0;
@@ -800,10 +827,9 @@ const SalesDetails = () => {
                                         <tr key={index} className="hover:bg-amber-50/40 transition-colors">
                                             <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                             <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
-                                            <td className={`${td} text-slate-600`}>{compTxt(item)}</td>
-                                            <td className={`${td} font-semibold text-emerald-600`}>
-                                                {dUnit} {item.unit} {item.parentMode && <>{dSub} {item.subUnit} </>}{dPcs} Pcs
-                                                <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {dTotal})</span>
+                                            <td className={`${td} text-slate-600`}>{compNode(item)}</td>
+                                            <td className={td}>
+                                                <QtyLine cls="text-emerald-600" u={dUnit} s={dSub} p={dPcs} total={dTotal} item={item} />
                                             </td>
                                         </tr>
                                     );
@@ -815,7 +841,7 @@ const SalesDetails = () => {
 
                 {/* Damage Products */}
                 {selectedOrder.damageItems && selectedOrder.damageItems.length > 0 && (
-                    <div className="order-2 px-2 sm:px-6 pb-3 sm:pb-5">
+                    <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                         <SectionHeading id="damage-section" tone="red">
                             <AlertTriangle className="w-3.5 h-3.5" /> Damage Products
                         </SectionHeading>
@@ -826,7 +852,7 @@ const SalesDetails = () => {
 
                 {/* Return Products */}
                 {selectedOrder.returnItems && selectedOrder.returnItems.length > 0 && (
-                    <div className="order-2 px-2 sm:px-6 pb-3 sm:pb-5">
+                    <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                         <SectionHeading id="return-products-section" tone="violet">
                             <Undo2 className="w-3.5 h-3.5" /> Return Products
                         </SectionHeading>
@@ -836,8 +862,8 @@ const SalesDetails = () => {
                 )}
 
                 {/* Totals + Note */}
-                <div className="order-1 p-4 sm:p-6 bg-slate-50/60 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-between items-start gap-4 print:bg-white">
-                    <div className="w-full sm:w-1/2">
+                <div className="order-1 flex flex-col-reverse sm:flex-row justify-between items-start gap-4">
+                    <div className="w-full sm:flex-1 min-w-0">
                         {selectedOrder.orderNote && (
                             <div className="bg-emerald-50/60 border border-emerald-200/70 p-4 rounded-xl">
                                 <h4 className="text-xs font-bold text-emerald-800 uppercase mb-1.5 flex items-center gap-1.5">
@@ -848,7 +874,8 @@ const SalesDetails = () => {
                         )}
                     </div>
 
-                    <div className="w-full sm:w-80 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-2.5 text-xs sm:text-sm">
+                    <div className="w-full sm:w-80 lg:w-96 shrink-0 bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 text-xs print:shadow-none">
+                        <h4 className="pb-2 mb-1 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-500">Invoice Summary</h4>
                         <div className="flex justify-between py-1 text-slate-600">
                             <span>Subtotal:</span>
                             <span className="font-semibold text-slate-800">{money(shownGrand)}</span>
@@ -938,17 +965,17 @@ const SalesDetails = () => {
                                 </span>
                             </div>
                         )}
-                        <div className="flex justify-between py-2.5 text-sm sm:text-base font-bold text-slate-900 border-t border-slate-200">
-                            <span>Receivable Amount:</span>
-                            <span className="text-brand-700">{money(shownPayable)}</span>
+                        <div className="flex justify-between py-1 border-t border-slate-100 text-slate-600">
+                            <span>{shownPayable < 0 ? 'Payable Amount:' : 'Receivable Amount:'}</span>
+                            <span className="font-semibold text-slate-800 tabular-nums">{money(Math.abs(shownPayable))}</span>
                         </div>
-                        <div className="flex justify-between py-1 text-slate-500 text-sm">
+                        <div className="flex justify-between py-1 text-slate-600">
                             <span>{shownPayable < 0 ? 'Paid Amount:' : 'Received Amount:'}</span>
-                            <span>{money(selectedOrder.paidAmount || 0)}</span>
+                            <span className="font-semibold text-slate-800 tabular-nums">{money(selectedOrder.paidAmount)}</span>
                         </div>
-                        <div className="flex justify-between py-2 text-sm font-bold text-slate-800 border-t border-dashed border-slate-300">
+                        <div className="flex justify-between py-1 text-slate-600">
                             <span>{bal.balanceLabel}</span>
-                            <span className={bal.balanceClass}>{money(bal.balance)}</span>
+                            <span className={`font-semibold tabular-nums ${bal.balanceClass}`}>{money(bal.balance)}</span>
                         </div>
 
                         {selectedOrder.receiveStatus && (
@@ -968,7 +995,7 @@ const SalesDetails = () => {
                         )}
                     </div>
                 </div>
-            </Paper>
+            </div>
         </PrintPage>
     );
 };

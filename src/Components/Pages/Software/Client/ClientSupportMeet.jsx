@@ -645,7 +645,7 @@ const ClientSupportMeet = () => {
                     type="button"
                     onClick={() => setFormOpen((v) => !v)}
                     aria-expanded={formOpen}
-                    className="w-full flex items-center justify-between gap-3 p-4 sm:p-5 cursor-pointer text-left"
+                    className="w-full flex items-center justify-between gap-3 p-3 sm:p-4 cursor-pointer text-left"
                 >
                     <span className="flex items-center gap-3 min-w-0">
                         <span className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl bg-brand-50 text-brand-600">
@@ -700,7 +700,7 @@ const ClientSupportMeet = () => {
             </div>
 
             {/* ===== Filters ===== */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                     <button
                         type="button"
@@ -724,7 +724,7 @@ const ClientSupportMeet = () => {
                     </button>
                 </div>
 
-                <div className={`${filterOpen ? "grid" : "hidden"} grid-cols-1 sm:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                <div className={`${filterOpen ? "grid" : "hidden"} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
                     <div>
                         <span className={labelCls}>Start Date</span>
                         <DateInput name="from" value={filters.from} onChange={(e) => setF({ from: e.target.value })} placeholder="Start date" />
@@ -753,9 +753,9 @@ const ClientSupportMeet = () => {
             </div>
 
             {/* ===== List ===== */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3">
                 <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3 px-1">
-                    <h3 className="text-base sm:text-lg font-bold text-slate-800">Meet List</h3>
+                    <h3 className="text-base font-bold text-slate-800">Meet List</h3>
                     <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-xs font-bold">
                         <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
                         Total
@@ -776,7 +776,7 @@ const ClientSupportMeet = () => {
                 ) : (
                     <>
                         {/* Mobile cards */}
-                        <div className="md:hidden p-2 space-y-2">
+                        <div className="hidden space-y-2">
                             {rows.map((m, i) => (
                                 <div key={m._id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                                     <div className="flex items-start justify-between gap-2">
@@ -820,11 +820,11 @@ const ClientSupportMeet = () => {
                         </div>
 
                         {/* Desktop table */}
-                        <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                            <table className="w-full min-w-[900px] text-left">
+                        <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                            <table className="w-full text-left text-xs [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                                        <th className="px-4 py-3 w-12">#</th>
+                                        <th className="px-4 py-3 hidden md:table-cell">#</th>
                                         <th className="px-4 py-3">Date</th>
                                         <th className="px-4 py-3">Set By</th>
                                         <th className="px-4 py-3 text-center">Meet</th>
@@ -834,10 +834,10 @@ const ClientSupportMeet = () => {
                                         <th className="px-4 py-3 text-center">Select</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100 text-sm">
+                                <tbody className="divide-y divide-slate-100 text-xs">
                                     {rows.map((m, i) => (
                                         <tr key={m._id} className="hover:bg-slate-50/70 transition-colors">
-                                            <td className="px-4 py-3 font-semibold text-slate-400">{start + i + 1}</td>
+                                            <td className="px-4 py-3 font-semibold text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                             <td className="px-4 py-3 whitespace-nowrap">
                                                 <p className="font-semibold text-slate-800">{fmtDate(m.createdAt)}</p>
                                                 <p className="text-xs text-slate-400">{fmtTime(m.createdAt)}</p>
@@ -856,7 +856,8 @@ const ClientSupportMeet = () => {
                                                         type="button"
                                                         onClick={(e) => {
                                                             const rect = e.currentTarget.getBoundingClientRect();
-                                                            setPos({ top: rect.top - 8, left: rect.right });
+                                                            const z = window.matchMedia("(min-width: 768px)").matches ? 1 : 0.88;
+                                                            setPos({ top: (rect.top - 8) / z, left: rect.right / z });
                                                             setOpenId(openId === m._id ? null : m._id);
                                                         }}
                                                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold cursor-pointer transition"

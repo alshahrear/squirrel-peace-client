@@ -3,6 +3,23 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FileText, PackageX, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
 import { PrintPage, ActionBar, Toggle, TableBox, headCls, SectionHeading, LoadingState, NotFoundState, CardList, ItemCard, Qty, ReturnItemCards } from './PurchasePrintUi';
 
+// 0 হলে সেই অংশ দেখাবে না: "2 Bundle", "2 Bundle 5 Pcs"
+const qtyText = (u, s, p, unit, subUnit, parentMode) => {
+    const parts = [];
+    if (Number(u) > 0) parts.push(`${u} ${unit || 'Unit'}`);
+    if (parentMode && Number(s) > 0) parts.push(`${s} ${subUnit || 'Sub'}`);
+    if (Number(p) > 0) parts.push(`${p} Pcs`);
+    return parts.length ? parts.join(' ') : '0 Pcs';
+};
+
+const QtyLine = ({ label, cls, u, s, p, total, item }) => (
+    <div className={`font-semibold ${cls}`}>
+        {label && <span className="font-bold mr-1">{label}:</span>}
+        {qtyText(u, s, p, item.unit, item.subUnit, item.parentMode)}
+        <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({total})</b>
+    </div>
+);
+
 const PurchaseDetails = () => {
     const { id } = useParams();
     const location = useLocation();
@@ -408,7 +425,7 @@ const PurchaseDetails = () => {
 
     const totals = getTotals();
     const bal = getBalanceInfo();
-    const th = 'py-3 px-3.5';
+    const th = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
     // free / return / damage item এর নিজের phone আগে; না থাকলে (পুরনো data) invoice এর company হলে invoice এর phone
     const itemPhone = (it) =>
         it.companyContact || (!it.company || it.company === selectedInvoice.company ? selectedInvoice.phone || '' : '');
@@ -422,7 +439,7 @@ const PurchaseDetails = () => {
         const ph = itemPhone(it);
         return ph ? <>{n}<div className="text-[11px] text-slate-400">{ph}</div></> : n;
     };
-    const td = 'py-4 px-3.5';
+    const td = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
 
     return (
         <PrintPage>
@@ -540,17 +557,17 @@ const PurchaseDetails = () => {
                         <thead>
                             <tr className={headCls('brand')}>
                                 <th className={`${th} rounded-l-xl`}>SL</th>
-                                <th className={th}>Product Name</th>
+                                <th className={th}>Product</th>
                                 <th className={th}>Company</th>
-                                <th className={th}>Quantity</th>
+                                <th className={th}>Qty</th>
                                 <th className={th}>Total Qty</th>
-                                <th className={`${th} text-right`}>Total Cost Price</th>
-                                <th className={`${th} text-right`}>Total Sell Price</th>
+                                <th className={`${th} text-right`}>Cost Price</th>
+                                <th className={`${th} text-right`}>Sell Price</th>
                                 <th className={`${th} text-right`}>Discount</th>
                                 <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
+                        <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                             {displayItems.map((item, index) => {
                                 const r = getRemainingInfo(item);
                                 const c = getCombinedQty(item);
@@ -587,35 +604,30 @@ const PurchaseDetails = () => {
                                         </td>
                                         <td className={td}>
                                             <div className="space-y-0.5">
-                                                <div className="font-semibold text-orange-600">
-                                                    <span className="font-bold mr-1">Main:</span>
-                                                    {mU} {item.unit} {item.parentMode && <>{mS} {item.subUnit} </>}{mP} Pcs
-                                                    <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({mT})</b>
-                                                </div>
-                                                <div className="font-semibold text-emerald-600">
-                                                    <span className="font-bold mr-1">Free:</span>
-                                                    {fU} {item.unit} {item.parentMode && <>{fS} {item.subUnit} </>}{fP} Pcs
-                                                    <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({fT})</b>
-                                                </div>
+                                                {(Number(mT) > 0 || Number(fT) <= 0) && (
+                                                    <QtyLine label={Number(fT) > 0 ? 'Main' : ''} cls="text-orange-600" u={mU} s={mS} p={mP} total={mT} item={item} />
+                                                )}
+                                                {Number(fT) > 0 && (
+                                                    <QtyLine label="Free" cls="text-emerald-600" u={fU} s={fS} p={fP} total={fT} item={item} />
+                                                )}
                                             </div>
                                         </td>
-                                        <td className={`${td} font-semibold text-brand-700`}>
-                                            {c.u} {item.unit} {item.parentMode && <>{c.s} {item.subUnit} </>}{c.p} Pcs
-                                            <b className="ml-1 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-brand-50 text-brand-700">({c.total})</b>
+                                        <td className={td}>
+                                            <QtyLine cls="text-brand-700" u={c.u} s={c.s} p={c.p} total={c.total} item={item} />
                                         </td>
                                         <td className={`${td} text-right font-medium text-slate-600`}>
-                                            ৳{(Number(item.buyPrice) * qtyForCost).toFixed(2)}
-                                            <span className="text-[10px] text-slate-400 ml-1">(৳{Number(item.buyPrice).toFixed(2)})</span>
+                                            <span className="font-bold text-orange-600">৳{(Number(item.buyPrice) * qtyForCost).toFixed(2)}</span>
+                                            <span className="block text-[10px] text-slate-400">(৳{Number(item.buyPrice).toFixed(2)})</span>
                                         </td>
                                         <td className={`${td} text-right font-medium text-slate-600`}>
-                                            ৳{(Number(item.sellPrice) * qtyForCost).toFixed(2)}
-                                            <span className="text-[10px] text-slate-400 ml-1">(৳{Number(item.sellPrice).toFixed(2)})</span>
+                                            <span className="font-bold text-emerald-600">৳{(Number(item.sellPrice) * qtyForCost).toFixed(2)}</span>
+                                            <span className="block text-[10px] text-slate-400">(৳{Number(item.sellPrice).toFixed(2)})</span>
                                         </td>
                                         <td className={`${td} text-right font-medium`}>
-                                            <span className={item.discountType === 'amount' ? 'text-rose-600 font-bold' : 'text-slate-400 font-medium'}>
+                                            <span className="block font-bold text-rose-600">
                                                 ৳{discountAmt.toFixed(2)}
-                                            </span>{' '}
-                                            <span className={item.discountType === 'percent' ? 'text-rose-600 font-bold' : 'text-slate-400 font-medium'}>
+                                            </span>
+                                            <span className={`block text-[10px] ${item.discountType === 'percent' ? 'text-rose-600 font-bold' : 'text-slate-400 font-medium'}`}>
                                                 ({discountPct.toFixed(2)}%)
                                             </span>
                                         </td>
@@ -661,11 +673,11 @@ const PurchaseDetails = () => {
                                     <th className={`${th} rounded-l-xl`}>SL</th>
                                     <th className={th}>Product</th>
                                     <th className={th}>Company</th>
-                                    <th className={th}>Quantity</th>
+                                    <th className={th}>Qty</th>
                                     <th className={`${th} text-right rounded-r-xl`}>Sell Price (PCS)</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-amber-100 text-xs sm:text-sm text-slate-700">
+                            <tbody className="divide-y divide-amber-100 text-xs text-slate-700">
                                 {selectedInvoice.freeItems.map((item, index) => {
                                     const freeRem = getFreeItemRemaining(item);
                                     const dispUnit = showRemaining ? freeRem.remUnit : Number(item.unitQty) || 0;
@@ -679,8 +691,7 @@ const PurchaseDetails = () => {
                                             <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
                                             <td className={`${td} text-slate-600`}>{itemComp(item)}</td>
                                             <td className={`${td} font-semibold text-emerald-600`}>
-                                                {dispUnit} {item.unit} {item.parentMode && <>{dispSub} {item.subUnit} </>}{dispPcs} Pcs
-                                                <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {dispTotal})</span>
+                                                <QtyLine cls="text-emerald-600" u={dispUnit} s={dispSub} p={dispPcs} total={dispTotal} item={item} />
                                             </td>
                                             <td className={`${td} text-right font-medium text-slate-600`}>
                                                 ৳{pcsTotal.toFixed(2)}
@@ -707,25 +718,27 @@ const PurchaseDetails = () => {
                                     <th className={`${th} rounded-l-xl`}>SL</th>
                                     <th className={th}>Product</th>
                                     <th className={th}>Company</th>
-                                    <th className={th}>Quantity</th>
-                                    <th className={th}>Free Quantity</th>
+                                    <th className={th}>Qty</th>
+                                    <th className={th}>Free Qty</th>
                                     <th className={`${th} text-right`}>Buy Price (PCS)</th>
                                     <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-violet-100 text-xs sm:text-sm text-slate-700">
+                            <tbody className="divide-y divide-violet-100 text-xs text-slate-700">
                                 {selectedInvoice.returnItems.map((item, index) => (
                                     <tr key={index} className="hover:bg-violet-50/40 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
                                         <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
                                         <td className={`${td} text-slate-600`}>{itemComp(item)}</td>
                                         <td className={`${td} font-semibold text-orange-600`}>
-                                            {item.unitQty || 0} {item.unit} {item.parentMode && <>{item.subQty || 0} {item.subUnit} </>}{item.pcsQty || 0} Pcs
-                                            <span className="text-xs text-brand-700 ml-1 font-bold">(Total: {item.totalQty})</span>
+                                            {Number(item.totalQty) > 0 ? (
+                                                <QtyLine cls="text-orange-600" u={item.unitQty} s={item.subQty} p={item.pcsQty} total={item.totalQty} item={item} />
+                                            ) : '-'}
                                         </td>
                                         <td className={`${td} font-semibold text-emerald-600`}>
-                                            {item.freeUnitQty || 0} {item.unit} {item.parentMode && <>{item.freeSubQty || 0} {item.subUnit} </>}{item.freePcsQty || 0} Pcs
-                                            <span className="text-xs text-emerald-700 ml-1 font-bold">(Total: {item.freeQty || 0})</span>
+                                            {Number(item.freeQty) > 0 ? (
+                                                <QtyLine cls="text-emerald-600" u={item.freeUnitQty} s={item.freeSubQty} p={item.freePcsQty} total={item.freeQty} item={item} />
+                                            ) : '-'}
                                         </td>
                                         <td className={`${td} text-right font-medium text-slate-600`}>৳{Number(item.buyPrice || 0).toFixed(2)}</td>
                                         <td className={`${td} text-right font-bold text-slate-900`}>৳{Number(item.itemTotal ?? item.subtotal ?? 0).toFixed(2)}</td>
@@ -738,7 +751,7 @@ const PurchaseDetails = () => {
 
                 {/* Damage Products */}
                 {selectedInvoice.damageItems && selectedInvoice.damageItems.length > 0 && (
-                    <div className="order-2 px-2 sm:px-6 pb-3 sm:pb-5">
+                    <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                         <SectionHeading id="damage-products-section" tone="red">Damage Products</SectionHeading>
                         <ReturnItemCards items={selectedInvoice.damageItems} />
                         <TableBox k="ret">
@@ -747,13 +760,13 @@ const PurchaseDetails = () => {
                                     <th className={`${th} rounded-l-xl`}>SL</th>
                                     <th className={th}>Product</th>
                                     <th className={th}>Company</th>
-                                    <th className={th}>Quantity</th>
-                                    <th className={th}>Free Quantity</th>
+                                    <th className={th}>Qty</th>
+                                    <th className={th}>Free Qty</th>
                                     <th className={`${th} text-right`}>Buy Price (PCS)</th>
                                     <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-red-100 text-xs sm:text-sm text-slate-700">
+                            <tbody className="divide-y divide-red-100 text-xs text-slate-700">
                                 {selectedInvoice.damageItems.map((item, index) => (
                                     <tr key={index} className="hover:bg-red-50/40 transition-colors">
                                         <td className={`${td} font-medium text-slate-400`}>{index + 1}</td>
@@ -778,7 +791,7 @@ const PurchaseDetails = () => {
 
                 {/* Totals + Note */}
                 <div className="order-1 flex flex-col-reverse sm:flex-row justify-between items-start gap-4">
-                    <div className="w-full sm:w-1/2">
+                    <div className="w-full sm:flex-1 min-w-0">
                         {selectedInvoice.orderNote && (
                             <div className="bg-emerald-50/60 border border-emerald-200/70 p-4 rounded-2xl shadow-sm print:shadow-none">
                                 <h4 className="text-xs font-bold text-emerald-800 uppercase mb-1.5 flex items-center gap-1.5">
@@ -789,7 +802,7 @@ const PurchaseDetails = () => {
                         )}
                     </div>
 
-                    <div className="w-full sm:w-96 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5 text-xs sm:text-sm print:shadow-none">
+                    <div className="w-full sm:w-80 lg:w-96 shrink-0 bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 text-xs print:shadow-none">
                         <h4 className="pb-2 mb-1 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-500">Invoice Summary</h4>
                         <div className="flex justify-between py-1 text-slate-600">
                             <span>Subtotal:</span>
@@ -879,17 +892,17 @@ const PurchaseDetails = () => {
                                 </span>
                             </div>
                         )}
-                        <div className="flex justify-between items-center px-3.5 py-3 mt-1 rounded-xl bg-brand-50 border border-brand-100 text-sm sm:text-base font-bold text-slate-900">
+                        <div className="flex justify-between py-1 border-t border-slate-100 text-slate-600">
                             <span>{totals.payable < 0 ? 'Receivable Amount:' : 'Payable Amount:'}</span>
-                            <span className="text-brand-700 text-base sm:text-lg font-extrabold tabular-nums">৳{Math.abs(totals.payable).toFixed(2)}</span>
+                            <span className="font-semibold text-slate-800 tabular-nums">৳{Math.abs(totals.payable).toFixed(2)}</span>
                         </div>
-                        <div className="flex justify-between py-1 text-slate-500 text-sm">
+                        <div className="flex justify-between py-1 text-slate-600">
                             <span>{bal.paidLabel}</span>
-                            <span>৳{Number(selectedInvoice.paidAmount || 0).toFixed(2)}</span>
+                            <span className="font-semibold text-slate-800 tabular-nums">৳{Number(selectedInvoice.paidAmount || 0).toFixed(2)}</span>
                         </div>
-                        <div className="flex justify-between items-center px-3.5 py-2.5 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800">
+                        <div className="flex justify-between py-1 text-slate-600">
                             <span>{bal.balanceLabel}</span>
-                            <span className={bal.balanceClass}>৳{bal.balance.toFixed(2)}</span>
+                            <span className={`font-semibold tabular-nums ${bal.balanceClass}`}>৳{bal.balance.toFixed(2)}</span>
                         </div>
 
                         {selectedInvoice.paymentNote && (

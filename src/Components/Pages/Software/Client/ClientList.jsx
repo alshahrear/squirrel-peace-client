@@ -14,6 +14,34 @@ const matchOpts = (list, q) => {
         .slice(0, 100);
 };
 
+const copyText = async (text) => {
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch (e) { /* fallback below */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '0';
+        ta.style.opacity = '0';
+        ta.style.fontSize = '16px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+    } catch (e) {
+        return false;
+    }
+};
+
 const STATUS_OPTIONS = [
     { value: '', label: 'All' },
     { value: 'true', label: 'Active' },
@@ -155,6 +183,31 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
     const [loading, setLoading] = useState(true);
     const [filterOpen, setFilterOpen] = useState(false);
     const [addressModal, setAddressModal] = useState(null);
+    const [avatarModal, setAvatarModal] = useState(null);
+    const [avatarShow, setAvatarShow] = useState(false);
+
+    const openAvatar = (c) => {
+        setAvatarModal({
+            name: c.name || '',
+            src: c.avatar || '',
+            initials: String(c.name || 'C').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+        });
+        requestAnimationFrame(() => requestAnimationFrame(() => setAvatarShow(true)));
+    };
+    const closeAvatar = () => {
+        setAvatarShow(false);
+        setTimeout(() => setAvatarModal(null), 220);
+    };
+
+    useEffect(() => {
+        if (!avatarModal) return;
+        const onKey = (e) => {
+            if (e.key === 'Escape') closeAvatar();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [avatarModal]);
 
     const emptyFilters = { name: '', phone: '', email: '', address: '', status: '', login: '', subFrom: '', subTo: '', plan: '', subStatus: '' };
     const [filters, setFilters] = useState(emptyFilters);
@@ -471,8 +524,30 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                     </div>
                 </div>
             )}
+            {avatarModal && (
+                <div
+                    onClick={closeAvatar}
+                    className={`fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4 transition-opacity duration-200 ease-out ${avatarShow ? 'opacity-100' : 'opacity-0'}`}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className={`flex flex-col items-center gap-4 transition-all duration-200 ease-out ${avatarShow ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-75 translate-y-3'}`}
+                    >
+                        <div className="w-[min(82vw,360px)] aspect-square rounded-3xl overflow-hidden bg-white shadow-2xl ring-4 ring-white/30 flex items-center justify-center">
+                            {avatarModal.src ? (
+                                <img src={avatarModal.src} alt={avatarModal.name} className="w-full h-full object-cover" />
+                            ) : (
+                                <span className="text-7xl font-extrabold text-brand-600 bg-brand-50 w-full h-full flex items-center justify-center">
+                                    {avatarModal.initials}
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-white text-base sm:text-lg font-bold drop-shadow text-center">{avatarModal.name}</p>
+                    </div>
+                </div>
+            )}
             {/* Header */}
-            <div className="px-4 sm:px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-100">
+            <div className="px-3 sm:px-5 py-3 flex items-center justify-between gap-3 border-b border-slate-100">
                 <div className="flex items-center gap-3 min-w-0">
                     <span className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                         <FaUsers />
@@ -626,7 +701,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
             ) : (
                 <>
                     {/* Mobile: cards */}
-                    <div className="md:hidden p-2 space-y-1.5">
+                    <div className="hidden space-y-1.5">
                         {currentClients.map((client, index) => (
                             <div
                                 key={client._id || index}
@@ -678,23 +753,43 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                     </div>
 
                     {/* md+: table */}
-                    <div className="hidden md:block overflow-x-auto">
-                        <table className="w-full min-w-[900px] text-left">
+                    <div className="block overflow-x-auto m-1.5 sm:m-3 rounded-xl border border-slate-200">
+                        <table className="w-full text-left text-xs [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                                    <th className="px-4 py-3 w-12">#</th>
+                                    <th className="px-4 py-3 hidden md:table-cell">#</th>
+                                    <th className="px-4 py-3">Profile</th>
                                     <th className="px-4 py-3">Name</th>
                                     <th className="px-4 py-3">Info</th>
                                     <th className="px-4 py-3 text-center">Subscription</th>
-                                    <th className="px-4 py-3 text-center">Status</th>
                                     <th className="px-4 py-3 text-center">Login</th>
                                     <th className="px-4 py-3 text-center">Action</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 text-sm">
+                            <tbody className="divide-y divide-slate-100 text-xs">
                                 {currentClients.map((client, index) => (
                                     <tr key={client._id || index} className={`transition-colors ${getSubInfo(client).expired ? 'bg-rose-50 hover:bg-rose-100/70' : 'hover:bg-slate-50/70'}`}>
-                                        <td className="px-4 py-3 font-semibold text-slate-400">{indexOfFirstItem + index + 1}</td>
+                                        <td className="px-4 py-3 font-semibold text-slate-400 hidden md:table-cell">{indexOfFirstItem + index + 1}</td>
+                                        <td className="px-4 py-3">
+                                            <div className="relative inline-block">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openAvatar(client)}
+                                                    title="View photo"
+                                                    className="w-14 h-14 rounded-full overflow-hidden bg-brand-50 text-brand-700 border-2 border-white ring-1 ring-slate-200 shadow-sm flex items-center justify-center text-base font-extrabold cursor-pointer p-0 transition-transform duration-200 hover:scale-105 hover:ring-brand-300"
+                                                >
+                                                    {client.avatar ? (
+                                                        <img src={client.avatar} alt={client.name} className="w-full h-full object-cover" />
+                                                    ) : (
+                                                        String(client.name || 'C').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+                                                    )}
+                                                </button>
+                                                <span
+                                                    title={client.isActive ? 'Active' : 'Non-Active'}
+                                                    className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white ${client.isActive ? 'bg-emerald-500' : 'bg-orange-500'}`}
+                                                />
+                                            </div>
+                                        </td>
                                         <td className="px-4 py-3 whitespace-nowrap font-bold text-slate-800">
                                             {client.name} <span className="text-brand-600 font-semibold">({(client.staffCount || 0) + 1})</span>
                                             {client.businessName && (
@@ -702,6 +797,21 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                                     <FaStore size={10} className="shrink-0" />
                                                     <span className="truncate">{client.businessName}</span>
                                                 </span>
+                                            )}
+                                            {client.clientCode && (
+                                                <button
+                                                    type="button"
+                                                    title="Click to copy ID"
+                                                    onClick={async () => {
+                                                        const ok = await copyText(client.clientCode);
+                                                        if (ok) toast.success('Client ID copied!');
+                                                        else toast.error('Copy failed!');
+                                                    }}
+                                                    className="mt-1 flex items-center gap-1 w-fit max-w-[220px] px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-brand-50 text-[11px] font-bold text-slate-600 hover:text-brand-700 border-0 cursor-pointer transition"
+                                                >
+                                                    <span className="text-slate-400">ID:</span>
+                                                    <span className="truncate">{client.clientCode}</span>
+                                                </button>
                                             )}
                                         </td>
                                         <td className="px-4 py-3 text-slate-600 max-w-[260px]">
@@ -726,17 +836,17 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                             <SubCell c={client} />
                                         </td>
                                         <td className="px-4 py-3 text-center whitespace-nowrap">
-                                            <StatusBadge active={client.isActive} />
+                                            <LoginBadge client={client} />
                                             <p className="text-[11px] text-slate-400 mt-1">{formatDate(client)}</p>
                                         </td>
-                                        <td className="px-4 py-3 text-center"><LoginBadge client={client} /></td>
                                         <td className="px-4 py-3 text-center">
                                             <div className="relative inline-block action-dropdown-container">
                                                 <button
                                                     type="button"
                                                     onClick={(e) => {
                                                         const rect = e.currentTarget.getBoundingClientRect();
-                                                        setDropdownPos({ top: rect.top - 8, left: rect.right });
+                                                        const z = window.matchMedia('(min-width: 768px)').matches ? 1 : 0.88;
+                                                        setDropdownPos({ top: (rect.top - 8) / z, left: rect.right / z });
                                                         setOpenDropdownId(openDropdownId === client._id ? null : client._id);
                                                     }}
                                                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold cursor-pointer transition"

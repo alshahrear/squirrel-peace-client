@@ -678,7 +678,7 @@ const ClientSupportMessage = () => {
             <div className="space-y-4 sm:space-y-5">
 
                 {/* Filters */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                     <div>
                         <div className="flex items-center justify-between gap-2">
                             <button
@@ -757,24 +757,29 @@ const ClientSupportMessage = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3">
                     <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3 px-1">
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800">Support Messages</h3>
-                        <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-xs font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
-                            Total
-                            <span className="px-1.5 rounded-full bg-white/80 text-[11px] font-extrabold">{list.length}</span>
-                        </span>
-                        <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-rose-50 text-rose-600 border-rose-200 text-xs font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                            Request
-                            <span className="px-1.5 rounded-full bg-white/80 text-[11px] font-extrabold">{list.filter((m) => m.status !== "Solved").length}</span>
-                        </span>
-                        <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Solved
-                            <span className="px-1.5 rounded-full bg-white/80 text-[11px] font-extrabold">{list.filter((m) => m.status === "Solved").length}</span>
-                        </span>
+                        <h3 className="text-base font-bold text-slate-800 whitespace-nowrap">
+                            <span className="sm:hidden">Messages</span>
+                            <span className="hidden sm:inline">Support Messages</span>
+                        </h3>
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                            <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
+                                Total
+                                <span className="px-1.5 rounded-full bg-white/80 text-[11px] font-extrabold">{list.length}</span>
+                            </span>
+                            <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-rose-50 text-rose-600 border-rose-200 text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Request
+                                <span className="px-1.5 rounded-full bg-white/80 text-[11px] font-extrabold">{list.filter((m) => m.status !== "Solved").length}</span>
+                            </span>
+                            <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Solved
+                                <span className="px-1.5 rounded-full bg-white/80 text-[11px] font-extrabold">{list.filter((m) => m.status === "Solved").length}</span>
+                            </span>
+                        </div>
                         <button
                             type="button"
                             onClick={openNotif}
@@ -804,7 +809,7 @@ const ClientSupportMessage = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden p-2 space-y-2">
+                            <div className="hidden space-y-2">
                                 {rows.map((m, i) => (
                                     <div
                                         key={m._id}
@@ -853,11 +858,11 @@ const ClientSupportMessage = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[900px] text-left">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead>
                                         <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                                            <th className="px-4 py-3 w-12">#</th>
+                                            <th className="px-4 py-3 hidden md:table-cell">#</th>
                                             <th className="px-4 py-3">Date</th>
                                             <th className="px-4 py-3">Name / Role</th>
                                             <th className="px-4 py-3">Phone / Email</th>
@@ -867,7 +872,7 @@ const ClientSupportMessage = () => {
                                             <th className="px-4 py-3 text-center">Select</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100 text-sm">
+                                    <tbody className="divide-y divide-slate-100 text-xs">
                                         {rows.map((m, i) => (
                                             <tr
                                                 key={m._id}
@@ -875,7 +880,7 @@ const ClientSupportMessage = () => {
                                                 data-hl={highlightId === m._id ? "1" : undefined}
                                                 className={`transition-colors ${highlightId === m._id ? "bg-amber-50 ring-2 ring-inset ring-amber-300" : "hover:bg-slate-50/70"}`}
                                             >
-                                                <td className="px-4 py-3 font-semibold text-slate-400">{start + i + 1}</td>
+                                                <td className="px-4 py-3 font-semibold text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap">
                                                     <p className="font-semibold text-slate-800">{fmtDate(m.createdAt)}</p>
                                                     <p className="text-xs text-slate-400">{fmtTime(m.createdAt)}</p>
@@ -899,7 +904,8 @@ const ClientSupportMessage = () => {
                                                             type="button"
                                                             onClick={(e) => {
                                                                 const rect = e.currentTarget.getBoundingClientRect();
-                                                                setPos({ top: rect.top - 8, left: rect.right });
+                                                                const z = window.matchMedia("(min-width: 768px)").matches ? 1 : 0.88;
+                                                                setPos({ top: (rect.top - 8) / z, left: rect.right / z });
                                                                 setOpenId(openId === m._id ? null : m._id);
                                                             }}
                                                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold cursor-pointer transition"
@@ -1335,7 +1341,7 @@ const ClientSupportMessage = () => {
                     onClick={() => setModal(null)}
                 >
                     <div
-                        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-5 sm:p-6 space-y-4"
+                        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-start justify-between gap-3">

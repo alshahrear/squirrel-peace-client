@@ -792,10 +792,13 @@ const ClientOffer = () => {
     );
 
     const PeriodText = ({ o }) => (
-        <p className={`text-[11px] font-semibold whitespace-nowrap ${isEnded(o) ? "text-rose-500" : "text-slate-400"}`}>
-            {fmtDay(o.startDate)} → {fmtDay(o.endDate)}
-            {isEnded(o) && <span className="ml-1 font-bold">(Ended)</span>}
-        </p>
+        <div className={`mt-0.5 text-[10px] leading-snug font-semibold whitespace-nowrap ${isEnded(o) ? "text-rose-500" : "text-slate-400"}`}>
+            <p>{fmtDay(o.startDate)}</p>
+            <p>
+                {fmtDay(o.endDate)}
+                {isEnded(o) && <span className="ml-1 font-bold">(Ended)</span>}
+            </p>
+        </div>
     );
 
     const toggleForm = () => {
@@ -811,7 +814,7 @@ const ClientOffer = () => {
                     type="button"
                     onClick={toggleForm}
                     aria-expanded={formOpen}
-                    className="w-full flex items-center justify-between gap-3 p-4 sm:p-5 cursor-pointer text-left"
+                    className="w-full flex items-center justify-between gap-3 p-3 sm:p-4 cursor-pointer text-left"
                 >
                     <span className="flex items-center gap-3 min-w-0">
                         <span className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl bg-brand-50 text-brand-600">
@@ -833,8 +836,8 @@ const ClientOffer = () => {
                 </button>
 
                 {formOpen && (
-                    <form onSubmit={submit} className="px-4 sm:px-5 pb-5 pt-4 space-y-5 border-t border-slate-100">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <form onSubmit={submit} className="px-3 sm:px-5 pb-4 pt-4 space-y-4 border-t border-slate-100">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                             <div>
                                 <label htmlFor="of-name" className={labelCls}>Offer Name <span className="text-rose-500">*</span></label>
                                 <input
@@ -871,7 +874,7 @@ const ClientOffer = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             <div>
                                 <span className={labelCls}>Clients <span className="text-rose-500">*</span></span>
                                 <ClientSelect
@@ -993,7 +996,7 @@ const ClientOffer = () => {
             </div>
 
             {/* ===== Filters ===== */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                     <button
                         type="button"
@@ -1086,9 +1089,9 @@ const ClientOffer = () => {
             </div>
 
             {/* ===== List ===== */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4">
-                <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3 px-1">
-                    <h3 className="text-base sm:text-lg font-bold text-slate-800">Offer List</h3>
+            <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3">
+                <div className="flex flex-wrap items-center gap-1 sm:gap-2 mb-2 sm:mb-3 px-1">
+                    <h3 className="text-base font-bold text-slate-800 whitespace-nowrap">Offer List</h3>
                     <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border bg-brand-50 text-brand-700 border-brand-200 text-xs font-bold">
                         <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
                         Total
@@ -1117,7 +1120,7 @@ const ClientOffer = () => {
                 ) : (
                     <>
                         {/* Mobile cards */}
-                        <div className="md:hidden p-2 space-y-2">
+                        <div className="hidden space-y-2">
                             {rows.map((o, i) => (
                                 <div key={o._id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                                     <div className="flex items-start justify-between gap-2">
@@ -1171,11 +1174,11 @@ const ClientOffer = () => {
                         </div>
 
                         {/* Desktop table */}
-                        <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                            <table className="w-full min-w-[1180px] text-left">
+                        <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                            <table className="w-full text-xs [&_th]:!text-center [&_td]:!text-center [&_td]:!align-middle [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                                        <th className="px-4 py-3 w-12">#</th>
+                                        <th className="px-4 py-3 hidden md:table-cell">#</th>
                                         <th className="px-4 py-3">Date</th>
                                         <th className="px-4 py-3">Offer Name</th>
                                         <th className="px-4 py-3">Coupon</th>
@@ -1188,16 +1191,16 @@ const ClientOffer = () => {
                                         <th className="px-4 py-3 text-center">Select</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100 text-sm">
+                                <tbody className="divide-y divide-slate-100 text-xs">
                                     {rows.map((o, i) => (
                                         <tr key={o._id} className="hover:bg-slate-50/70 transition-colors">
-                                            <td className="px-4 py-3 font-semibold text-slate-400">{start + i + 1}</td>
+                                            <td className="px-4 py-3 font-semibold text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                             <td className="px-4 py-3 whitespace-nowrap">
                                                 <p className="font-semibold text-slate-800">{fmtDate(o.createdAt)}</p>
                                                 <p className="text-xs text-slate-400">{fmtTime(o.createdAt)}</p>
                                             </td>
-                                            <td className="px-4 py-3 max-w-[240px]">
-                                                <p className="font-bold text-slate-800 break-words">{o.name}</p>
+                                            <td className="px-4 py-3 !whitespace-normal">
+                                                <p className="mx-auto w-max max-w-[160px] font-bold text-slate-800 break-words">{o.name}</p>
                                                 <PeriodText o={o} />
                                             </td>
                                             <td className="px-4 py-3"><CouponCell code={o.coupon} /></td>
@@ -1213,7 +1216,8 @@ const ClientOffer = () => {
                                                         type="button"
                                                         onClick={(e) => {
                                                             const rect = e.currentTarget.getBoundingClientRect();
-                                                            setPos({ top: rect.top - 8, left: rect.right });
+                                                            const z = window.matchMedia("(min-width: 768px)").matches ? 1 : 0.88;
+                                                            setPos({ top: (rect.top - 8) / z, left: rect.right / z });
                                                             setOpenId(openId === o._id ? null : o._id);
                                                         }}
                                                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold cursor-pointer transition"

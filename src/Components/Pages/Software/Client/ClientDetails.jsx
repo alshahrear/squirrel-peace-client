@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
     FaArrowLeft, FaUser, FaPhoneAlt, FaEnvelope, FaMapMarkerAlt, FaToggleOn,
     FaSignInAlt, FaWhatsapp, FaHistory, FaUsers, FaCalendarAlt, FaGlobe,
-    FaChevronLeft, FaChevronRight, FaChevronDown, FaStore,
+    FaChevronLeft, FaChevronRight, FaChevronDown, FaStore, FaIdCard, FaCopy,
 } from 'react-icons/fa';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
@@ -20,6 +20,40 @@ const InfoCard = ({ icon, label, children, iconBg = 'bg-brand-50 text-brand-600'
 );
 
 const NA = () => <span className="text-slate-400 italic font-normal">N/A</span>;
+
+const copyText = async (text) => {
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch (e) { /* fallback below */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '0';
+        ta.style.opacity = '0';
+        ta.style.fontSize = '16px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+    } catch (e) {
+        return false;
+    }
+};
+
+const handleCopyId = async (code) => {
+    const ok = await copyText(code);
+    if (ok) toast.success('Client ID copied!');
+    else toast.error('Copy failed!');
+};
 
 const fmtDT = (v) => {
     if (!v) return null;
@@ -466,28 +500,51 @@ const ClientDetails = () => {
                 {/* Hero */}
                 <div className="rounded-2xl bg-gradient-to-r from-brand-600 to-brand-800 px-4 sm:px-6 py-5">
                     <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-                        <div className="w-16 h-16 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center text-white text-xl font-extrabold shrink-0">
-                            {client.logo ? <img src={client.logo} alt="Logo" className="w-full h-full object-contain p-1" /> : initials}
+                        <div className="w-20 h-20 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center text-white text-2xl font-extrabold shrink-0 overflow-hidden">
+                            {client.avatar ? <img src={client.avatar} alt="Profile" className="w-full h-full object-cover" /> : initials}
                         </div>
-                        <div className="flex-1 min-w-0">
-                            <h1 className="text-xl sm:text-2xl font-extrabold text-white break-words leading-tight">
-                                {client.name} ({(client.staffCount || 0) + 1})
-                            </h1>
-                            {client.businessName && (
-                                <p className="text-white/90 text-sm font-bold mt-0.5 break-words">{client.businessName}</p>
-                            )}
-                            <p className="text-brand-100 text-xs mt-0.5">Client Details</p>
-                            <div className="flex flex-wrap justify-center sm:justify-start gap-2 mt-3">
-                                {client.phone && (
-                                    <a href={`tel:${client.phone}`} className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-semibold transition">
-                                        <FaPhoneAlt size={10} /> {client.phone}
-                                    </a>
+                        <div className="flex-1 min-w-0 w-full flex flex-col lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+                            <div className="min-w-0">
+                                <h1 className="text-xl sm:text-2xl font-extrabold text-white break-words leading-tight">
+                                    {client.name} ({(client.staffCount || 0) + 1})
+                                </h1>
+                                {client.businessName && (
+                                    <div className="flex items-center justify-center sm:justify-start gap-3 mt-2">
+                                        {client.logo && (
+                                            <span className="w-12 h-12 rounded-xl bg-white overflow-hidden flex items-center justify-center shrink-0">
+                                                <img src={client.logo} alt="Logo" className="w-full h-full object-contain p-0.5" />
+                                            </span>
+                                        )}
+                                        <p className="min-w-0 text-white text-lg sm:text-xl font-bold break-words">{client.businessName}</p>
+                                    </div>
                                 )}
-                                {client.email && (
-                                    <a href={`mailto:${client.email}`} className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-semibold transition break-all">
-                                        <FaEnvelope size={10} /> {client.email}
-                                    </a>
+                                <p className="hidden lg:block text-brand-100 text-xs mt-2">Client Details</p>
+                            </div>
+
+                            <div className="lg:flex lg:flex-col lg:items-end lg:gap-3 lg:shrink-0">
+                                {client.clientCode && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCopyId(client.clientCode)}
+                                        title="Click to copy ID"
+                                        className="mt-2 lg:mt-0 inline-flex items-center gap-1.5 px-3 min-h-[32px] rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-bold border-0 cursor-pointer transition"
+                                    >
+                                        <FaIdCard size={11} /> ID: {client.clientCode} <FaCopy size={10} className="opacity-70" />
+                                    </button>
                                 )}
+                                <p className="lg:hidden text-brand-100 text-xs mt-0.5">Client Details</p>
+                                <div className="flex flex-wrap justify-center sm:justify-start lg:justify-end gap-2 mt-3 lg:mt-0">
+                                    {client.phone && (
+                                        <a href={`tel:${client.phone}`} className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-semibold transition">
+                                            <FaPhoneAlt size={10} /> {client.phone}
+                                        </a>
+                                    )}
+                                    {client.email && (
+                                        <a href={`mailto:${client.email}`} className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-semibold transition break-all">
+                                            <FaEnvelope size={10} /> {client.email}
+                                        </a>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -499,6 +556,18 @@ const ClientDetails = () => {
                         {client.name ? `${client.name} (${(client.staffCount || 0) + 1})` : <NA />}
                     </InfoCard>
                     <InfoCard icon={<FaStore size={15} />} label="Business Name" iconBg="bg-indigo-50 text-indigo-600">{client.businessName || <NA />}</InfoCard>
+                    <InfoCard icon={<FaIdCard size={15} />} label="Client ID" iconBg="bg-violet-50 text-violet-600">
+                        {client.clientCode ? (
+                            <button
+                                type="button"
+                                onClick={() => handleCopyId(client.clientCode)}
+                                title="Click to copy ID"
+                                className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-sm font-semibold text-slate-800 hover:text-brand-700 cursor-pointer break-all text-left"
+                            >
+                                {client.clientCode} <FaCopy size={11} className="text-slate-400 shrink-0" />
+                            </button>
+                        ) : <NA />}
+                    </InfoCard>
                     <InfoCard icon={<FaPhoneAlt size={15} />} label="Phone" iconBg="bg-emerald-50 text-emerald-600">{client.phone || <NA />}</InfoCard>
                     <InfoCard icon={<FaEnvelope size={15} />} label="Email" iconBg="bg-sky-50 text-sky-600"><span className="break-all">{client.email || <NA />}</span></InfoCard>
                     <InfoCard icon={<FaMapMarkerAlt size={15} />} label="Address" iconBg="bg-rose-50 text-rose-600">{client.address || <NA />}</InfoCard>
