@@ -2,12 +2,12 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaTimes, FaChevronDown } from 'react-icons/fa';
+import { createPortal } from 'react-dom';
 import useCan from '../../../../../hooks/useCan';
 import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { DateInput } from '../../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../../Purchase/PurchaseUi';
-import { Card, QtyField } from '../../Purchase/PurchaseFormUi';
 import { labelToISO } from '../../Purchase/purchaseDate';
 
 const getFormattedToday = () =>
@@ -24,54 +24,130 @@ const generateInvoiceNo = () => {
     return `${yy}${mm}${dd}${hh}${min}${ss}`;
 };
 
-const SelectBox = ({ value, options, onChange, placeholder = 'Select...' }) => {
-    const [open, setOpen] = useState(false);
-    const ref = useRef(null);
-    useEffect(() => {
-        const h = (e) => {
-            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-        };
-        document.addEventListener('mousedown', h);
-        return () => document.removeEventListener('mousedown', h);
-    }, []);
-    const cur = options.find((o) => o.value === value);
+const compactCls = `${inputCls} !py-1.5 !text-xs sm:!text-[13px] !rounded-lg`;
+const NO_SPIN = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+
+const QtyField = ({ label, value, onChange, disabled, green = false, sub = false }) => {
+    const box = green
+        ? 'border-emerald-200 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100'
+        : 'border-slate-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100';
+    const chip = sub
+        ? 'bg-slate-100 text-slate-600 border-slate-200'
+        : green
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-brand-50 text-brand-700 border-brand-100';
     return (
-        <div className="relative" ref={ref}>
+        <div className={`flex items-stretch min-w-0 rounded-lg border overflow-hidden ${box} ${disabled ? 'bg-slate-100 opacity-60' : 'bg-white'}`}>
+            <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                placeholder="0"
+                disabled={disabled}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                className={`w-full min-w-[5ch] px-1 sm:px-2 py-1.5 bg-transparent text-xs sm:text-[13px] text-center outline-none disabled:cursor-not-allowed ${NO_SPIN}`}
+            />
+            <span title={label} className={`shrink-0 max-w-[48%] truncate px-1.5 flex items-center border-l text-[11px] sm:text-xs font-semibold select-none ${chip}`}>
+                {label}
+            </span>
+        </div>
+    );
+};
+
+const InvoiceSelect = ({ value, options, onChange }) => {
+    const [pos, setPos] = useState(null);
+    const btnRef = useRef(null);
+    const menuRef = useRef(null);
+    const cur = options.find((o) => String(o.batchId) === String(value));
+
+    useEffect(() => {
+        if (!pos) return;
+        const close = (e) => {
+            if (menuRef.current?.contains(e.target)) return;
+            if (e.type === 'mousedown' && btnRef.current?.contains(e.target)) return;
+            setPos(null);
+        };
+        document.addEventListener('mousedown', close);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            document.removeEventListener('mousedown', close);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [pos]);
+
+    const toggle = () => {
+        if (pos) return setPos(null);
+        const r = btnRef.current.getBoundingClientRect();
+        const width = Math.min(Math.max(r.width, 250), window.innerWidth - 16);
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+        const up = window.innerHeight - r.bottom < 240 && r.top > window.innerHeight - r.bottom;
+        setPos({
+            left,
+            width,
+            ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+        });
+    };
+
+    return (
+        <>
             <button
+                ref={btnRef}
                 type="button"
-                onClick={() => setOpen((v) => !v)}
-                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer`}
+                onClick={toggle}
+                aria-expanded={!!pos}
+                className={`${compactCls} !px-2 flex items-center justify-between gap-2 text-left cursor-pointer`}
             >
-                <span className={`truncate ${value === '' ? 'text-slate-500' : 'text-slate-800'}`}>{cur ? cur.label : placeholder}</span>
-                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>
+                    {cur ? `#${cur.invoiceNo} | ৳${cur.cost}` : 'Select invoice...'}
+                </span>
+                <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${pos ? 'rotate-180' : ''}`} />
             </button>
-            {open && (
-                <div className="absolute z-[100] left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-slate-200 max-h-60 overflow-y-auto">
+
+            {pos && createPortal(
+                <div
+                    ref={menuRef}
+                    style={pos}
+                    className="fixed z-[200] bg-white rounded-xl border border-slate-200 shadow-lg max-h-56 overflow-y-auto"
+                >
                     {options.length === 0 ? (
-                        <div className="px-3 py-3 text-sm text-slate-400 text-center">No invoice found</div>
+                        <p className="px-3 py-3 text-xs text-slate-400 text-center">No invoice found</p>
                     ) : (
                         options.map((o) => (
                             <div
-                                key={o.value}
+                                key={o.batchId}
                                 onClick={() => {
-                                    onChange(o.value);
-                                    setOpen(false);
+                                    onChange(o.batchId);
+                                    setPos(null);
                                 }}
-                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                                className={`px-3 py-1.5 cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${String(value) === String(o.batchId) ? 'bg-brand-50' : ''}`}
                             >
-                                {o.label}
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[13px] font-semibold text-slate-800 truncate">#{o.invoiceNo}</p>
+                                    <span className="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-lg border bg-emerald-50 text-emerald-700 border-emerald-100">
+                                        ৳{o.cost}
+                                    </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                    Main: {o.paid} | Free: {o.free}
+                                    {o.isFreeProduct ? ' | Others Free' : ''}
+                                </p>
                             </div>
                         ))
                     )}
-                </div>
+                </div>,
+                document.body
             )}
-        </div>
+        </>
     );
 };
 
 // In Stock + / Out Stock - toggle
 const StockSwitch = ({ value, onChange }) => (
-    <button type="button" onClick={onChange} className="inline-flex items-center gap-1.5 h-8 cursor-pointer" aria-label="Toggle In / Out">
+    <button type="button" onClick={onChange} className="inline-flex items-center gap-1 h-5 whitespace-nowrap cursor-pointer" aria-label="Toggle In / Out">
         <span className={`relative inline-block w-9 h-5 rounded-full transition-colors duration-200 ${value === 'in' ? 'bg-emerald-500' : 'bg-rose-500'}`}>
             <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${value === 'in' ? 'translate-x-4' : 'translate-x-0'}`} />
         </span>
@@ -476,7 +552,7 @@ const StockAdjustmentForm = () => {
 
     const companyInfo = [formData.companyContact, formData.companyAddress].filter(Boolean).join(' | ');
 
-    const qtyBox = (item, kind) => {
+    const qtyCell = (item, kind) => {
         const isMain = kind === 'main';
         const batch = poolMap.get(String(item.batchId));
         const type = isMain ? item.mainType : item.freeType;
@@ -486,202 +562,218 @@ const StockAdjustmentForm = () => {
         const stockText =
             stock === null ? '...' : total > 0 ? `${stock} → ${stock + (type === 'in' ? total : -total)}` : `${stock}`;
         const f = isMain ? ['unitQty', 'subQty', 'pcsQty'] : ['freeUnitQty', 'freeSubQty', 'freePcsQty'];
-        const tone = isMain ? 'border-brand-100 bg-brand-50/50' : 'border-emerald-100 bg-emerald-50/50';
         const set = (field) => (v) => /^\d*$/.test(v) && handleItemChange(item.uniqueId, field, v);
         return (
-            <div className={`rounded-xl border p-2.5 ${tone} ${disabled ? 'opacity-60' : ''}`}>
-                <div className="flex flex-wrap items-center justify-between gap-x-2">
-                    <span className={`text-xs font-bold ${isMain ? 'text-brand-700' : 'text-emerald-700'}`}>{isMain ? 'Main' : 'Free'}</span>
+            <td colSpan={2} className={`py-2 px-1.5 align-top ${isMain ? '' : 'border-l border-slate-200'}`}>
+                <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                    <div className="space-y-1">
+                        <QtyField green={!isMain} label={item.unit || 'Pcs'} value={item[f[0]]} disabled={disabled} onChange={set(f[0])} />
+                        {item.parentMode && <QtyField green={!isMain} sub label={item.subUnit || 'Sub'} value={item[f[1]] ?? ''} disabled={disabled} onChange={set(f[1])} />}
+                    </div>
+                    <QtyField green={!isMain} label="Pcs" value={item[f[2]]} disabled={disabled} onChange={set(f[2])} />
+                </div>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+                    <p className={`text-[11px] font-semibold ${isMain ? 'text-brand-700' : 'text-emerald-700'}`}>
+                        Total: {total} | Stock: {stockText}
+                    </p>
                     <StockSwitch value={type} onChange={() => handleToggleType(item.uniqueId, isMain ? 'mainType' : 'freeType')} />
                 </div>
-                <div className={`mt-1 inline-block px-1.5 rounded text-[10px] font-bold ${total > 0 ? (type === 'in' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700') : 'bg-slate-100 text-slate-500'}`}>
-                    Total: {total} | Stock: {stockText}
-                </div>
-                <div className={`mt-2 grid gap-2 ${item.parentMode ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                    <QtyField label={item.unit || 'Pcs'} value={item[f[0]]} disabled={disabled} onChange={set(f[0])} />
-                    {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item[f[1]] ?? ''} disabled={disabled} onChange={set(f[1])} />}
-                    <QtyField label="Pcs" value={item[f[2]]} disabled={disabled} onChange={set(f[2])} />
-                </div>
-            </div>
+            </td>
         );
     };
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-6xl mx-auto space-y-4">
-                <div className="relative z-20">
-                    <Card
-                        title={isEditMode ? 'Edit Stock Adjustment' : 'Stock Adjustment'}
-                        subtitle="Select company, product and invoice to adjust stock"
-                    >
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            <div id="adj-company" className="min-w-0">
-                                {isEditMode ? (
-                                    <div>
-                                        <span className={labelCls}>Company *</span>
-                                        <input readOnly disabled value={companySearch} className={inputCls} />
-                                        <p className="text-[11px] text-slate-400 mt-1">Company can't be changed while editing</p>
-                                    </div>
-                                ) : (
-                                    <ComboField
-                                        label="Company *"
-                                        value={companySearch}
-                                        placeholder="Search or select company..."
-                                        options={filteredCompanies.map((c) => ({
-                                            key: c._id,
-                                            title: c.businessName,
-                                            sub: [c.contactNumber, c.address].filter(Boolean).join(' | '),
-                                            raw: c,
-                                        }))}
-                                        onType={(v) => setCompanySearch(v)}
-                                        onClear={handleClearCompany}
-                                        onPick={(o) => handleSelectCompany(o.raw)}
-                                    />
-                                )}
-                                {formData.company && companyInfo && !isEditMode && (
-                                    <p className="text-[11px] text-slate-500 mt-1 truncate" title={companyInfo}>{companyInfo}</p>
-                                )}
-                            </div>
+        <div className="w-full min-w-0 max-w-[1400px] mx-auto p-2 sm:p-3 md:p-4">
+            {/* Top form */}
+            <div className="relative z-20 [&_input]:!py-1.5 [&_input]:!text-xs sm:[&_input]:!text-[13px] [&_input]:!rounded-lg max-sm:[&_label]:!text-xs [&_.max-h-56>div]:!py-1.5 [&_.max-h-56_p:first-child]:!text-[13px]">
+                <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3">
+                    <div className="mb-2 pb-2 border-b border-slate-100">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-slate-800">{isEditMode ? 'Edit Stock Adjustment' : 'Stock Adjustment'}</h3>
+                        <p className="text-[11px] text-slate-500">Select company, product and invoice to adjust stock</p>
+                    </div>
 
-                            <div className="min-w-0">
-                                <ComboField
-                                    label="Category"
-                                    value={categorySearch}
-                                    placeholder="Search or select category..."
-                                    options={filteredCategories.map((c) => ({ key: c._id, title: c.name, raw: c }))}
-                                    onType={(v) => {
-                                        setCategorySearch(v);
-                                        setFormData((p) => ({ ...p, category: v }));
-                                    }}
-                                    onClear={handleClearCategory}
-                                    onPick={(o) => handleSelectCategory(o.raw)}
-                                />
-                            </div>
-
-                            <div id="adj-date" className="min-w-0">
-                                <span className={labelCls}>Date *</span>
-                                <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
-                            </div>
-                        </div>
-
-                        <div id="adj-product" className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/40 p-3 sm:p-4">
-                            {formData.company ? (
-                                <ComboField
-                                    label="Select Product *"
-                                    value={productSearch}
-                                    placeholder="Search by product name or SKU..."
-                                    options={filteredProducts.map((p) => ({
-                                        key: p._id,
-                                        title: p.productName,
-                                        sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
-                                        raw: p,
-                                    }))}
-                                    onType={(v) => setProductSearch(v)}
-                                    onClear={() => setProductSearch('')}
-                                    onPick={(o) => handleSelectProduct(o.raw)}
-                                />
-                            ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-2.5">
+                        <div id="adj-company" className="min-w-0">
+                            {isEditMode ? (
                                 <div>
-                                    <span className={labelCls}>Select Product *</span>
-                                    <input disabled placeholder="Select a company first..." className={inputCls} />
+                                    <span className={labelCls}>Company *</span>
+                                    <input readOnly disabled value={companySearch} className={compactCls} />
+                                    <p className="text-[11px] text-slate-400 mt-1">Company can't be changed while editing</p>
                                 </div>
+                            ) : (
+                                <ComboField
+                                    label="Company *"
+                                    value={companySearch}
+                                    placeholder="Search company..."
+                                    options={filteredCompanies.map((c) => ({
+                                        key: c._id,
+                                        title: c.businessName,
+                                        sub: [c.contactNumber, c.address].filter(Boolean).join(' | '),
+                                        raw: c,
+                                    }))}
+                                    onType={(v) => setCompanySearch(v)}
+                                    onClear={handleClearCompany}
+                                    onPick={(o) => handleSelectCompany(o.raw)}
+                                />
+                            )}
+                            {formData.company && companyInfo && !isEditMode && (
+                                <p className="text-[11px] text-slate-500 mt-1 truncate" title={companyInfo}>{companyInfo}</p>
                             )}
                         </div>
-                    </Card>
-                </div>
 
-                <form onSubmit={handleSubmit} className="space-y-4 relative z-0">
-                    <Card title="Products" subtitle={`${items.length} added`}>
-                        {items.length === 0 ? (
-                            <div className="text-center py-10 text-slate-400 text-sm">
-                                No products added yet. Please select a company and product above.
-                            </div>
-                        ) : (
-                            <div className="space-y-3">
-                                {items.map((item, index) => {
-                                    const batch = poolMap.get(String(item.batchId));
-                                    const opts = getBatchOptions(item);
-                                    return (
-                                        <div key={item.uniqueId} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-3 sm:p-4">
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="min-w-0 flex gap-2.5">
-                                                    <span className="shrink-0 w-6 h-6 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold flex items-center justify-center">
-                                                        {index + 1}
-                                                    </span>
-                                                    <div className="min-w-0">
-                                                        <p className="font-bold text-slate-800 break-words leading-snug">{item.productName}</p>
-                                                        <p className="text-xs text-slate-500 break-words">{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    aria-label="Remove product"
-                                                    onClick={() => handleRemoveItem(item.uniqueId)}
-                                                    className="shrink-0 w-10 h-10 flex items-center justify-center rounded-full text-rose-500 hover:bg-rose-50 cursor-pointer"
-                                                >
-                                                    <FaTimes size={13} />
-                                                </button>
-                                            </div>
-
-                                            <div id={`adj-batch-${item.uniqueId}`} className="mt-3">
-                                                <label className={labelCls}>Stock Invoice <span className="text-rose-500">*</span></label>
-                                                <SelectBox
-                                                    value={item.batchId}
-                                                    placeholder="Select invoice..."
-                                                    options={opts.map((o) => ({
-                                                        value: o.batchId,
-                                                        label: `#${o.invoiceNo} | ৳${o.cost}${o.isFreeProduct ? ' (Others Free)' : ''} | Main ${o.paid} / Free ${o.free}`,
-                                                    }))}
-                                                    onChange={(v) => handleBatchChange(item.uniqueId, v)}
-                                                />
-                                                {batch && (
-                                                    <p className="mt-1 text-[11px] font-semibold text-slate-400">Batch: {batch.batchNo} | Cost: ৳{batch.cost}</p>
-                                                )}
-                                            </div>
-
-                                            <div id={`adj-qty-${item.uniqueId}`} className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                {qtyBox(item, 'main')}
-                                                {qtyBox(item, 'free')}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-
-                        <div className="mt-5 grid grid-cols-2 gap-3 md:ml-auto md:max-w-md">
-                            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
-                                <div className="text-[10px] font-bold uppercase text-emerald-500">Total In (+)</div>
-                                <div className="text-base font-extrabold text-emerald-700">{totalIn} pcs</div>
-                            </div>
-                            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5">
-                                <div className="text-[10px] font-bold uppercase text-rose-400">Total Out (−)</div>
-                                <div className="text-base font-extrabold text-rose-700">{totalOut} pcs</div>
-                            </div>
-                        </div>
-
-                        <div className="mt-5">
-                            <label className={labelCls}>Note</label>
-                            <textarea
-                                rows="3"
-                                placeholder="Write any note about this adjustment..."
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                className={`${inputCls} resize-y`}
+                        <div className="min-w-0">
+                            <ComboField
+                                label="Category"
+                                value={categorySearch}
+                                placeholder="Search category..."
+                                options={filteredCategories.map((c) => ({ key: c._id, title: c.name, raw: c }))}
+                                onType={(v) => {
+                                    setCategorySearch(v);
+                                    setFormData((p) => ({ ...p, category: v }));
+                                }}
+                                onClear={handleClearCategory}
+                                onPick={(o) => handleSelectCategory(o.raw)}
                             />
                         </div>
 
-                        <div className="mt-5 flex justify-end">
+                        <div id="adj-date" className="min-w-0">
+                            <span className={labelCls}>Date *</span>
+                            <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
+                        </div>
+                    </div>
+
+                    <div id="adj-product" className="mt-2.5 rounded-xl border border-brand-100 bg-brand-50/40 p-2 sm:p-2.5">
+                        {formData.company ? (
+                            <ComboField
+                                label="Select Product *"
+                                value={productSearch}
+                                placeholder="Search name or SKU..."
+                                options={filteredProducts.map((p) => ({
+                                    key: p._id,
+                                    title: p.productName,
+                                    sub: `Company: ${p.company}${p.companyContact ? ` (${p.companyContact})` : ''}${p.category ? ` | Category: ${p.category}` : ''}${p.sku ? ` | SKU: ${p.sku}` : ''}`,
+                                    raw: p,
+                                }))}
+                                onType={(v) => setProductSearch(v)}
+                                onClear={() => setProductSearch('')}
+                                onPick={(o) => handleSelectProduct(o.raw)}
+                            />
+                        ) : (
+                            <div>
+                                <span className={labelCls}>Select Product *</span>
+                                <input disabled placeholder="Select a company first..." className={compactCls} />
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            <div className="w-full mt-3 relative z-0">
+                <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
+                    <form onSubmit={handleSubmit}>
+                        {items.length === 0 ? (
+                            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 py-5 px-4 text-center text-[13px] text-slate-400">
+                                No products added yet. Please select a company and product above.
+                            </div>
+                        ) : (
+                            <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
+                                <table className="w-full min-w-[980px] table-fixed text-left border-collapse">
+                                    <colgroup>
+                                        {[12, 11, 20, 16, 11, 15, 11, 4].map((w, i) => (
+                                            <col key={i} style={{ width: `${w}%` }} />
+                                        ))}
+                                    </colgroup>
+                                    <thead>
+                                        <tr className="bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                            <th className="py-2 px-1.5">Product</th>
+                                            <th className="py-2 px-1.5">Company</th>
+                                            <th className="py-2 px-1.5">Stock Invoice *</th>
+                                            <th className="py-2 px-1.5 text-brand-700">Unit Qty</th>
+                                            <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
+                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
+                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            <th className="py-2 px-1"><span className="sr-only">Action</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-[13px]">
+                                        {items.map((item) => {
+                                            const batch = poolMap.get(String(item.batchId));
+                                            const opts = getBatchOptions(item);
+                                            return (
+                                                <tr key={item.uniqueId} id={`adj-qty-${item.uniqueId}`} className="hover:bg-slate-50/70">
+                                                    <td className="pt-3.5 pb-2 px-1.5 align-top font-semibold text-slate-800 break-words">{item.productName}</td>
+                                                    <td className="pt-3.5 pb-2 px-1.5 align-top text-slate-600 break-words">
+                                                        {item.company}
+                                                        {item.companyContact && <span className="block text-[10px] text-slate-400">{item.companyContact}</span>}
+                                                    </td>
+                                                    <td id={`adj-batch-${item.uniqueId}`} className="py-2 px-1.5 align-top">
+                                                        <InvoiceSelect
+                                                            value={item.batchId}
+                                                            options={opts}
+                                                            onChange={(v) => handleBatchChange(item.uniqueId, v)}
+                                                        />
+                                                        {batch && (
+                                                            <p className="mt-1 text-[11px] font-semibold text-slate-400 break-words">Batch: {batch.batchNo} | Cost: ৳{batch.cost}</p>
+                                                        )}
+                                                    </td>
+                                                    {qtyCell(item, 'main')}
+                                                    {qtyCell(item, 'free')}
+                                                    <td className="py-2 px-0.5 align-top text-center">
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Remove product"
+                                                            onClick={() => handleRemoveItem(item.uniqueId)}
+                                                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                        >
+                                                            <FaTimes size={12} />
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        <div className="mt-3 flex justify-end">
+                            <div className="w-full sm:max-w-[480px] space-y-1.5">
+                                {[
+                                    ['Total In (+)', totalIn, 'text-emerald-700'],
+                                    ['Total Out (−)', totalOut, 'text-rose-700'],
+                                ].map(([label, value, color]) => (
+                                    <div key={label} className="grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)] gap-2 items-center">
+                                        <span className="text-right text-[11px] sm:text-[13px] font-bold text-slate-900">{label}</span>
+                                        <div className={`h-8 flex items-center px-2 rounded-[6px] border border-slate-300 bg-white text-sm font-bold tabular-nums ${color}`}>
+                                            {value} pcs
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="mt-4">
+                            <label className={labelCls}>Note</label>
+                            <textarea
+                                rows="2"
+                                placeholder="Write any note about this adjustment..."
+                                value={note}
+                                onChange={(e) => setNote(e.target.value)}
+                                className={`${compactCls} resize-y !min-h-0 h-12`}
+                            />
+                        </div>
+
+                        <div className="mt-4 flex justify-end">
                             <button
                                 type="submit"
                                 disabled={isSaving}
-                                className="bg-brand-600 text-white text-sm font-semibold px-8 py-2.5 w-full sm:w-auto disabled:opacity-60 cursor-pointer"
+                                className="w-full sm:w-auto px-8 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-[13px] font-semibold text-white disabled:opacity-60 cursor-pointer"
                             >
                                 {isSaving ? 'Saving...' : isEditMode ? 'Update Adjustment' : 'Save Adjustment'}
                             </button>
                         </div>
-                    </Card>
-                </form>
+                    </form>
+                </div>
             </div>
         </div>
     );

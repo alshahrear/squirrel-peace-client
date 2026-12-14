@@ -431,6 +431,8 @@ const ProfitSalesWise = () => {
     })();
 
     const phoneOfUser = (id) => users.find((u) => String(u._id) === String(id))?.phone || '';
+    const creatorPhoneOf = (r) =>
+        phoneOfUser(r.createdById) || (!r.createdBy || r.createdBy === r.sr ? phoneOfUser(r.srId) : '');
 
     const createdByRoleOptions = (() => {
         const out = [
@@ -821,7 +823,7 @@ const ProfitSalesWise = () => {
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Customer</th>
-                                            <th className="px-3 py-3">SR</th>
+                                            <th className="px-3 py-3">Created By</th>
                                             <th className="px-3 py-3">Delivery Man</th>
                                             <th className="px-3 py-3 text-right">Net Sold</th>
                                             <th className="px-3 py-3 text-right">Cost</th>
@@ -865,7 +867,15 @@ const ProfitSalesWise = () => {
                                                             </button>
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap font-medium">{r.directSales ? <DirectPill /> : <>{r.sr || 'N/A'}{phoneOfUser(r.srId) ? <span className="block text-[11px] text-slate-400">📞 {phoneOfUser(r.srId)}</span> : null}</>}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap font-medium">
+                                                        <div>{r.createdBy || r.sr || 'N/A'}</div>
+                                                        {r.createdBy && r.createdByRole && (
+                                                            <div className="text-[11px] font-semibold text-violet-600 mt-0.5">({r.createdByRole})</div>
+                                                        )}
+                                                        {creatorPhoneOf(r) && (
+                                                            <div className="text-[11px] text-slate-400 mt-0.5">📞 {creatorPhoneOf(r)}</div>
+                                                        )}
+                                                    </td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-medium">{r.directSales ? <DirectPill /> : <>{r.deliveredBy || 'N/A'}{phoneOfUser(r.deliveredById) ? <span className="block text-[11px] text-slate-400">📞 {phoneOfUser(r.deliveredById)}</span> : null}</>}</td>
                                                     <td className="px-3 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{fmt(r.pcs)} pcs</td>
                                                     <td className="px-3 py-3 text-right font-bold text-violet-600 whitespace-nowrap">৳{fmt(r.cost)}</td>

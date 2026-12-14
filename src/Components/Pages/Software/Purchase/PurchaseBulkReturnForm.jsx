@@ -12,8 +12,8 @@ import { labelToISO } from './purchaseDate';
 const compactCls = `${inputCls} !py-1.5 !text-xs sm:!text-[13px] !rounded-lg`;
 
 const NO_SPIN = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
-const CELL = 'py-2 px-2 align-top';
-const CELL_TXT = 'pt-3.5 pb-2 px-2 align-top';
+const CELL = 'py-2 px-1.5 align-top';
+const CELL_TXT = 'pt-3.5 pb-2 px-1.5 align-top';
 
 const QtyField = ({ label, value, onChange, green = false, sub = false }) => {
     const box = green
@@ -34,9 +34,9 @@ const QtyField = ({ label, value, onChange, green = false, sub = false }) => {
                 placeholder="0"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
-                className={`w-full min-w-0 px-2 py-1.5 bg-transparent text-xs sm:text-[13px] text-center outline-none ${NO_SPIN}`}
+                className={`w-full min-w-[5ch] px-1 sm:px-2 py-1.5 bg-transparent text-xs sm:text-[13px] text-center outline-none ${NO_SPIN}`}
             />
-            <span title={label} className={`shrink-0 max-w-[48%] truncate px-2 flex items-center border-l text-xs font-semibold select-none ${chip}`}>
+            <span title={label} className={`shrink-0 max-w-[48%] truncate px-1.5 sm:px-2 flex items-center border-l text-[11px] sm:text-xs font-semibold select-none ${chip}`}>
                 {label}
             </span>
         </div>
@@ -701,22 +701,22 @@ const PurchaseBulkReturnForm = () => {
                             </div>
                         ) : (
                             <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                                <table className="w-full min-w-[1100px] table-fixed text-left border-collapse">
+                                <table className="w-full min-w-[760px] table-fixed text-left border-collapse">
                                     <colgroup>
-                                        {[13, 11, 14, 11, 14, 11, 12, 10, 4].map((w, i) => (
+                                        {[10, 11, 15, 12, 15, 12, 11, 9, 5].map((w, i) => (
                                             <col key={i} style={{ width: `${w}%` }} />
                                         ))}
                                     </colgroup>
                                     <thead>
                                         <tr className="bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                                            <th className="py-2 px-2">Product Name</th>
-                                            <th className="py-2 px-2">Company</th>
-                                            <th className="py-2 px-2 text-brand-700">Unit Qty</th>
-                                            <th className="py-2 px-2 text-brand-700">PCS Qty</th>
-                                            <th className="py-2 px-2 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                            <th className="py-2 px-2 text-emerald-700">Free PCS</th>
-                                            <th className="py-2 px-2">Return Amount</th>
-                                            <th className="py-2 px-2">Item Total</th>
+                                            <th className="py-2 px-1.5">Product</th>
+                                            <th className="py-2 px-1.5">Company</th>
+                                            <th className="py-2 px-1.5 text-brand-700">Unit Qty</th>
+                                            <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
+                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
+                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            <th className="py-2 px-1.5">Ret Amt</th>
+                                            <th className="py-2 px-1.5">Item Total</th>
                                             <th className="py-2 px-1"><span className="sr-only">Action</span></th>
                                         </tr>
                                     </thead>
@@ -734,8 +734,8 @@ const PurchaseBulkReturnForm = () => {
                                                         {item.companyContact && <span className="block text-[10px] text-slate-400">{item.companyContact}</span>}
                                                     </td>
                                                     {/* Main */}
-                                                    <td id={`br-qty-${item.uniqueId}`} colSpan={2} className="py-2 px-2 align-top">
-                                                        <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
+                                                    <td id={`br-qty-${item.uniqueId}`} colSpan={2} className="py-2 px-1.5 align-top">
+                                                        <div className="grid grid-cols-[6fr_5fr] gap-1.5 items-start">
                                                             <div className="space-y-1">
                                                                 <QtyField label={item.unit || 'Pcs'} value={item.unitQty} onChange={num('unitQty')} />
                                                                 {item.parentMode && <QtyField sub label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num('subQty')} />}
@@ -758,7 +758,7 @@ const PurchaseBulkReturnForm = () => {
                                                     </td>
 
                                                     {/* Free */}
-                                                    <td colSpan={2} className="py-2 px-2 align-top border-l border-slate-200">
+                                                    <td colSpan={2} className="py-2 px-1.5 align-top border-l border-slate-200">
                                                         <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
                                                             <div className="space-y-1">
                                                                 <QtyField green label={item.unit || 'Pcs'} value={item.freeUnitQty} onChange={num('freeUnitQty')} />

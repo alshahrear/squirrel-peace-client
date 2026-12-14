@@ -484,8 +484,8 @@ const SaleCustomerWiseInvoiceRepo = () => {
                 : 'bg-rose-50 text-rose-700';
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1700px] mx-auto space-y-4">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -493,7 +493,7 @@ const SaleCustomerWiseInvoiceRepo = () => {
                             <FaUsers size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Customer Wise Invoice Summary</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Customer Wise Invoice Summary</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 একই তারিখে একই customer এর সব invoice মিলিয়ে একটি row
                             </p>
@@ -669,7 +669,7 @@ const SaleCustomerWiseInvoiceRepo = () => {
                 </div>
 
                 {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
                     <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
                             <span className="sm:hidden">Summary</span>
@@ -682,12 +682,12 @@ const SaleCustomerWiseInvoiceRepo = () => {
                             <button
                                 type="button"
                                 onClick={() => setSelectedIds([])}
-                                className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full text-[10px] sm:text-xs font-bold bg-pink-50 text-pink-700 hover:bg-pink-100 cursor-pointer"
+                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             >
                                 Clear Selection ({selectedRows.length})
                             </button>
                         )}
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
                             </span>
@@ -742,7 +742,7 @@ const SaleCustomerWiseInvoiceRepo = () => {
                     ) : (
                         <>
                             {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
+                            <div className="hidden space-y-1.5">
                                 <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
@@ -836,19 +836,20 @@ const SaleCustomerWiseInvoiceRepo = () => {
                             </div>
 
                             {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1100px] text-left text-sm">
+                            <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
-                                            <th className="px-3 py-3 w-8">
+                                            <th className="px-3 py-3 w-10 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
                                                     onChange={handleSelectAll}
                                                     aria-label="Select all"
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
+                                            <th className="px-3 py-3 hidden md:table-cell">#</th>
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Route</th>
@@ -861,20 +862,21 @@ const SaleCustomerWiseInvoiceRepo = () => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                                        {current.map((r) => {
+                                        {current.map((r, i) => {
                                             const checked = selectedIds.includes(r.key);
                                             const phone = (r.phone || getPhoneByName(r.customer));
                                             return (
-                                                <tr key={r.key} className={checked ? 'bg-pink-50/60' : 'hover:bg-slate-50'}>
-                                                    <td className="px-3 py-3 align-top">
+                                                <tr key={r.key} className={checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                    <td className="px-3 py-3 text-center">
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => handleSelectRow(r.key)}
                                                             aria-label="Select row"
-                                                            className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                         />
                                                     </td>
+                                                    <td className="px-3 py-3 align-top text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap text-xs font-medium text-slate-600">
                                                         {fmtDate(r.date)}
                                                     </td>

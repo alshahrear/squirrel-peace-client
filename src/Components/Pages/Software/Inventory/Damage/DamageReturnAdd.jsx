@@ -7,8 +7,42 @@ import useDraftState, { clearDraft } from '../../../../../hooks/useDraftState';
 import { highlightField } from '../../../../../hooks/fieldHighlight';
 import { DateInput } from '../../Product/ProductUi';
 import { inputCls, labelCls, ComboField } from '../../Purchase/PurchaseUi';
-import { Card, QtyField } from '../../Purchase/PurchaseFormUi';
 import { labelToISO } from '../../Purchase/purchaseDate';
+
+const compactCls = `${inputCls} !py-1.5 !text-xs sm:!text-[13px] !rounded-lg`;
+const NO_SPIN = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+const CELL = 'py-2 px-1.5 align-top';
+const CELL_TXT = 'pt-3.5 pb-2 px-1.5 align-top';
+
+const priceOk = (v) => /^\d*\.?\d{0,2}$/.test(v);
+
+const QtyField = ({ label, value, onChange, green = false, sub = false }) => {
+    const box = green
+        ? 'border-emerald-200 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100'
+        : 'border-slate-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100';
+    const chip = sub
+        ? 'bg-slate-100 text-slate-600 border-slate-200'
+        : green
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-brand-50 text-brand-700 border-brand-100';
+    return (
+        <div className={`flex items-stretch min-w-0 rounded-lg border bg-white overflow-hidden ${box}`}>
+            <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                placeholder="0"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                className={`w-full min-w-[5ch] px-1 sm:px-2 py-1.5 bg-transparent text-xs sm:text-[13px] text-center outline-none ${NO_SPIN}`}
+            />
+            <span title={label} className={`shrink-0 max-w-[48%] truncate px-1.5 flex items-center border-l text-[11px] sm:text-xs font-semibold select-none ${chip}`}>
+                {label}
+            </span>
+        </div>
+    );
+};
 
 const roundTo2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
 
@@ -44,7 +78,7 @@ const Combo = ({ disabled, label, hint, placeholder, ...rest }) =>
             <span className={labelCls}>
                 {label} {hint && <span className="text-amber-600 font-normal">{hint}</span>}
             </span>
-            <input disabled placeholder={placeholder} className={`${inputCls} cursor-not-allowed opacity-70`} />
+            <input disabled placeholder={placeholder} className={compactCls} />
         </div>
     ) : (
         <ComboField label={hint ? `${label} ${hint}` : label} placeholder={placeholder} {...rest} />
@@ -101,7 +135,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled 
                 type="button"
                 disabled={disabled}
                 onClick={() => setOpen((v) => !v)}
-                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+                className={`${compactCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
             >
                 <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
                 <FaChevronDown size={11} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -118,7 +152,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled 
                                     onChange(o.value);
                                     setOpen(false);
                                 }}
-                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                                className={`px-3 py-1.5 text-[13px] font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
                             >
                                 {o.label}
                             </div>
@@ -680,7 +714,7 @@ const DamageReturnAdd = () => {
         <button
             type="button"
             onClick={onClick}
-            className={`h-6 sm:h-8 px-2.5 sm:px-3 rounded-full text-[10px] sm:text-[11px] font-extrabold cursor-pointer border transition ${active
+            className={`shrink-0 h-6 px-2.5 rounded-full text-[10px] font-extrabold cursor-pointer border transition ${active
                 ? 'bg-amber-500 border-amber-500 text-white'
                 : `bg-white ${tone}`
                 }`}
@@ -690,291 +724,308 @@ const DamageReturnAdd = () => {
     );
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1400px] mx-auto space-y-4">
-                {/* Top form */}
-                <div className="relative z-20">
-                    <Card
-                        title={isEditMode ? 'Edit Damage Return' : 'Add Damage Return'}
-                        subtitle="Select company and damaged products to return"
-                    >
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            <div id="dr-company" className="min-w-0">
-                                <Combo
-                                    label="Company *"
-                                    placeholder="Search or select company..."
-                                    value={search.company}
-                                    options={filteredCompanies.map((c) => ({
-                                        key: c._id,
-                                        title: c.businessName,
-                                        sub: `📞 ${c.contactNumber || ''} | 📍 ${c.address || ''}`,
-                                        raw: c,
-                                    }))}
-                                    onType={(text) => {
-                                        updateSearch('company', text);
-                                        if (formData.company) {
-                                            setItems([]);
-                                            updateForm({ company: '', companyContact: '', companyAddress: '' });
-                                        }
-                                    }}
-                                    onClear={handleClearCompany}
-                                    onPick={(o) => handleSelectCompany(o.raw)}
-                                />
-                            </div>
+        <div className="w-full min-w-0 max-w-[1400px] mx-auto p-2 sm:p-3 md:p-4">
+            {/* Top form */}
+            <div className="relative z-20 [&_input]:!py-1.5 [&_input]:!text-xs sm:[&_input]:!text-[13px] [&_input]:!rounded-lg max-sm:[&_label]:!text-xs [&_.max-h-56>div]:!py-1.5 [&_.max-h-56_p:first-child]:!text-[13px]">
+                <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3">
+                    <div className="mb-2 pb-2 border-b border-slate-100">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-slate-800">{isEditMode ? 'Edit Damage Return' : 'Add Damage Return'}</h3>
+                        <p className="text-[11px] text-slate-500">Select company and damaged products to return</p>
+                    </div>
 
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
+                        <div id="dr-company" className="min-w-0">
                             <Combo
-                                label="Filter by Category"
-                                placeholder="Search or select category..."
-                                value={search.category}
-                                options={filteredCategories.map((c) => ({ key: c._id, title: c.name, raw: c }))}
-                                onType={(text) => {
-                                    updateSearch('category', text);
-                                    updateForm({ category: '' });
-                                }}
-                                onClear={handleClearCategory}
-                                onPick={(o) => handleSelectCategory(o.raw)}
-                            />
-
-                            <div id="dr-date">
-                                <span className={labelCls}>Date *</span>
-                                <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
-                            </div>
-                        </div>
-
-                        <div id="dr-product" className="mt-4">
-                            <Combo
-                                label="Select Product *"
-                                hint={formData.company ? '(Damage stock products of this company)' : ''}
-                                disabled={!formData.company}
-                                placeholder={formData.company ? 'Search or select product...' : 'Select a company first...'}
-                                value={search.product}
-                                options={filteredProducts.map((s) => ({
-                                    key: s.key,
-                                    title: s.productName,
-                                    sub: `Company: ${s.company}${s.companyContact ? ` (${s.companyContact})` : ''} | Main: ${s.paid} | Free: ${s.free}`,
-                                    raw: s,
+                                label="Company *"
+                                placeholder="Search or select company..."
+                                value={search.company}
+                                options={filteredCompanies.map((c) => ({
+                                    key: c._id,
+                                    title: c.businessName,
+                                    sub: [c.contactNumber, c.address].filter(Boolean).join(' | '),
+                                    raw: c,
                                 }))}
-                                onType={(text) => updateSearch('product', text)}
-                                onClear={() => updateSearch('product', '')}
-                                onPick={(o) => handleSelectProduct(o.raw)}
+                                onType={(text) => {
+                                    updateSearch('company', text);
+                                    if (formData.company) {
+                                        setItems([]);
+                                        updateForm({ company: '', companyContact: '', companyAddress: '' });
+                                    }
+                                }}
+                                onClear={handleClearCompany}
+                                onPick={(o) => handleSelectCompany(o.raw)}
                             />
                         </div>
-                    </Card>
+
+                        <Combo
+                            label="Filter by Category"
+                            placeholder="Search category..."
+                            value={search.category}
+                            options={filteredCategories.map((c) => ({ key: c._id, title: c.name, raw: c }))}
+                            onType={(text) => {
+                                updateSearch('category', text);
+                                updateForm({ category: '' });
+                            }}
+                            onClear={handleClearCategory}
+                            onPick={(o) => handleSelectCategory(o.raw)}
+                        />
+
+                        <div id="dr-date">
+                            <span className={labelCls}>Date *</span>
+                            <DateInput name="date" value={labelToISO(formData.date)} onChange={handleDateChange} placeholder="Select date" />
+                        </div>
+                    </div>
+
+                    <div id="dr-product" className="mt-2.5 rounded-xl border border-brand-100 bg-brand-50/40 p-2 sm:p-2.5">
+                        <Combo
+                            label="Select Product *"
+                            hint={formData.company ? '(Damage stock products of this company)' : ''}
+                            disabled={!formData.company}
+                            placeholder={formData.company ? 'Search or select product...' : 'Select a company first...'}
+                            value={search.product}
+                            options={filteredProducts.map((s) => ({
+                                key: s.key,
+                                title: s.productName,
+                                sub: `Company: ${s.company}${s.companyContact ? ` (${s.companyContact})` : ''} | Main: ${s.paid} | Free: ${s.free}`,
+                                raw: s,
+                            }))}
+                            onType={(text) => updateSearch('product', text)}
+                            onClear={() => updateSearch('product', '')}
+                            onPick={(o) => handleSelectProduct(o.raw)}
+                        />
+                    </div>
                 </div>
+            </div>
 
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    {/* Items */}
-                    {items.length === 0 ? (
-                        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-400">
-                            No products added yet. Please select a company and product above.
-                        </div>
-                    ) : (
-                        items.map((item) => {
-                            const id = item.uniqueId;
-                            const unitLabel = item.unit || 'Pcs';
-                            const st = getStock(item);
-                            const borrow = calcBorrow(item);
-                            const rowTotal = getRowTotal(item);
-                            return (
-                                <div key={id} id={`dr-item-${id}`} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
-                                    <div className="flex items-start justify-between gap-3 mb-2">
-                                        <div className="min-w-0">
-                                            <p className="font-bold text-slate-800 truncate">{item.productName}</p>
-                                            <p className="text-xs text-slate-500">{item.company}{item.companyContact ? ` (${item.companyContact})` : ''}</p>
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <div className="text-right">
-                                                <p className="text-[11px] text-slate-400">Item Total</p>
-                                                <p className="font-bold text-emerald-700">{rowTotal.toFixed(2)}</p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                aria-label="Remove product"
-                                                onClick={() => handleRemoveItem(id)}
-                                                className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                                            >
-                                                ✕
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                                        {/* Main */}
-                                        <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                                                <p className="text-[11px] sm:text-xs font-bold text-brand-700">
-                                                    Main · Total {item.totalQty}
-                                                    <span className="ml-1 text-slate-500 font-semibold">
-                                                        · Stock {st ? st.paid - borrow.freeFromMain : '...'}
-                                                    </span>
-                                                    {borrow.mainFromFree > 0 && (
-                                                        <span className="ml-1 text-amber-600">(Free theke: {borrow.mainFromFree})</span>
-                                                    )}
-                                                </p>
-                                                {borrowBtn(item.borrowMain, () => handleToggleBorrow(id, 'borrowMain'), 'Free', 'border-brand-300 text-brand-700 hover:bg-brand-600 hover:text-white')}
-                                            </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                                                <QtyField label={unitLabel} value={item.unitQty} onChange={num(id, 'unitQty')} />
-                                                {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num(id, 'subQty')} />}
-                                                <QtyField label="Pcs" value={item.pcsQty} onChange={num(id, 'pcsQty')} />
-                                            </div>
-                                        </div>
-
-                                        {/* Free */}
-                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
-                                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                                                <p className="text-[11px] sm:text-xs font-bold text-emerald-700">
-                                                    Free · Total {item.freeQty}
-                                                    <span className="ml-1 text-slate-500 font-semibold">
-                                                        · Stock {st ? st.free - borrow.mainFromFree : '...'}
-                                                    </span>
-                                                    {borrow.freeFromMain > 0 && (
-                                                        <span className="ml-1 text-amber-600">(Main theke: {borrow.freeFromMain})</span>
-                                                    )}
-                                                </p>
-                                                {borrowBtn(item.borrowFree, () => handleToggleBorrow(id, 'borrowFree'), 'Main', 'border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white')}
-                                            </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                                                <QtyField label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
-                                                {item.parentMode && <QtyField label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
-                                                <QtyField label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Buy price */}
-                                    <div className="mt-2 sm:mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-2 sm:p-3 sm:max-w-xs">
-                                        <label className="flex items-center justify-between gap-2 sm:block">
-                                            <span className="block text-[10px] sm:text-[11px] font-medium text-slate-500 sm:mb-1">Buy Price (PCS)</span>
-                                            <input
-                                                type="number"
-                                                inputMode="decimal"
-                                                min="0"
-                                                step="0.01"
-                                                value={item.buyPrice}
-                                                onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && handleItemChange(id, 'buyPrice', e.target.value)}
-                                                className={`${inputCls} text-center !py-1 !px-2 !text-xs !rounded-lg !w-24 sm:!w-full sm:!py-2.5 sm:!text-sm sm:!rounded-xl`}
-                                            />
-                                        </label>
-                                    </div>
-                                </div>
-                            );
-                        })
-                    )}
-
-                    {/* Summary */}
-                    <Card>
-                        <div className="flex items-center justify-between gap-3">
-                            <span className="text-sm font-bold text-rose-700">Return Amount</span>
-                            <span className="text-xl font-bold text-rose-600">৳{damageAmount.toFixed(2)}</span>
-                        </div>
-                    </Card>
-
-                    {/* Return Payment (optional, default disabled) */}
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-base font-bold text-emerald-800">Return Payment</h3>
-                                <span className="px-3 py-1 rounded-full bg-orange-100 text-orange-700 text-xs font-bold">
-                                    Return Amount: ৳{damageAmount.toFixed(2)}
-                                </span>
+            <div className="w-full mt-3 relative z-0">
+                <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
+                    <form onSubmit={handleSubmit}>
+                        {/* Product Table */}
+                        {items.length === 0 ? (
+                            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 py-5 px-4 text-center text-[13px] text-slate-400">
+                                No products added yet. Please select a company and product above.
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setPaymentOpen((p) => !p)}
-                                aria-expanded={paymentOpen}
-                                className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
-                            >
-                                {paymentOpen ? 'Close Payment' : 'Add Payment'}
-                            </button>
-                        </div>
+                        ) : (
+                            <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
+                                <table className="w-full min-w-[880px] table-fixed text-left border-collapse">
+                                    <colgroup>
+                                        {[13, 11, 15, 11, 15, 11, 10, 10, 4].map((w, i) => (
+                                            <col key={i} style={{ width: `${w}%` }} />
+                                        ))}
+                                    </colgroup>
+                                    <thead>
+                                        <tr className="bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                            <th className="py-2 px-1.5">Product</th>
+                                            <th className="py-2 px-1.5">Company</th>
+                                            <th className="py-2 px-1.5 text-brand-700">Unit Qty</th>
+                                            <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
+                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
+                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            <th className="py-2 px-1.5 text-amber-700 border-l border-slate-200">Buy (PCS)</th>
+                                            <th className="py-2 px-1.5">Item Total</th>
+                                            <th className="py-2 px-1"><span className="sr-only">Action</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-[13px]">
+                                        {items.map((item) => {
+                                            const id = item.uniqueId;
+                                            const unitLabel = item.unit || 'Pcs';
+                                            const st = getStock(item);
+                                            const borrow = calcBorrow(item);
+                                            const rowTotal = getRowTotal(item);
+                                            return (
+                                                <tr key={id} id={`dr-item-${id}`} className="hover:bg-slate-50/70">
+                                                    <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
+                                                    <td className={`${CELL_TXT} text-slate-600 break-words`}>
+                                                        {item.company}
+                                                        {item.companyContact && <span className="block text-[10px] text-slate-400">{item.companyContact}</span>}
+                                                    </td>
 
-                        {paymentOpen && (
-                            <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div id="dr-pay-amount">
-                                    <label className={labelCls}>Payment Amount *</label>
-                                    <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        value={paymentAmount}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-                                            if (/^\d*\.?\d{0,2}$/.test(value)) {
-                                                setPaymentAmount(value);
-                                                setPaymentAmountTouched(true);
-                                            }
-                                        }}
-                                        className={inputCls}
-                                    />
-                                </div>
-                                <div id="dr-pay-method">
-                                    <label className={labelCls}>Payment Method *</label>
-                                    <SelectBox
-                                        value={paymentAccountType}
-                                        options={accountTypes.map((t) => ({ value: t, label: t }))}
-                                        placeholder="Select method"
-                                        onChange={(val) => {
-                                            setPaymentAccountType(val);
-                                            setSelectedAccountKey(
-                                                val && val !== 'Bank' && val !== 'Mobile Banking' ? 'cash' : ''
+                                                    {/* Main */}
+                                                    <td colSpan={2} className={CELL}>
+                                                        <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                            <div className="space-y-1">
+                                                                <QtyField label={unitLabel} value={item.unitQty} onChange={num(id, 'unitQty')} />
+                                                                {item.parentMode && <QtyField sub label={item.subUnit || 'Sub'} value={item.subQty ?? ''} onChange={num(id, 'subQty')} />}
+                                                            </div>
+                                                            <QtyField label="Pcs" value={item.pcsQty} onChange={num(id, 'pcsQty')} />
+                                                        </div>
+                                                        <div className="mt-1 flex items-center justify-between gap-1">
+                                                            <p className="text-[11px] font-semibold text-brand-700">
+                                                                Total: {item.totalQty} | Stock: {st ? st.paid - borrow.freeFromMain : '...'}
+                                                                {borrow.mainFromFree > 0 && <span className="block text-amber-600">Free theke: {borrow.mainFromFree}</span>}
+                                                            </p>
+                                                            {borrowBtn(item.borrowMain, () => handleToggleBorrow(id, 'borrowMain'), 'Free', 'border-brand-300 text-brand-700 hover:bg-brand-600 hover:text-white')}
+                                                        </div>
+                                                    </td>
+
+                                                    {/* Free */}
+                                                    <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
+                                                        <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                            <div className="space-y-1">
+                                                                <QtyField green label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
+                                                                {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
+                                                            </div>
+                                                            <QtyField green label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
+                                                        </div>
+                                                        <div className="mt-1 flex items-center justify-between gap-1">
+                                                            <p className="text-[11px] font-semibold text-emerald-700">
+                                                                Total: {item.freeQty} | Stock: {st ? st.free - borrow.mainFromFree : '...'}
+                                                                {borrow.freeFromMain > 0 && <span className="block text-amber-600">Main theke: {borrow.freeFromMain}</span>}
+                                                            </p>
+                                                            {borrowBtn(item.borrowFree, () => handleToggleBorrow(id, 'borrowFree'), 'Main', 'border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white')}
+                                                        </div>
+                                                    </td>
+
+                                                    {/* Buy price */}
+                                                    <td className={`${CELL} border-l border-slate-200`}>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="decimal"
+                                                            placeholder="0"
+                                                            aria-label="Buy Price (PCS)"
+                                                            value={item.buyPrice ?? ''}
+                                                            onChange={(e) => priceOk(e.target.value) && handleItemChange(id, 'buyPrice', e.target.value)}
+                                                            className={`${compactCls} !px-2`}
+                                                        />
+                                                        <p className="mt-1 text-[10px] xl:text-[11px] leading-tight font-semibold text-slate-500 break-words">
+                                                            Pcs: ৳{rowTotal.toFixed(2)}
+                                                        </p>
+                                                    </td>
+
+                                                    <td className={`${CELL_TXT} font-bold text-emerald-700 tabular-nums`}>{rowTotal.toFixed(2)}</td>
+                                                    <td className={`${CELL} px-0.5 text-center`}>
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Remove product"
+                                                            onClick={() => handleRemoveItem(id)}
+                                                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    </td>
+                                                </tr>
                                             );
-                                        }}
-                                    />
-                                </div>
-                                <div id="dr-pay-account">
-                                    <label className={labelCls}>Account *</label>
-                                    <SelectBox
-                                        value={selectedAccountKey}
-                                        disabled={!paymentAccountType}
-                                        placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
-                                        options={uniqueAccounts.map((inv) => ({
-                                            value: getAccountKey(inv),
-                                            label:
-                                                inv.accountType === 'Bank'
-                                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
-                                                    : inv.accountType === 'Mobile Banking'
-                                                        ? `${inv.accountName} (${inv.accountNumber})`
-                                                        : 'Cash',
-                                        }))}
-                                        onChange={(val) => setSelectedAccountKey(val)}
-                                    />
-                                </div>
-                                <div className="md:col-span-3">
-                                    <label className={labelCls}>Payment Note (Optional)</label>
-                                    <textarea
-                                        rows="2"
-                                        placeholder="Write any note about this payment..."
-                                        value={paymentNote}
-                                        onChange={(e) => setPaymentNote(e.target.value)}
-                                        className={`${inputCls} resize-y`}
-                                    />
-                                </div>
+                                        })}
+                                    </tbody>
+                                </table>
                             </div>
                         )}
-                    </div>
 
-                    {/* Note */}
-                    <Card>
-                        <label className={labelCls}>Damage Note</label>
-                        <textarea
-                            rows="3"
-                            placeholder="Write any note about this damage return..."
-                            value={note}
-                            onChange={(e) => setNote(e.target.value)}
-                            className={`${inputCls} resize-y`}
-                        />
-                    </Card>
+                        {/* Summary */}
+                        <div className="mt-3 flex justify-end">
+                            <div className="w-full sm:max-w-[480px] grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)] gap-2 items-center">
+                                <span className="text-right text-[11px] sm:text-[13px] font-bold text-slate-900">Return Amount</span>
+                                <div className="min-h-8 flex items-center px-2 rounded-[6px] border border-slate-300 bg-white tabular-nums">
+                                    <span className="text-sm font-bold text-rose-600">৳ {damageAmount.toFixed(2)}</span>
+                                </div>
+                            </div>
+                        </div>
 
-                    <div className="flex justify-end">
-                        <button
-                            type="submit"
-                            disabled={isSaving}
-                            className="bg-brand-600 text-white text-sm font-semibold px-10 py-3 w-full sm:w-auto disabled:opacity-60 cursor-pointer"
-                        >
-                            {isSaving ? 'Saving...' : isEditMode ? 'Update Damage Return' : 'Add Damage Return'}
-                        </button>
-                    </div>
-                </form>
+                        {/* Note */}
+                        <div className="mt-4">
+                            <label className={labelCls}>Damage Note</label>
+                            <textarea
+                                rows="2"
+                                placeholder="Write any note about this damage return..."
+                                value={note}
+                                onChange={(e) => setNote(e.target.value)}
+                                className={`${compactCls} resize-y !min-h-0 h-12`}
+                            />
+                        </div>
+
+                        {/* Return Payment (optional, default disabled) */}
+                        <div className="mt-4 bg-emerald-50/50 border border-emerald-100 rounded-xl p-2.5 sm:p-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm sm:text-base font-bold text-emerald-800">
+                                    Return Payment <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                                </h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setPaymentOpen((p) => !p)}
+                                    aria-expanded={paymentOpen}
+                                    className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
+                                >
+                                    {paymentOpen ? 'Close Payment' : 'Add Payment'}
+                                </button>
+                            </div>
+
+                            {paymentOpen && (
+                                <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+                                    <div id="dr-pay-amount">
+                                        <label className={labelCls}>Payment Amount *</label>
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            placeholder="0.00"
+                                            value={paymentAmount}
+                                            onChange={(e) => {
+                                                const value = e.target.value;
+                                                if (priceOk(value)) {
+                                                    setPaymentAmount(value);
+                                                    setPaymentAmountTouched(true);
+                                                }
+                                            }}
+                                            className={compactCls}
+                                        />
+                                    </div>
+                                    <div id="dr-pay-method">
+                                        <label className={labelCls}>Payment Method *</label>
+                                        <SelectBox
+                                            value={paymentAccountType}
+                                            options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                            placeholder="Method..."
+                                            onChange={(val) => {
+                                                setPaymentAccountType(val);
+                                                setSelectedAccountKey(
+                                                    val && val !== 'Bank' && val !== 'Mobile Banking' ? 'cash' : ''
+                                                );
+                                            }}
+                                        />
+                                    </div>
+                                    <div id="dr-pay-account">
+                                        <label className={labelCls}>Account *</label>
+                                        <SelectBox
+                                            value={selectedAccountKey}
+                                            disabled={!paymentAccountType}
+                                            placeholder={paymentAccountType ? 'Account...' : 'Select method first'}
+                                            options={uniqueAccounts.map((inv) => ({
+                                                value: getAccountKey(inv),
+                                                label:
+                                                    inv.accountType === 'Bank'
+                                                        ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
+                                                        : inv.accountType === 'Mobile Banking'
+                                                            ? `${inv.accountName} (${inv.accountNumber})`
+                                                            : 'Cash',
+                                            }))}
+                                            onChange={(val) => setSelectedAccountKey(val)}
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-3">
+                                        <label className={labelCls}>Payment Note (Optional)</label>
+                                        <textarea
+                                            rows="2"
+                                            placeholder="Payment note..."
+                                            value={paymentNote}
+                                            onChange={(e) => setPaymentNote(e.target.value)}
+                                            className={`${compactCls} resize-y !min-h-0 h-12`}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="mt-4 flex justify-end">
+                            <button
+                                type="submit"
+                                disabled={isSaving}
+                                className="w-full sm:w-auto px-8 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-[13px] font-semibold text-white disabled:opacity-60 cursor-pointer"
+                            >
+                                {isSaving ? 'Saving...' : isEditMode ? 'Update Damage Return' : 'Add Damage Return'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
     );

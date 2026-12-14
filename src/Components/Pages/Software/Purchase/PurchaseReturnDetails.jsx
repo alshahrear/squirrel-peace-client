@@ -6,20 +6,48 @@ import { highlightField } from '../../../../hooks/fieldHighlight';
 import toast from 'react-hot-toast';
 import { DateInput } from '../Product/ProductUi';
 import { inputCls, labelCls } from './PurchaseUi';
-import { Card, QtyField } from './PurchaseFormUi';
 import { labelToISO } from './purchaseDate';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-    Phone,
-    Mail,
-    MapPin,
-    Calendar,
-    Building2,
     ArrowLeft,
     PackageX,
     RotateCcw,
     ChevronDown
 } from 'lucide-react';
+
+const compactCls = `${inputCls} !py-1.5 !text-xs sm:!text-[13px] !rounded-lg`;
+const NO_SPIN = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+const CELL = 'py-2 px-1.5 align-top';
+const CELL_TXT = 'pt-3.5 pb-2 px-1.5 align-top';
+
+const QtyField = ({ label, value, onChange, disabled = false, green = false, sub = false }) => {
+    const box = green
+        ? 'border-emerald-200 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100'
+        : 'border-slate-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100';
+    const chip = sub
+        ? 'bg-slate-100 text-slate-600 border-slate-200'
+        : green
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-brand-50 text-brand-700 border-brand-100';
+    return (
+        <div className={`flex items-stretch min-w-0 rounded-lg border overflow-hidden ${box} ${disabled ? 'bg-slate-100 opacity-60' : 'bg-white'}`}>
+            <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                placeholder="0"
+                value={value}
+                disabled={disabled}
+                onChange={(e) => onChange(e.target.value)}
+                className={`w-full min-w-[5ch] px-1 sm:px-2 py-1.5 bg-transparent text-xs sm:text-[13px] text-center outline-none disabled:cursor-not-allowed ${NO_SPIN}`}
+            />
+            <span title={label} className={`shrink-0 max-w-[48%] truncate px-1.5 flex items-center border-l text-[11px] sm:text-xs font-semibold select-none ${chip}`}>
+                {label}
+            </span>
+        </div>
+    );
+};
 
 const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled = false }) => {
     const [open, setOpen] = useState(false);
@@ -38,7 +66,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled 
                 type="button"
                 disabled={disabled}
                 onClick={() => setOpen((v) => !v)}
-                className={`${inputCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
+                className={`${compactCls} flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}
             >
                 <span className={`truncate ${cur ? 'text-slate-800' : 'text-slate-500'}`}>{cur ? cur.label : placeholder}</span>
                 <ChevronDown size={14} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -55,7 +83,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'Select', disabled 
                                     onChange(o.value);
                                     setOpen(false);
                                 }}
-                                className={`px-3 py-2.5 text-sm font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
+                                className={`px-3 py-1.5 text-[13px] font-semibold cursor-pointer border-b border-slate-100 last:border-none hover:bg-brand-50 ${value === o.value ? 'bg-brand-50 text-brand-700' : 'text-slate-800'}`}
                             >
                                 {o.label}
                             </div>
@@ -1021,298 +1049,307 @@ const PurchaseReturnDetails = () => {
     const v = (x) => (x === 0 || x === undefined || x === null ? '' : x);
 
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1400px] mx-auto space-y-4">
-                <button
-                    type="button"
-                    onClick={() => navigate('/purchase')}
-                    className="h-10 px-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                    <ArrowLeft className="w-4 h-4" /> Back to Purchases
-                </button>
+        <div className="w-full min-w-0 max-w-[1400px] mx-auto p-2 sm:p-3 md:p-4">
+            <button
+                type="button"
+                onClick={() => navigate('/purchase')}
+                className="h-8 px-3 mb-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Purchases
+            </button>
 
-                {/* Invoice info */}
-                <Card>
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
-                        <div className="flex items-center gap-2.5 sm:gap-3">
-                            <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0">
-                                <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
-                            </div>
-                            <div className="min-w-0">
-                                <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-0.5 sm:mb-1 uppercase">Purchase Return</span>
-                                <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">ইসরাইল এন্টারপ্রাইজ</h1>
-                                <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
-                                    <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px" /> শাহজী পাড়া, বড় বাজার, মেহেরপুর
-                                </p>
-                            </div>
-                        </div>
-                        <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
-                            <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> 01997074920</p>
-                            <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> jakoberjak2017@gmail.com</p>
-                        </div>
+            {/* Top form */}
+            <div className="relative z-20 [&_input]:!py-1.5 [&_input]:!text-xs sm:[&_input]:!text-[13px] [&_input]:!rounded-lg max-sm:[&_label]:!text-xs">
+                <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3">
+                    <div className="mb-2 pb-2 border-b border-slate-100">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-slate-800">{isEditMode ? 'Edit Purchase Return' : 'Purchase Return'}</h3>
+                        <p className="text-[11px] text-slate-500">Select return date and return quantity</p>
                     </div>
 
-                    <div className="grid grid-cols-2 md:grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
-                        <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 p-2.5 sm:p-4">
-                            <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill From</span>
-                            <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{selectedInvoice.company}</p>
-                            <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">{selectedInvoice.phone}</p>
-                            <p className="text-[10px] sm:text-xs text-slate-600 break-words">{selectedInvoice.address}</p>
-                        </div>
-                        <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 p-2.5 sm:p-4">
-                            <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
-                                <div className="min-w-0">
-                                    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill To</span>
-                                    <p className="text-xs sm:text-base font-bold text-slate-800">Demo Enterprise</p>
-                                    <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">01612002913</p>
-                                    <p className="text-[10px] sm:text-xs text-slate-500 break-words">{selectedInvoice.shippingAddress || 'N/A'}</p>
-                                </div>
-                                <div className="sm:text-right">
-                                    <p className="text-[10px] sm:text-xs text-slate-500 flex items-center sm:justify-end gap-1">
-                                        <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0" /> {selectedInvoice.purchaseDate}
-                                    </p>
-                                    <p className="text-[10px] sm:text-xs font-semibold text-slate-700 mt-1 sm:mt-1.5 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
-                                        Inv: <span className="text-brand-700">{selectedInvoice.invoiceNo}</span>
-                                    </p>
-                                </div>
-                            </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
+                        <div>
+                            <span className={labelCls}>Return Date *</span>
+                            <DateInput name="returnDate" value={labelToISO(returnDate)} onChange={handleReturnDateChange} placeholder="Select date" />
                         </div>
                     </div>
+                </div>
+            </div>
 
-                    <div className="mt-3 sm:mt-4 max-w-xs">
-                        <span className={labelCls}>Return Date *</span>
-                        <DateInput name="returnDate" value={labelToISO(returnDate)} onChange={handleReturnDateChange} placeholder="Select date" />
-                    </div>
-                </Card>
+            <div className="w-full mt-3 relative z-0">
+                <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
+                    {/* Product Table */}
+                    <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
+                        <table className="w-full min-w-[880px] table-fixed text-left border-collapse">
+                            <colgroup>
+                                {[14, 12, 16, 11, 16, 11, 10, 10].map((w, i) => (
+                                    <col key={i} style={{ width: `${w}%` }} />
+                                ))}
+                            </colgroup>
+                            <thead>
+                                <tr className="bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                    <th className="py-2 px-1.5">Product</th>
+                                    <th className="py-2 px-1.5">Company</th>
+                                    <th className="py-2 px-1.5 text-brand-700">RT Unit</th>
+                                    <th className="py-2 px-1.5 text-brand-700">RT PCS</th>
+                                    <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
+                                    <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                    <th className="py-2 px-1.5 text-amber-700 border-l border-slate-200">Price (PCS)</th>
+                                    <th className="py-2 px-1.5">Return Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-[13px]">
+                                {selectedInvoice.items.map((item, index) => {
+                                    const pcsPerUnit = getPcsPerUnit(item);
+                                    const freePcsPerUnit = getFreePcsPerUnit(item);
+                                    const remainingQty = getRemainingQty(item);
+                                    const freeRemainingQty = getFreeRemainingQty(item);
+                                    const totalRtQty = getTotalRtQty(index, item);
+                                    const totalRtFreeQty = getTotalRtFreeQty(index, item);
+                                    const ri = returnInputs[index] || {};
+                                    const unitLabel = item.unit || 'Pcs';
+                                    return (
+                                        <tr key={index} id={`pr-item-${index}`} className="hover:bg-slate-50/70">
+                                            <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
+                                            <td className={`${CELL_TXT} text-slate-600 break-words`}>
+                                                {selectedInvoice.company}
+                                                {selectedInvoice.phone && <span className="block text-[10px] text-slate-400">{selectedInvoice.phone}</span>}
+                                            </td>
 
-                {/* Items */}
-                {selectedInvoice.items.map((item, index) => {
-                    const pcsPerUnit = getPcsPerUnit(item);
-                    const freePcsPerUnit = getFreePcsPerUnit(item);
-                    const remainingQty = getRemainingQty(item);
-                    const freeRemainingQty = getFreeRemainingQty(item);
-                    const totalRtQty = getTotalRtQty(index, item);
-                    const totalRtFreeQty = getTotalRtFreeQty(index, item);
-                    const ri = returnInputs[index] || {};
-                    return (
-                        <div key={index} id={`pr-item-${index}`} className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-4">
-                            <div className="flex items-start justify-between gap-3 mb-2">
-                                <div className="min-w-0">
-                                    <p className="font-bold text-slate-800">{item.productName}</p>
-                                    <p className="text-xs text-slate-500">{selectedInvoice.company}{selectedInvoice.phone ? ` (${selectedInvoice.phone})` : ''}</p>
-                                </div>
-                                <div className="text-right shrink-0">
-                                    <p className="text-[11px] text-slate-400">Return Amount</p>
-                                    <p className="font-bold text-orange-600">৳{getReturnAmount(index, item).toFixed(2)}</p>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 lg:grid-cols-[1fr_1fr_150px] gap-2 sm:gap-3">
-                                {/* Price */}
-                                <div className="col-span-2 lg:col-span-1 lg:order-last flex items-center gap-2 lg:block">
-                                    <label className={`${labelCls} !mb-0 lg:!mb-1.5 shrink-0`}>Purchase Price</label>
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        min="0"
-                                        step="0.01"
-                                        value={returnPrices[index] === 0 ? '' : returnPrices[index] ?? ''}
-                                        onChange={(e) => handleReturnPriceChange(index, e.target.value)}
-                                        className={`${inputCls} text-center !py-1 !px-2 !text-xs !rounded-lg !w-20 lg:!w-full`}
-                                    />
-                                </div>
-
-                                {/* Main RT */}
-                                <div id={`pr-qty-${index}`} className="rounded-xl border border-brand-100 bg-brand-50/50 p-2 sm:p-3">
-                                    <div className="flex flex-wrap justify-between gap-x-1 text-[11px] sm:text-xs mb-1.5">
-                                        <span className="font-bold text-brand-700">RT Qty</span>
-                                        <span className="text-slate-600">Total <b className="text-orange-600">{totalRtQty}</b> · Remaining <b className="text-brand-700">{remainingQty}</b></span>
-                                    </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                                        <QtyField label={item.unit || 'Pcs'} value={v(ri.rtUnitQty)} disabled={pcsPerUnit <= 0 || remainingQty <= 0} onChange={(val) => handleRtUnitQtyChange(index, val, item)} />
-                                        {item.parentMode && (
-                                            <QtyField label={item.subUnit || 'Sub'} value={v(ri.rtSubQty)} disabled={remainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleRtSubQtyChange(index, val, item)} />
-                                        )}
-                                        <QtyField label="Pcs" value={v(ri.rtPcsQty)} disabled={remainingQty <= 0} onChange={(val) => handleRtPcsQtyChange(index, val, item)} />
-                                    </div>
-                                </div>
-
-                                {/* Free RT */}
-                                <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-2 sm:p-3">
-                                    <div className="flex flex-wrap justify-between gap-x-1 text-[11px] sm:text-xs mb-1.5">
-                                        <span className="font-bold text-emerald-700">RT Free</span>
-                                        <span className="text-slate-600">Total <b className="text-emerald-700">{totalRtFreeQty}</b> · Remaining <b className="text-emerald-700">{freeRemainingQty}</b></span>
-                                    </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                                        <QtyField label={item.unit || 'Pcs'} value={v(ri.rtFreeUnitQty)} disabled={freePcsPerUnit <= 0 || freeRemainingQty <= 0} onChange={(val) => handleRtFreeUnitQtyChange(index, val, item)} />
-                                        {item.parentMode && (
-                                            <QtyField label={item.subUnit || 'Sub'} value={v(ri.rtFreeSubQty)} disabled={freeRemainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleRtFreeSubQtyChange(index, val, item)} />
-                                        )}
-                                        <QtyField label="Pcs" value={v(ri.rtFreePcsQty)} disabled={freeRemainingQty <= 0} onChange={(val) => handleRtFreePcsQtyChange(index, val, item)} />
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-                    );
-                })}
-
-                {/* Others Free */}
-                {selectedInvoice.freeItems && selectedInvoice.freeItems.length > 0 && (
-                    <Card title="Others Free Product Return">
-                        <div className="space-y-3">
-                            {selectedInvoice.freeItems.map((item, index) => {
-                                const pcsPerUnit = getFreeItemPcsPerUnit(item);
-                                const remainingQty = getFreeItemRemainingQty(item);
-                                const totalRtQty = getFreeItemTotalRtQty(index, item);
-                                const fi = freeReturnInputs[index] || {};
-                                return (
-                                    <div key={index} id={`pr-free-${index}`} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
-                                        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
-                                            <div>
-                                                <p className="font-bold text-slate-800">{item.productName}</p>
-                                                <p className="text-xs text-slate-500">
-                                                    {item.company || selectedInvoice.company}
-                                                    {(item.companyContact || (!item.company || item.company === selectedInvoice.company ? selectedInvoice.phone : '')) ? ` (${item.companyContact || selectedInvoice.phone})` : ''}
+                                            {/* Main RT */}
+                                            <td id={`pr-qty-${index}`} colSpan={2} className={CELL}>
+                                                <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                    <div className="space-y-1">
+                                                        <QtyField label={unitLabel} value={v(ri.rtUnitQty)} disabled={pcsPerUnit <= 0 || remainingQty <= 0} onChange={(val) => handleRtUnitQtyChange(index, val, item)} />
+                                                        {item.parentMode && (
+                                                            <QtyField sub label={item.subUnit || 'Sub'} value={v(ri.rtSubQty)} disabled={remainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleRtSubQtyChange(index, val, item)} />
+                                                        )}
+                                                    </div>
+                                                    <QtyField label="Pcs" value={v(ri.rtPcsQty)} disabled={remainingQty <= 0} onChange={(val) => handleRtPcsQtyChange(index, val, item)} />
+                                                </div>
+                                                <p className="mt-1 text-[11px] font-semibold text-brand-700">
+                                                    Total: {totalRtQty} | Remaining: {remainingQty}
                                                 </p>
-                                            </div>
-                                            <span className="text-xs text-slate-600">Total RT <b className="text-orange-600">{totalRtQty}</b> · Remaining <b className="text-brand-700">{remainingQty}</b></span>
-                                        </div>
-                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-w-xl">
-                                            <QtyField label={item.unit || 'Pcs'} value={v(fi.rtUnitQty)} disabled={pcsPerUnit <= 0 || remainingQty <= 0} onChange={(val) => handleFreeRtUnitQtyChange(index, val, item)} />
-                                            {item.parentMode && (
-                                                <QtyField label={item.subUnit || 'Sub'} value={v(fi.rtSubQty)} disabled={remainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleFreeRtSubQtyChange(index, val, item)} />
-                                            )}
-                                            <QtyField label="Pcs" value={v(fi.rtPcsQty)} disabled={remainingQty <= 0} onChange={(val) => handleFreeRtPcsQtyChange(index, val, item)} />
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </Card>
-                )}
+                                            </td>
 
-                <Card>
-                    <label className={labelCls}>Return Note (Optional)</label>
-                    <textarea
-                        rows="3"
-                        placeholder="Write any note about this return..."
-                        value={returnNote}
-                        onChange={(e) => setReturnNote(e.target.value)}
-                        className={`${inputCls} resize-y`}
-                    />
-                </Card>
+                                            {/* Free RT */}
+                                            <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
+                                                <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                    <div className="space-y-1">
+                                                        <QtyField green label={unitLabel} value={v(ri.rtFreeUnitQty)} disabled={freePcsPerUnit <= 0 || freeRemainingQty <= 0} onChange={(val) => handleRtFreeUnitQtyChange(index, val, item)} />
+                                                        {item.parentMode && (
+                                                            <QtyField green sub label={item.subUnit || 'Sub'} value={v(ri.rtFreeSubQty)} disabled={freeRemainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleRtFreeSubQtyChange(index, val, item)} />
+                                                        )}
+                                                    </div>
+                                                    <QtyField green label="Pcs" value={v(ri.rtFreePcsQty)} disabled={freeRemainingQty <= 0} onChange={(val) => handleRtFreePcsQtyChange(index, val, item)} />
+                                                </div>
+                                                <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                                                    Total: {totalRtFreeQty} | Remaining: {freeRemainingQty}
+                                                </p>
+                                            </td>
 
-                <Card>
-                    <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="text-sm sm:text-base font-bold text-slate-800">Payment (Optional)</p>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Return Amount: <b className="text-orange-600">৳{totalReturnAmount.toFixed(2)}</b>
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setPaymentOpen((p) => !p)}
-                            aria-expanded={paymentOpen}
-                            className={`inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-brand-600 text-white'}`}
-                        >
-                            {paymentOpen ? 'Close Payment' : 'Add Payment'}
-                        </button>
+                                            {/* Price */}
+                                            <td className={`${CELL} border-l border-slate-200`}>
+                                                <input
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min="0"
+                                                    step="0.01"
+                                                    placeholder="0"
+                                                    aria-label="Purchase Price"
+                                                    value={returnPrices[index] === 0 ? '' : returnPrices[index] ?? ''}
+                                                    onChange={(e) => handleReturnPriceChange(index, e.target.value)}
+                                                    className={`${compactCls} !px-2 ${NO_SPIN}`}
+                                                />
+                                            </td>
+
+                                            <td className={`${CELL_TXT} font-bold text-orange-600 tabular-nums`}>
+                                                ৳{getReturnAmount(index, item).toFixed(2)}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
                     </div>
 
-                    {paymentOpen && (
-                        <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <div id="pr-pay-amount">
-                                <span className={labelCls}>Payment Amount</span>
-                                <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    placeholder="0.00"
-                                    value={paymentAmount}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        if (val !== '' && !/^\d*\.?\d{0,2}$/.test(val)) return;
-                                        setPaymentAmountTouched(true);
-                                        setPaymentAmount(val);
-                                    }}
-                                    className={inputCls}
-                                />
-                            </div>
-                            <div id="pr-pay-method">
-                                <span className={labelCls}>Payment Method</span>
-                                <SelectBox
-                                    value={paymentAccountType}
-                                    options={accountTypes.map((t) => ({ value: t, label: t }))}
-                                    placeholder="Select method"
-                                    onChange={(val) => {
-                                        setPaymentAccountType(val);
-                                        setSelectedAccountKey(val === 'Cash' ? 'cash' : '');
-                                    }}
-                                />
-                            </div>
-                            <div id="pr-pay-account">
-                                <span className={labelCls}>Account</span>
-                                <SelectBox
-                                    value={selectedAccountKey}
-                                    disabled={!paymentAccountType}
-                                    placeholder={paymentAccountType ? 'Select account' : 'Select method first'}
-                                    options={uniqueAccounts.map((inv) => ({
-                                        value: getAccountKey(inv),
-                                        label:
-                                            inv.accountType === 'Bank'
-                                                ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
-                                                : inv.accountType === 'Mobile Banking'
-                                                    ? `${inv.accountName} (${inv.accountNumber})`
-                                                    : 'Cash',
-                                    }))}
-                                    onChange={(val) => setSelectedAccountKey(val)}
-                                />
-                            </div>
-                            <div className="sm:col-span-2 lg:col-span-3">
-                                <span className={labelCls}>Payment Note</span>
-                                <input
-                                    type="text"
-                                    placeholder="Optional note..."
-                                    value={paymentNote}
-                                    onChange={(e) => setPaymentNote(e.target.value)}
-                                    className={inputCls}
-                                />
+                    {/* Others Free */}
+                    {selectedInvoice.freeItems && selectedInvoice.freeItems.length > 0 && (
+                        <div className="mt-4">
+                            <h3 className="mb-1.5 text-[13px] sm:text-sm font-bold text-amber-700">Others Free Product Return</h3>
+                            <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-amber-200 overflow-x-auto">
+                                <table className="w-full min-w-[640px] table-fixed text-left border-collapse">
+                                    <colgroup>
+                                        {[24, 22, 22, 16, 16].map((w, i) => (
+                                            <col key={i} style={{ width: `${w}%` }} />
+                                        ))}
+                                    </colgroup>
+                                    <thead>
+                                        <tr className="bg-amber-50 border-b border-amber-200 text-xs font-semibold text-slate-600">
+                                            <th className="py-2 px-1.5">Product</th>
+                                            <th className="py-2 px-1.5">Company</th>
+                                            <th className="py-2 px-1.5 text-brand-700">RT Unit</th>
+                                            <th className="py-2 px-1.5 text-brand-700">RT PCS</th>
+                                            <th className="py-2 px-1.5">Total / Remaining</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-[13px]">
+                                        {selectedInvoice.freeItems.map((item, index) => {
+                                            const pcsPerUnit = getFreeItemPcsPerUnit(item);
+                                            const remainingQty = getFreeItemRemainingQty(item);
+                                            const totalRtQty = getFreeItemTotalRtQty(index, item);
+                                            const fi = freeReturnInputs[index] || {};
+                                            const contact = item.companyContact || (!item.company || item.company === selectedInvoice.company ? selectedInvoice.phone : '');
+                                            return (
+                                                <tr key={index} id={`pr-free-${index}`} className="hover:bg-slate-50/70">
+                                                    <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
+                                                    <td className={`${CELL_TXT} text-slate-600 break-words`}>
+                                                        {item.company || selectedInvoice.company}
+                                                        {contact && <span className="block text-[10px] text-slate-400">{contact}</span>}
+                                                    </td>
+                                                    <td className={CELL}>
+                                                        <div className="space-y-1">
+                                                            <QtyField label={item.unit || 'Pcs'} value={v(fi.rtUnitQty)} disabled={pcsPerUnit <= 0 || remainingQty <= 0} onChange={(val) => handleFreeRtUnitQtyChange(index, val, item)} />
+                                                            {item.parentMode && (
+                                                                <QtyField sub label={item.subUnit || 'Sub'} value={v(fi.rtSubQty)} disabled={remainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleFreeRtSubQtyChange(index, val, item)} />
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                    <td className={CELL}>
+                                                        <QtyField label="Pcs" value={v(fi.rtPcsQty)} disabled={remainingQty <= 0} onChange={(val) => handleFreeRtPcsQtyChange(index, val, item)} />
+                                                    </td>
+                                                    <td className={`${CELL_TXT} font-bold text-slate-700 tabular-nums`}>
+                                                        <span className="text-orange-600">{totalRtQty}</span> / <span className="text-brand-700">{remainingQty}</span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     )}
-                </Card>
 
-                {/* Totals + confirm */}
-                <Card>
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 flex-1">
-                            <div>
-                                <p className="text-xs text-slate-500 uppercase font-semibold">Total RT Qty</p>
-                                <p className="text-lg font-bold text-slate-800">{totalReturnPcs}</p>
-                                <p className="text-[11px] font-semibold text-emerald-600">Free: {totalReturnFreeQty}</p>
+                    {/* Summary */}
+                    <div className="mt-3 flex justify-end">
+                        <div className="w-full sm:max-w-[480px] grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[10rem_minmax(0,1fr)] gap-2 items-center">
+                            <span className="text-right text-[11px] sm:text-[13px] font-bold text-slate-900">Total RT Qty</span>
+                            <div className="min-h-8 flex flex-wrap items-center justify-between gap-x-2 px-2 rounded-[6px] border border-slate-300 bg-white tabular-nums">
+                                <span className="text-sm font-bold text-slate-800">{totalReturnPcs}</span>
+                                <span className="text-[11px] font-semibold text-emerald-600">
+                                    Free: {totalReturnFreeQty}
+                                    {(selectedInvoice.freeItems || []).length > 0 && <span className="ml-2 text-amber-600">Others Free: {totalReturnFreeItemsQty}</span>}
+                                </span>
                             </div>
-                            <div>
-                                <p className="text-xs text-slate-500 uppercase font-semibold">Return Amount</p>
-                                <p className="text-lg font-bold text-orange-600">৳{totalReturnAmount.toFixed(2)}</p>
+
+                            <span className="text-right text-[11px] sm:text-[13px] font-bold text-slate-900">Return Amount</span>
+                            <div className="min-h-8 flex items-center px-2 rounded-[6px] border border-slate-300 bg-white tabular-nums">
+                                <span className="text-sm font-bold text-orange-600">৳ {totalReturnAmount.toFixed(2)}</span>
                             </div>
-                            {(selectedInvoice.freeItems || []).length > 0 && (
-                                <div>
-                                    <p className="text-xs text-slate-500 uppercase font-semibold">RT Others Free</p>
-                                    <p className="text-lg font-bold text-amber-600">{totalReturnFreeItemsQty}</p>
-                                </div>
-                            )}
                         </div>
+                    </div>
+
+                    {/* Note */}
+                    <div className="mt-4">
+                        <label className={labelCls}>Return Note (Optional)</label>
+                        <textarea
+                            rows="2"
+                            placeholder="Write any note about this return..."
+                            value={returnNote}
+                            onChange={(e) => setReturnNote(e.target.value)}
+                            className={`${compactCls} resize-y !min-h-0 h-12`}
+                        />
+                    </div>
+
+                    {/* Payment */}
+                    <div className="mt-4 bg-emerald-50/50 border border-emerald-100 rounded-xl p-2.5 sm:p-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm sm:text-base font-bold text-emerald-800">
+                                Payment <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setPaymentOpen((p) => !p)}
+                                aria-expanded={paymentOpen}
+                                className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${paymentOpen ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
+                            >
+                                {paymentOpen ? 'Close Payment' : 'Add Payment'}
+                            </button>
+                        </div>
+
+                        {paymentOpen && (
+                            <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+                                <div id="pr-pay-amount">
+                                    <span className={labelCls}>Payment Amount</span>
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="0.00"
+                                        value={paymentAmount}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            if (val !== '' && !/^\d*\.?\d{0,2}$/.test(val)) return;
+                                            setPaymentAmountTouched(true);
+                                            setPaymentAmount(val);
+                                        }}
+                                        className={compactCls}
+                                    />
+                                </div>
+                                <div id="pr-pay-method">
+                                    <span className={labelCls}>Payment Method</span>
+                                    <SelectBox
+                                        value={paymentAccountType}
+                                        options={accountTypes.map((t) => ({ value: t, label: t }))}
+                                        placeholder="Method..."
+                                        onChange={(val) => {
+                                            setPaymentAccountType(val);
+                                            setSelectedAccountKey(val === 'Cash' ? 'cash' : '');
+                                        }}
+                                    />
+                                </div>
+                                <div id="pr-pay-account">
+                                    <span className={labelCls}>Account</span>
+                                    <SelectBox
+                                        value={selectedAccountKey}
+                                        disabled={!paymentAccountType}
+                                        placeholder={paymentAccountType ? 'Account...' : 'Select method first'}
+                                        options={uniqueAccounts.map((inv) => ({
+                                            value: getAccountKey(inv),
+                                            label:
+                                                inv.accountType === 'Bank'
+                                                    ? `${inv.bankName} - ${inv.accountNumber} (${inv.accountBranch || 'Main'})`
+                                                    : inv.accountType === 'Mobile Banking'
+                                                        ? `${inv.accountName} (${inv.accountNumber})`
+                                                        : 'Cash',
+                                        }))}
+                                        onChange={(val) => setSelectedAccountKey(val)}
+                                    />
+                                </div>
+                                <div className="sm:col-span-3">
+                                    <span className={labelCls}>Payment Note</span>
+                                    <input
+                                        type="text"
+                                        placeholder="Optional note..."
+                                        value={paymentNote}
+                                        onChange={(e) => setPaymentNote(e.target.value)}
+                                        className={compactCls}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="mt-4 flex justify-end">
                         <button
+                            type="button"
                             onClick={handleConfirmReturn}
                             disabled={submitting}
-                            className="bg-brand-600 text-white text-sm font-semibold px-6 py-3 inline-flex items-center justify-center gap-2 w-full lg:w-auto disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            className="w-full sm:w-auto px-8 py-2 inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-[13px] font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
-                            <RotateCcw className="w-4 h-4" />
+                            <RotateCcw className="w-3.5 h-3.5" />
                             {submitting ? 'Processing...' : isEditMode ? 'Update Return' : 'Confirm Return'}
                         </button>
                     </div>
-                </Card>
+                </div>
             </div>
         </div>
     );

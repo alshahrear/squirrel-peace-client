@@ -81,7 +81,7 @@ const matchOpts = (list, q) => {
 
 const COLLECTED_OPTIONS = [
     { value: '', label: 'All' },
-    { value: 'Admin', label: 'Admin' },
+    { value: 'Admin', label: 'Super Admin' },
     { value: 'SR', label: 'SR' },
     { value: 'DSR', label: 'DSR' },
     { value: 'SRDSR', label: 'SR & DSR' },
@@ -136,7 +136,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 
 const RolePill = ({ role, name }) => (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${ROLE_BADGE[role]}`}>
-        {role === 'Admin' ? 'Admin' : `${name} (${role})`}
+        {role === 'Admin' ? 'Super Admin' : `${name} (${role})`}
     </span>
 );
 
@@ -246,6 +246,22 @@ const SaleSrDsrDueRepo = () => {
             .map((p) => {
                 const info = customers.find((c) => String(c._id) === String(p.customerId)) || infoOf(p.customer);
                 const collector = getCollector(p);
+                const collectorId = String(
+                    (collector.role === 'SR' ? p.srId : collector.role === 'DSR' ? p.deliveredById : '') || ''
+                );
+                const collectorUser =
+                    collector.role === 'Admin'
+                        ? null
+                        : users.find((u) => collectorId && String(u._id) === collectorId) ||
+                        users.find((u) => {
+                            const role = norm(u.role || u.userRole || u.designation);
+                            const roleMatch = collector.role === 'SR' ? role === 'sr' : role.includes('deliver');
+                            return roleMatch && norm(u.name || u.userName || u.fullName) === norm(collector.name);
+                        });
+                const collectorPhone =
+                    collector.role === 'Admin'
+                        ? ''
+                        : (collector.role === 'SR' ? p.srPhone : p.deliveredByPhone) || collectorUser?.phone || '';
                 return {
                     key: p._id,
                     date: p.date || '',
@@ -255,9 +271,8 @@ const SaleSrDsrDueRepo = () => {
                     address: info?.address || '',
                     role: collector.role,
                     collectorName: collector.name,
-                    collectorId: String(
-                        (collector.role === 'SR' ? p.srId : collector.role === 'DSR' ? p.deliveredById : '') || ''
-                    ),
+                    collectorId,
+                    collectorPhone,
                     status: getDueType(p),
                     method: p.paymentMethod || '',
                     account: accountLabel(p.paymentMethod, p.paymentAccount || {}),
@@ -268,7 +283,7 @@ const SaleSrDsrDueRepo = () => {
                 if (a.date !== b.date) return a.date < b.date ? 1 : -1;
                 return b.time - a.time;
             });
-    }, [payments, customers]);
+    }, [payments, customers, users]);
 
     // ---------- Options ----------
     // ---------- Options (database থেকে: সব customer / SR / DSR / payment method / account) ----------
@@ -741,6 +756,9 @@ const SaleSrDsrDueRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <RolePill role={r.role} name={r.collectorName} />
+                                                        {r.collectorPhone && (
+                                                            <div className="text-[11px] text-slate-400 mt-0.5">📞 {r.collectorPhone}</div>
+                                                        )}
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap">
                                                         <StatusPill status={r.status} />
