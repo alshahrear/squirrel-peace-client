@@ -1,18 +1,18 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBookOpen } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBook, FaUser, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import { FiPhone } from 'react-icons/fi';
-import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../Product/ProductUi';
 
 const API = 'http://localhost:5000';
 
-const n = (v) => Number(v) || 0;
+const num = (v) => Number(v) || 0;
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
-const fmt = (v) => n(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const has = (val, q) => String(val || '').toLowerCase().includes(String(q || '').toLowerCase());
-
+const fmt = (v) => Number(v || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
+const norm = (v) => String(v || '').trim().toLowerCase();
+const sameName = (a, b) => norm(a) === norm(b);
 const itemAmt = (it) =>
-    Number(it.itemTotal ?? it.subtotal ?? (n(it.sellPricePcs ?? it.sellPrice) * n(it.totalQty))) || 0;
+    Number(it.itemTotal ?? it.subtotal ?? (num(it.sellPricePcs ?? it.sellPrice) * num(it.totalQty))) || 0;
 const sumItems = (items) => (items || []).reduce((s, it) => s + itemAmt(it), 0);
 
 const idTimeOf = (id) => {
@@ -22,116 +22,98 @@ const idTimeOf = (id) => {
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
-    const datePart = String(dateStr).split(',')[0].trim();
+    const str = String(dateStr);
+    if (str.includes('T')) {
+        const t = new Date(str);
+        return isNaN(t) ? null : new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    }
+    const datePart = str.split(',')[0].trim();
     if (datePart.includes('/')) {
         const [d, m, y] = datePart.split('/');
         if (!d || !m || !y) return null;
         return new Date(Number(y), Number(m) - 1, Number(d));
     }
     if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
-        const [y, m, d] = datePart.slice(0, 10).split('-');
-        return new Date(Number(y), Number(m) - 1, Number(d));
+        const [y, m, d] = datePart.split('-');
+        return new Date(Number(y), Number(m) - 1, Number(d.slice(0, 2)));
     }
     const parsed = new Date(datePart);
     return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 };
 
-// ISO hole format kore dekhabe, noyto jemon ase temon
-const fmtDateTime = (v) => {
-    if (!v) return '';
-    if (/^\d{4}-\d{2}-\d{2}T/.test(String(v))) {
-        const d = new Date(v);
-        if (isNaN(d)) return String(v);
-        return d.toLocaleString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-        });
-    }
-    return String(v);
+const showDate = (raw) => {
+    const d = parseToLocalDate(raw);
+    if (!d) return raw ? String(raw) : 'N/A';
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-const getTime = (v) => {
-    if (!v) return 0;
-    if (/^\d{4}-\d{2}-\d{2}T/.test(String(v))) {
-        const t = new Date(v).getTime();
-        return isNaN(t) ? 0 : t;
-    }
-    const d = parseToLocalDate(v);
-    return d ? d.getTime() : 0;
-};
-
-const rowTimeOf = (createdAt, id, dateVal) => {
+const rowTimeOf = (createdAt, id, dateRaw) => {
     if (createdAt) {
         const c = new Date(createdAt).getTime();
         if (!isNaN(c)) return c;
     }
     const it = idTimeOf(id);
     if (it > 0) return it;
-    return getTime(dateVal);
+    const d = parseToLocalDate(dateRaw);
+    return d ? d.getTime() : 0;
 };
 
-const accountLabel = (method, acc = {}) => {
+const accountText = (method, acc = {}) => {
     if (method === 'Sales Adjustment') return 'Adjusted in Sales Bill';
     if (method === 'Bank') {
-        return (
-            [acc.bankName, acc.accountNumber].filter(Boolean).join(' - ') +
-            (acc.accountBranch ? ` (${acc.accountBranch})` : '')
-        );
+        const numBranch =
+            (acc.accountNumber || '') + (acc.accountBranch ? ` (${acc.accountBranch})` : '');
+        return [acc.bankName, numBranch.trim()].filter(Boolean).join('\n');
     }
     if (method === 'Mobile Banking') return [acc.accountName, acc.accountNumber].filter(Boolean).join(' - ');
     return acc.accountName || 'Cash';
 };
 
-const getStatus = (o) => (o.status === 'Delivered' ? 'Delivered' : 'New Order');
+const TYPE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Opening', label: 'Opening Balance' },
+    { value: 'Sale', label: 'Sale' },
+    { value: 'Sale Return', label: 'Sale Return' },
+    { value: 'Bulk Return', label: 'Bulk Return' },
+    { value: 'Damage Return', label: 'Damage Return' },
+    { value: 'Due Payment', label: 'Due Payment' },
+];
 
-const SOURCES = ['Sale', 'Sales Return', 'Bulk Return', 'Damage Return', 'Due Payment'];
+const STATUS_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'getpay', label: 'Get & Pay' },
+    { value: 'get', label: 'Get' },
+    { value: 'pay', label: 'Pay' },
+    { value: 'none', label: 'None' },
+];
 
-const SOURCE_BADGE = {
-    Sale: 'bg-indigo-50 text-indigo-700',
-    'Sales Return': 'bg-orange-50 text-orange-700',
+const TYPE_TONE = {
+    Opening: 'bg-slate-100 text-slate-700',
+    Sale: 'bg-brand-50 text-brand-700',
+    'Sale Return': 'bg-amber-50 text-amber-700',
     'Bulk Return': 'bg-violet-50 text-violet-700',
     'Damage Return': 'bg-rose-50 text-rose-700',
     'Due Payment': 'bg-emerald-50 text-emerald-700',
 };
 
-const SOURCE_BAR = {
-    Sale: 'bg-indigo-500',
-    'Sales Return': 'bg-orange-500',
-    'Bulk Return': 'bg-violet-500',
-    'Damage Return': 'bg-rose-500',
-    'Due Payment': 'bg-emerald-500',
-};
+const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', type: '', status: 'all', accountMethod: 'all' };
 
-const EMPTY_FILTERS = {
-    startDate: '',
-    endDate: '',
-    invoiceNo: '',
-    customer: '',
-    customerContact: '',
-    source: '',
-    method: '',
-    account: '',
-    dueStatus: '',
-    createdByRole: '',
-    createdByUser: '',
-    createdByUserId: '',
-    deliveredBy: '',
-    deliveredById: '',
-    route: '',
-    status: 'Delivered', // default Delivered (shudhu Sale source er jonno)
+const ACCOUNT_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'Cash', label: 'Cash' },
+    { value: 'Mobile Banking', label: 'Mobile Banking' },
+    { value: 'Bank', label: 'Bank' },
+];
+
+const ACCOUNT_TONE = {
+    Cash: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'Mobile Banking': 'bg-violet-50 text-violet-700 border-violet-200',
+    Bank: 'bg-sky-50 text-sky-700 border-sky-200',
+    'Sales Adjustment': 'bg-amber-50 text-amber-700 border-amber-200',
 };
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
-const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
-
-const Dash = () => <span className="text-slate-300">—</span>;
-
-// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
 const matchOpts = (list, q) => {
     const s = String(q || '').toLowerCase();
     const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
@@ -139,25 +121,6 @@ const matchOpts = (list, q) => {
         .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
         .slice(0, 100);
 };
-
-const STATUS_OPTIONS = [
-    { value: '', label: 'All' },
-    { value: 'New Order', label: 'New Order' },
-    { value: 'Delivered', label: 'Delivered' },
-];
-const DUE_OPTIONS = [
-    { value: '', label: 'All' },
-    { value: 'Due', label: 'Has Pay / Get' },
-    { value: 'NoDue', label: 'Settled' },
-];
-const METHOD_OPTIONS = [
-    { value: '', label: 'All' },
-    { value: 'Cash', label: 'Cash' },
-    { value: 'Bank', label: 'Bank' },
-    { value: 'Mobile Banking', label: 'Mobile Banking' },
-    { value: 'Sales Adjustment', label: 'Sales Adjustment' },
-];
-const SOURCE_OPTIONS = [{ value: '', label: 'All' }, ...SOURCES.map((s) => ({ value: s, label: s }))];
 
 const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     const [open, setOpen] = useState(false);
@@ -200,71 +163,59 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     );
 };
 
+const TypePill = ({ type }) => (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${TYPE_TONE[type] || 'bg-slate-100 text-slate-700'}`}>
+        {type}
+    </span>
+);
 
-const AMT_FIELDS = [
-    { key: 'receivable', label: 'Receivable', cls: 'text-indigo-600' },
-    { key: 'payable', label: 'Payable', cls: 'text-rose-600' },
-    { key: 'received', label: 'Received', cls: 'text-emerald-600' },
-    { key: 'paid', label: 'Paid', cls: 'text-orange-600' },
-    { key: 'get', label: 'Get', cls: 'text-sky-600' },
-    { key: 'pay', label: 'Pay', cls: 'text-rose-600' },
-];
+const Amt = ({ value, tone }) => (
+    <span className={`font-extrabold whitespace-nowrap ${num(value) !== 0 ? tone : 'text-slate-300'}`}>
+        {num(value) < 0 ? '-' : ''}৳{fmt(Math.abs(num(value)))}
+    </span>
+);
 
 const SaleCustomerLedgerRepo = () => {
     const location = useLocation();
     const navigate = useNavigate();
 
-    const [orders, setOrders] = useState([]);
+    const [sales, setSales] = useState([]);
+    const [customers, setCustomers] = useState([]);
     const [bulkReturns, setBulkReturns] = useState([]);
     const [damageReturns, setDamageReturns] = useState([]);
     const [duePayments, setDuePayments] = useState([]);
-    const [customers, setCustomers] = useState([]);
-    const [users, setUsers] = useState([]);
-    const [routes, setRoutes] = useState([]);
-    const [roles, setRoles] = useState([]);
-    const [investments, setInvestments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
-    const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 30;
+    // customer selector
+    const [query, setQuery] = useState('');
+    const [selectedCustomer, setSelectedCustomer] = useState('');
+    const [selectedPhone, setSelectedPhone] = useState('');
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
-    const [directOnly, setDirectOnly] = useState(false);
-
+    const [currentPage, setCurrentPage] = useState(1);
+    const itemsPerPage = 30;
     const [selectedIds, setSelectedIds] = useState([]);
+    const [reversed, setReversed] = useState(false);
 
     const load = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const [sRes, cRes, uRes, bRes, dRes, dpRes, rRes, iRes] = await Promise.all([
+            const [sRes, cRes, bRes, dRes, dpRes] = await Promise.all([
                 fetch(`${API}/sales`),
                 fetch(`${API}/customer`),
-                fetch(`${API}/user`),
                 fetch(`${API}/sales-bulk-return`),
                 fetch(`${API}/sales-damage`),
                 fetch(`${API}/sales-due-payment`),
-                fetch(`${API}/route`),
-                fetch(`${API}/investment`),
             ]);
-            const rData = await rRes.json().catch(() => []);
-            const iData = await iRes.json().catch(() => []);
-            setRoutes(Array.isArray(rData) ? rData : []);
-            setInvestments(Array.isArray(iData) ? iData : []);
-            fetch(`${API}/userRole`)
-                .then((r) => r.json())
-                .then((d) => setRoles(Array.isArray(d) ? d : []))
-                .catch(() => { });
             const sData = await sRes.json().catch(() => []);
             const cData = await cRes.json().catch(() => []);
-            const uData = await uRes.json().catch(() => []);
             const bData = await bRes.json().catch(() => []);
             const dData = await dRes.json().catch(() => []);
             const dpData = await dpRes.json().catch(() => []);
-            setOrders(Array.isArray(sData) ? sData : []);
+            setSales(Array.isArray(sData) ? sData : []);
             setCustomers(Array.isArray(cData) ? cData : []);
-            setUsers(Array.isArray(uData) ? uData : []);
             setBulkReturns(Array.isArray(bData) ? bData : []);
             setDamageReturns(Array.isArray(dData) ? dData : []);
             setDuePayments(Array.isArray(dpData) ? dpData : []);
@@ -280,421 +231,314 @@ const SaleCustomerLedgerRepo = () => {
         load();
     }, [load, location.pathname]);
 
-    // ---------- Filters ----------
-    const setFilter = (name, value) => {
-        setFilters((prev) => ({ ...prev, [name]: value }));
+    useEffect(() => {
         setCurrentPage(1);
-    };
-    const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
-    const handleClearFilters = () => {
+        setSelectedIds([]);
         setFilters(EMPTY_FILTERS);
-        setDirectOnly(false);
-        setCurrentPage(1);
-    };
-    const activeCount =
-        Object.entries(filters).filter(
-            ([k, v]) =>
-                v &&
-                !['customerContact', 'createdByUserId', 'deliveredById'].includes(k) &&
-                !(k === 'status' && v === 'Delivered')
-        ).length + (directOnly ? 1 : 0);
+    }, [selectedCustomer, selectedPhone]);
 
-    const getCustomerName = (c) => c.businessName || c.name || '';
+    // ---------- Customer options ----------
+    const customerOptions = useMemo(() => {
+        const list = [];
+        const seen = new Set();
+        const known = new Set();
+        const put = (n, ph = '') => {
+            const name = String(n || '').trim();
+            const phone = String(ph || '').trim();
+            const k = `${name.toLowerCase()}|${phone}`;
+            if (name && !seen.has(k)) {
+                seen.add(k);
+                list.push({ key: k, title: name, sub: phone ? `📞 ${phone}` : '', raw: { name, phone } });
+            }
+        };
+        customers.forEach((c) => {
+            put(c.businessName, c.contactNumber);
+            known.add(norm(c.businessName));
+        });
+        const putExtra = (n) => {
+            const name = String(n || '').trim();
+            if (name && !known.has(name.toLowerCase())) {
+                known.add(name.toLowerCase());
+                put(name, '');
+            }
+        };
+        duePayments.forEach((d) => putExtra(d.customer));
+        sales.forEach((s) => putExtra(s.customer));
+        bulkReturns.forEach((b) => putExtra(b.customer));
+        damageReturns.forEach((d) => putExtra(d.customer));
+        return list;
+    }, [customers, sales, bulkReturns, damageReturns, duePayments]);
 
-    const getPhoneByName = useCallback(
-        (name) =>
-            customers.find((c) => getCustomerName(c).trim().toLowerCase() === (name || '').trim().toLowerCase())
-                ?.contactNumber || '',
-        [customers]
+    const customerInfo = customers.find(
+        (c) =>
+            sameName(c.businessName, selectedCustomer) &&
+            (!selectedPhone || String(c.contactNumber || '').trim() === selectedPhone)
     );
 
-    // ---------- Build rows (sob source) ----------
-    const rows = useMemo(() => {
-        // Return type row: amt = return value, payment = customer ke ferot dewa
-        const makeReturnRow = (base, amt, payment) => {
-            const refunded = payment ? n(payment.amount) : 0;
-            return {
-                ...base,
-                phone: getPhoneByName(base.customer),
-                method: payment?.method || '',
-                account: payment ? accountLabel(payment.method, payment.account || {}) : '',
-                receivable: 0,
-                payable: amt,
-                received: 0,
-                paid: refunded,
-                pay: Math.max(r2(amt - refunded), 0),
-                get: Math.max(r2(refunded - amt), 0),
-            };
-        };
+    const hasCustomer = !!selectedCustomer;
 
-        // 1) Sales (Delivered payment + New Order)
-        const saleRows = orders
-            .map((o, idx) => ({ o, idx }))
-            .filter(({ o }) => getStatus(o) === 'New Order' || n(o.paidAmount) > 0)
-            .map(({ o, idx }) => {
-                const status = getStatus(o);
-                const isDel = status === 'Delivered';
-                const payDate = isDel
-                    ? o.paymentDate || o.deliveredAt || o.deliveryDate || o.orderDate || ''
-                    : o.createdAt || o.orderDate || '';
-                const fullPayable = n(o.payableAmount ?? o.grandTotal);
-                const paidRaw = n(o.paidAmount);
-                const isPayable = fullPayable < 0;
-                const due = isPayable
-                    ? Math.max(r2(paidRaw + fullPayable), 0)
-                    : !isDel ? 0 : Math.max(r2(fullPayable - paidRaw), 0);
-                const extra = isPayable
-                    ? Math.max(r2(-fullPayable - paidRaw), 0)
-                    : !isDel ? paidRaw : Math.max(r2(paidRaw - fullPayable), 0);
-                return {
-                    rowId: `s-${o._id}`,
-                    source: 'Sale',
-                    nav: { path: `/sales-details/${o._id}`, state: { fromReport: true } },
-                    idx,
-                    payDate,
-                    payTime: getTime(payDate) || idTimeOf(o._id),
-                    editedAt: o.paymentEditedAt || '',
-                    invoiceNo: o.invoiceNo || o.orderNo || '',
-                    customer: o.customer || '',
-                    phone: o.phone || getPhoneByName(o.customer),
-                    sr: o.sr || '',
-                    srId: o.srId || '',
-                    deliveredBy: o.deliveredBy || '',
-                    deliveredById: o.deliveredById || '',
-                    route: o.route || '',
-                    createdBy: o.createdBy || '',
-                    createdById: o.createdById || '',
-                    createdByRole: o.createdByRole || '',
-                    direct: o.directSales === true,
-                    status,
-                    method: o.paymentMethod || '',
-                    account: o.paymentMethod ? accountLabel(o.paymentMethod, o.paymentAccount || {}) : '',
-                    receivable: isPayable ? 0 : fullPayable,
-                    payable: isPayable ? -fullPayable : 0,
-                    received: isPayable ? 0 : paidRaw,
-                    paid: isPayable ? paidRaw : 0,
-                    get: due,
-                    pay: extra,
-                };
+    // ---------- Ledger rows (Customer Account er hisab er moto, kintu ekta ekta kore) ----------
+    const allRows = useMemo(() => {
+        if (!hasCustomer) return [];
+
+        const keep = (n, ph) =>
+            !sameName(n, selectedCustomer) ||
+            !selectedPhone ||
+            !String(ph || '').trim() ||
+            String(ph).trim() === selectedPhone;
+        const same = (a) => sameName(a, selectedCustomer);
+
+        const sList = sales.filter((s) => keep(s.customer, s.phone));
+        const bList = bulkReturns.filter((b) => keep(b.customer, b.phone));
+        const dList = damageReturns.filter((d) => keep(d.customer, d.phone));
+        const dpList = duePayments.filter((d) => keep(d.customer, d.customerContact));
+
+        const out = [];
+
+        // 1) Opening balance
+        const openAmt = r2(num(customerInfo?.openingBalance));
+        const openType = norm(customerInfo?.openingBalanceType);
+        const isPayOpen = openType === 'pay' || openType === 'advance';
+        const isGetOpen = openType === 'due' || openType === 'get';
+        if (openAmt > 0 && (isPayOpen || isGetOpen)) {
+            out.push({
+                key: 'opening',
+                dateRaw: '',
+                dateLabel: 'Opening',
+                time: 0,
+                invoiceNo: 'Opening',
+                type: 'Opening',
+                account: '—',
+                method: '',
+                debit: isGetOpen ? openAmt : 0,
+                credit: isPayOpen ? openAmt : 0,
+                pay: isPayOpen ? openAmt : 0,
+                get: isGetOpen ? openAmt : 0,
+                nav: null,
             });
+        }
 
-        // 2) Sales return
-        const saleReturnRows = [];
-        orders.forEach((order) => {
-            (order.returnHistory || []).forEach((ret) => {
-                const idMatch = String(ret.returnId || '').match(/\d{13}/);
-                const time = rowTimeOf(ret.createdAt, '', ret.returnDate) || (idMatch ? Number(idMatch[0]) : 0);
-                saleReturnRows.push(
-                    makeReturnRow(
-                        {
-                            rowId: `sr-${order._id}-${ret.returnId}`,
-                            source: 'Sales Return',
-                            nav: { path: `/sales-return-view/${order._id}?returnId=${ret.returnId}` },
-                            payDate: ret.returnDate || '',
-                            payTime: time,
-                            editedAt: ret.editedAt || '',
-                            invoiceNo: order.invoiceNo || order.orderNo || '',
-                            customer: order.customer || '',
-                            phone: order.phone || '',
-                            sr: order.sr || '',
-                            srId: order.srId || '',
-                            deliveredBy: order.deliveredBy || '',
-                            deliveredById: order.deliveredById || '',
-                            route: order.route || '',
-                            createdBy: order.createdBy || '',
-                            createdById: order.createdById || '',
-                            createdByRole: order.createdByRole || '',
-                            direct: order.directSales === true,
-                            status: '',
-                        },
-                        n(ret.totalReturnAmount),
-                        ret.payment || null
-                    )
-                );
+        // 2) Sale (payment thaka sale)
+        sList.forEach((s) => {
+            if (!same(s.customer)) return;
+            if (s.paidAmount === undefined || s.paidAmount === null || s.paidAmount === '' || !s.paymentMethod) return;
+            const prev = num(s.previousBalanceAmount);
+            const payable =
+                num(s.payableAmount) -
+                (s.previousBalanceType === 'Due' ? prev : 0) +
+                (s.previousBalanceType === 'Get' ? prev : 0);
+            const paid = num(s.paidAmount);
+            const isDel = s.status === 'Delivered';
+            const balDue = payable < 0
+                ? Math.max(r2(paid + payable), 0)
+                : !isDel ? 0 : Math.max(r2(payable - paid), 0);
+            const balExtra = payable < 0
+                ? Math.max(r2(-payable - paid), 0)
+                : !isDel ? paid : Math.max(r2(paid - payable), 0);
+            let debit = 0;
+            let credit = 0;
+            if (payable < 0) {
+                debit = paid;
+                credit = -payable;
+            } else {
+                if (isDel) debit = payable;
+                credit = paid;
+            }
+            const dateRaw = s.paymentDate || s.deliveryDate || s.orderDate || '';
+            out.push({
+                key: `sa-${s._id}`,
+                dateRaw,
+                time: s.paymentDate && !isNaN(new Date(s.paymentDate).getTime()) ? new Date(s.paymentDate).getTime() : idTimeOf(s._id),
+                invoiceNo: s.invoiceNo || s.orderNo,
+                type: 'Sale',
+                account: accountText(s.paymentMethod, s.paymentAccount || {}),
+                method: s.paymentMethod || '',
+                debit: r2(debit),
+                credit: r2(credit),
+                pay: r2(balExtra),
+                get: r2(balDue),
+                nav: { path: `/sales-details/${s._id}` },
             });
         });
 
-        // 3) Bulk return
-        const bulkRows = bulkReturns.map((b) => {
-            const adj =
-                b.fromSales === true
-                    ? n(orders.find((s) => String(s._id) === String(b.saleId))?.returnAdjustmentAmount)
-                    : 0;
-            const payment = adj > 0 ? { amount: adj, method: 'Sales Adjustment', account: {} } : b.payment || null;
+        // 3) Sale return
+        sList.forEach((order) => {
+            if (!same(order.customer)) return;
+            (order.returnHistory || []).forEach((ret) => {
+                const amt = num(ret.totalReturnAmount);
+                const rec = ret.payment ? num(ret.payment.amount) : 0;
+                const createdMs = ret.createdAt ? new Date(ret.createdAt).getTime() : NaN;
+                const idMatch = String(ret.returnId || '').match(/\d{13}/);
+                const d = parseToLocalDate(ret.returnDate);
+                const time = !isNaN(createdMs) ? createdMs : idMatch ? Number(idMatch[0]) : d ? d.getTime() : 0;
+                out.push({
+                    key: `sr-${order._id}-${ret.returnId}`,
+                    dateRaw: ret.returnDate,
+                    time,
+                    invoiceNo: order.invoiceNo || order.orderNo,
+                    type: 'Sale Return',
+                    account: ret.payment ? accountText(ret.payment.method, ret.payment.account || {}) : '—',
+                    method: ret.payment?.method || '',
+                    debit: r2(-amt),
+                    credit: r2(-rec),
+                    pay: r2(Math.max(amt - rec, 0)),
+                    get: r2(Math.max(rec - amt, 0)),
+                    nav: { path: `/sales-return-view/${order._id}?returnId=${ret.returnId}` },
+                });
+            });
+        });
+
+        // 4) Bulk return
+        bList.forEach((b) => {
+            if (!same(b.customer)) return;
             const fromSales = b.fromSales === true;
-            return makeReturnRow(
-                {
-                    rowId: `bk-${b._id}`,
-                    source: 'Bulk Return',
-                    nav: fromSales && b.saleId
+            const adj = fromSales
+                ? num(sList.find((s) => String(s._id) === String(b.saleId))?.returnAdjustmentAmount)
+                : 0;
+            const amt = num(b.returnAmount);
+            const payAmt = b.payment ? num(b.payment.amount) : 0;
+            const rec = adj > 0 ? adj : payAmt;
+            const debit = adj > 0 ? -(amt - adj) : -amt;
+            const credit = adj > 0 ? 0 : -payAmt;
+            out.push({
+                key: `br-${b._id}`,
+                dateRaw: b.returnDate,
+                time: rowTimeOf(b.createdAt, b._id, b.returnDate),
+                invoiceNo: b.invoiceNo,
+                type: 'Bulk Return',
+                account: adj > 0 ? 'Adjusted in Sales Bill' : b.payment ? accountText(b.payment.method, b.payment.account || {}) : '—',
+                method: adj > 0 ? 'Sales Adjustment' : b.payment?.method || '',
+                debit: r2(debit),
+                credit: r2(credit),
+                pay: r2(Math.max(amt - rec, 0)),
+                get: r2(Math.max(rec - amt, 0)),
+                nav:
+                    fromSales && b.saleId
                         ? { path: `/sales-details/${b.saleId}`, state: { scrollToReturn: true } }
                         : { path: `/sales-bulk-return-view/${b._id}` },
-                    payDate: b.returnDate || '',
-                    payTime: rowTimeOf(b.createdAt, b._id, b.returnDate),
-                    editedAt: b.editedAt || '',
-                    invoiceNo: b.invoiceNo || '',
-                    customer: b.customer || '',
-                    phone: b.phone || '',
-                    sr: '',
-                    deliveredBy: '',
-                    route: '',
-                    direct: false,
-                    status: '',
-                },
-                n(b.returnAmount),
-                payment
-            );
-        });
-
-        // 4) Damage return (standalone customer damage + sales theke damage)
-        const damageRows = [
-            ...damageReturns
-                .filter((d) => d.customer)
-                .map((d) =>
-                    makeReturnRow(
-                        {
-                            rowId: `sd-${d._id}`,
-                            source: 'Damage Return',
-                            nav: { path: `/damage-details/${d._id}` },
-                            payDate: d.returnDate || d.date || '',
-                            payTime: rowTimeOf(d.createdAt, d._id, d.returnDate || d.date),
-                            editedAt: d.editedAt || '',
-                            invoiceNo: d.invoiceNo || '',
-                            customer: d.customer || '',
-                            phone: d.phone || '',
-                            sr: '',
-                            deliveredBy: '',
-                            route: '',
-                            direct: false,
-                            status: '',
-                        },
-                        n(d.damageAmount) || n(d.returnAmount) || sumItems(d.items),
-                        d.payment || null
-                    )
-                ),
-            ...orders
-                .filter((s) => s.status === 'Delivered' && (s.damageItems || []).length > 0)
-                .map((s) => {
-                    const adj = n(s.damageAdjustmentAmount);
-                    return makeReturnRow(
-                        {
-                            rowId: `sa-${s._id}`,
-                            source: 'Damage Return',
-                            nav: { path: `/sales-details/${s._id}`, state: { scrollTo: 'damage-products-section' } },
-                            payDate: s.deliveryDate || s.orderDate || '',
-                            payTime: rowTimeOf(s.damageAt || s.createdAt, s._id, s.deliveryDate || s.orderDate),
-                            editedAt: s.damageEditedAt || '',
-                            invoiceNo: s.invoiceNo || s.orderNo || '',
-                            customer: s.customer || '',
-                            phone: s.phone || '',
-                            sr: s.sr || '',
-                            srId: s.srId || '',
-                            deliveredBy: s.deliveredBy || '',
-                            deliveredById: s.deliveredById || '',
-                            route: s.route || '',
-                            createdBy: s.createdBy || '',
-                            createdById: s.createdById || '',
-                            createdByRole: s.createdByRole || '',
-                            direct: s.directSales === true,
-                            status: '',
-                        },
-                        sumItems(s.damageItems),
-                        adj > 0 ? { amount: adj, method: 'Sales Adjustment', account: {} } : s.damagePayment || null
-                    );
-                }),
-        ];
-
-        // 5) Customer due payment (Get = customer theke nilam, Pay = customer ke dilam)
-        const duePayRows = duePayments.map((p) => {
-            const amt = r2(n(p.amount));
-            const isPay = p.type === 'Pay' || p.status === 'Pay' || p.paymentAccount?.dueType === 'Pay';
-            return {
-                rowId: `dp-${p._id}`,
-                source: 'Due Payment',
-                nav: null,
-                payDate: p.date || '',
-                payTime: idTimeOf(p._id) || getTime(p.date),
-                editedAt: '',
-                invoiceNo: p.invoiceNo || '',
-                customer: p.customer || '',
-                phone: p.customerContact || getPhoneByName(p.customer),
-                sr: p.sr || '',
-                deliveredBy: p.deliveredBy || '',
-                route: '',
-                direct: false,
-                status: '',
-                method: p.paymentMethod || '',
-                account: accountLabel(p.paymentMethod, p.paymentAccount || {}),
-                receivable: 0,
-                payable: 0,
-                received: isPay ? 0 : amt,
-                paid: isPay ? amt : 0,
-                pay: 0,
-                get: 0,
-            };
-        });
-
-        // Sob mile (notun age)
-        return [...saleRows, ...saleReturnRows, ...bulkRows, ...damageRows, ...duePayRows]
-            .filter((r) => r.receivable > 0 || r.payable > 0 || r.received > 0 || r.paid > 0)
-            .sort((a, b) => b.payTime - a.payTime);
-    }, [orders, bulkReturns, damageReturns, duePayments, getPhoneByName]);
-
-    // ---------- Options (database থেকে: সব customer / SR / delivery man / route / account) ----------
-    const accountOptions = useMemo(() => {
-        const seen = new Set();
-        const out = [];
-        investments.forEach((inv) => {
-            const label = accountLabel(inv.accountType, {
-                bankName: inv.bankName,
-                accountNumber: inv.accountNumber,
-                accountBranch: inv.accountBranch,
-                accountName: inv.accountName,
             });
-            if (!label || seen.has(label.toLowerCase())) return;
-            seen.add(label.toLowerCase());
-            out.push({ key: `ac-${inv._id}`, title: label, sub: inv.accountType || '', value: label });
         });
-        return out;
-    }, [investments]);
 
-    const roleUsers = (role) =>
-        users
-            .filter((u) => String(u.role || '').trim().toLowerCase() === role)
-            .map((u) => ({
-                key: `u-${u._id}`,
-                title: (u.name || '').trim(),
-                sub: u.phone ? `📞 ${u.phone}` : '',
-                value: { name: (u.name || '').trim(), id: String(u._id) },
-            }))
-            .filter((o) => o.title);
-
-    const createdByRoleOptions = (() => {
-        const out = [
-            { value: '', label: 'All' },
-            { value: 'Super Admin', label: 'Super Admin' },
-        ];
-        const seen = new Set(['superadmin']);
-        roles.forEach((r) => {
-            const name = String(r.role || '').trim();
-            if (!name || seen.has(roleKey(name))) return;
-            seen.add(roleKey(name));
-            out.push({ value: name, label: name });
+        // 5) Damage return (standalone customer damage)
+        dList.forEach((d) => {
+            if (!d.customer || !same(d.customer)) return;
+            const amt = num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items);
+            const rec = d.payment ? num(d.payment.amount) : 0;
+            const dateRaw = d.returnDate || d.date;
+            out.push({
+                key: `sd-${d._id}`,
+                dateRaw,
+                time: rowTimeOf(d.createdAt, d._id, dateRaw),
+                invoiceNo: d.invoiceNo,
+                type: 'Damage Return',
+                account: d.payment ? accountText(d.payment.method, d.payment.account || {}) : '—',
+                method: d.payment?.method || '',
+                debit: r2(-amt),
+                credit: r2(-rec),
+                pay: r2(Math.max(amt - rec, 0)),
+                get: r2(Math.max(rec - amt, 0)),
+                nav: { path: `/damage-details/${d._id}` },
+            });
         });
-        return out;
-    })();
 
-    const showCreatedUser = !!filters.createdByRole && roleKey(filters.createdByRole) !== 'superadmin';
-
-    const createdUserList = showCreatedUser
-        ? users
-            .filter((u) => roleKey(u.role) === roleKey(filters.createdByRole))
-            .map((u) => ({
-                key: `cu-${u._id}`,
-                title: (u.name || '').trim(),
-                sub: u.phone ? `📞 ${u.phone}` : '',
-                value: { name: (u.name || '').trim(), id: String(u._id) },
-            }))
-            .filter((o) => o.title)
-        : [];
-    const deliveryOptions = useMemo(() => roleUsers('delivery man'), [users]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    const routeOptions = useMemo(() => {
-        const seen = new Set();
-        const out = [];
-        routes.forEach((r) => {
-            if (r.isActive === false || r.status === 'Inactive') return;
-            const name = String(r.routeName || r.name || '').trim();
-            if (!name || seen.has(name.toLowerCase())) return;
-            seen.add(name.toLowerCase());
-            out.push({ key: `rt-${r._id || name}`, title: name, sub: '', value: name });
+        // 6) Damage return (sale theke)
+        sList.forEach((s) => {
+            if (!same(s.customer)) return;
+            if (s.status !== 'Delivered' || !(s.damageItems || []).length) return;
+            const amt = sumItems(s.damageItems);
+            const adj = num(s.damageAdjustmentAmount);
+            const payAmt = s.damagePayment ? num(s.damagePayment.amount) : 0;
+            const rec = adj > 0 ? adj : payAmt;
+            const dateRaw = s.deliveryDate || s.orderDate;
+            out.push({
+                key: `sdm-${s._id}`,
+                dateRaw,
+                time: rowTimeOf(s.damageAt || s.createdAt, s._id, dateRaw),
+                invoiceNo: s.invoiceNo || s.orderNo,
+                type: 'Damage Return',
+                account: adj > 0 ? 'Adjusted in Sales Bill' : s.damagePayment ? accountText(s.damagePayment.method, s.damagePayment.account || {}) : '—',
+                method: adj > 0 ? 'Sales Adjustment' : s.damagePayment?.method || '',
+                debit: r2(adj > 0 ? -(amt - adj) : -amt),
+                credit: r2(adj > 0 ? 0 : -payAmt),
+                pay: r2(Math.max(amt - rec, 0)),
+                get: r2(Math.max(rec - amt, 0)),
+                nav: { path: `/sales-details/${s._id}`, state: { scrollTo: 'damage-products-section' } },
+            });
         });
-        return out;
-    }, [routes]);
 
-    const customerOptions = useMemo(
-        () =>
-            customers
-                .map((c) => ({
-                    key: `c-${c._id}`,
-                    title: getCustomerName(c).trim(),
-                    sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
-                    value: { name: getCustomerName(c).trim(), phone: c.contactNumber || '' },
-                }))
-                .filter((o) => o.title),
-        [customers]
-    );
+        // 7) Customer due payment
+        dpList.forEach((d) => {
+            if (!same(d.customer)) return;
+            const amt = r2(num(d.amount));
+            const isPay = d.type === 'Pay' || d.status === 'Pay' || d.paymentAccount?.dueType === 'Pay';
+            out.push({
+                key: `dp-${d._id}`,
+                dateRaw: d.date,
+                time: idTimeOf(d._id) || (parseToLocalDate(d.date)?.getTime() || 0),
+                invoiceNo: d.invoiceNo || '',
+                type: 'Due Payment',
+                account: accountText(d.paymentMethod, d.paymentAccount || {}),
+                method: d.paymentMethod || '',
+                debit: isPay ? amt : 0,
+                credit: isPay ? 0 : amt,
+                pay: isPay ? 0 : amt,
+                get: isPay ? amt : 0,
+                nav: null,
+            });
+        });
 
+        return out.sort((a, b) => b.time - a.time);
+    }, [hasCustomer, selectedCustomer, selectedPhone, customerInfo, sales, bulkReturns, damageReturns, duePayments]);
+
+    // ---------- Invoice options ----------
     const invoiceOptions = useMemo(() => {
         const seen = new Set();
         const out = [];
-        rows.forEach((r) => {
-            const v = String(r.invoiceNo || '').trim();
+        allRows.forEach((r) => {
+            const v = String(r.invoiceNo || '');
             if (!v || seen.has(v)) return;
             seen.add(v);
-            out.push({ key: `inv-${v}`, title: v, sub: r.customer || '', value: v });
+            out.push({ key: v, title: v, value: v });
         });
-        return out;
-    }, [rows]);
+        return out.slice(0, 100);
+    }, [allRows]);
 
     // ---------- Filtering ----------
-    const filteredRows = useMemo(
-        () =>
-            rows.filter((r) => {
-                if (filters.startDate || filters.endDate) {
-                    const d = parseToLocalDate(r.payDate);
-                    if (!d) return false;
-                    if (filters.startDate) {
-                        const s = parseToLocalDate(filters.startDate);
-                        if (s && d < s) return false;
-                    }
-                    if (filters.endDate) {
-                        const e = parseToLocalDate(filters.endDate);
-                        if (e && d > e) return false;
-                    }
-                }
-                if (filters.invoiceNo && !String(r.invoiceNo || '').toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
-                if (filters.customer && !r.customer?.toLowerCase().includes(filters.customer.toLowerCase())) return false;
-                if (filters.customerContact && r.phone && r.phone !== filters.customerContact) return false;
-                if (filters.source && r.source !== filters.source) return false;
-                if (filters.method && r.method !== filters.method) return false;
-                if (filters.account && !r.account?.toLowerCase().includes(filters.account.toLowerCase())) return false;
-                if (filters.dueStatus === 'Due' && !(r.pay > 0 || r.get > 0)) return false;
-                if (filters.dueStatus === 'NoDue' && (r.pay > 0 || r.get > 0)) return false;
-                if (directOnly && !r.direct) return false;
-                if (filters.createdByRole) {
-                    if (roleKey(r.createdByRole) !== roleKey(filters.createdByRole)) return false;
-                    if (roleKey(filters.createdByRole) !== 'superadmin') {
-                        if (filters.createdByUserId) {
-                            if (String(r.createdById) !== String(filters.createdByUserId)) return false;
-                        } else if (filters.createdByUser && !has(r.createdBy, filters.createdByUser)) {
-                            return false;
-                        }
-                    }
-                }
-                if (filters.deliveredById) {
-                    if (String(r.deliveredById) !== String(filters.deliveredById)) return false;
-                } else if (filters.deliveredBy && !r.deliveredBy?.toLowerCase().includes(filters.deliveredBy.toLowerCase())) return false;
-                if (filters.route && !r.route?.toLowerCase().includes(filters.route.toLowerCase())) return false;
-                if (filters.status && r.source === 'Sale' && r.status !== filters.status) return false;
-                return true;
-            }),
-        [rows, filters, directOnly]
-    );
+    const filteredRows = useMemo(() => {
+        const st = filters.startDate ? parseToLocalDate(filters.startDate) : null;
+        const en = filters.endDate ? parseToLocalDate(filters.endDate) : null;
+        return allRows.filter((r) => {
+            if (st || en) {
+                const d = parseToLocalDate(r.dateRaw);
+                if (!d) return false;
+                if (st && d < st) return false;
+                if (en && d > en) return false;
+            }
+            if (filters.invoiceNo && !String(r.invoiceNo || '').toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
+            if (filters.type && r.type !== filters.type) return false;
+            if (filters.accountMethod !== 'all' && r.method !== filters.accountMethod) return false;
+            if (filters.status === 'get' && !(r.get > 0)) return false;
+            if (filters.status === 'pay' && !(r.pay > 0)) return false;
+            if (filters.status === 'getpay' && !(r.get > 0 || r.pay > 0)) return false;
+            if (filters.status === 'none' && (r.get > 0 || r.pay > 0)) return false;
+            return true;
+        });
+    }, [allRows, filters]);
 
     // ---------- Pagination ----------
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = (safePage - 1) * itemsPerPage;
-    const current = filteredRows.slice(start, start + itemsPerPage);
-    const handlePageChange = (num) => {
-        if (num >= 1 && num <= totalPages) setCurrentPage(num);
+    const current = sortedRows.slice(start, start + itemsPerPage);
+    const handlePageChange = (p) => {
+        if (p >= 1 && p <= totalPages) setCurrentPage(p);
     };
 
     // ---------- Selection ----------
-    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.rowId));
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
     const handleSelectAll = () => {
-        const ids = current.map((r) => r.rowId);
+        const ids = current.map((r) => r.key);
         if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
         else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
     };
@@ -702,47 +546,66 @@ const SaleCustomerLedgerRepo = () => {
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     // ---------- Summary ----------
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.key));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
+    const sDebit = r2(summaryRows.reduce((s, r) => s + r.debit, 0));
+    const sCredit = r2(summaryRows.reduce((s, r) => s + r.credit, 0));
+    const sPay = r2(summaryRows.reduce((s, r) => s + r.pay, 0));
+    const sGet = r2(summaryRows.reduce((s, r) => s + r.get, 0));
 
-    const sum = (key) => summaryRows.reduce((s, r) => s + (r[key] || 0), 0);
-    const summaryReceivable = sum('receivable');
-    const summaryPayable = sum('payable');
-    const summaryReceived = sum('received');
-    const summaryPaid = sum('paid');
-    const summaryGet = sum('get');
-    const summaryPay = sum('pay');
+    // ---------- Handlers ----------
+    const setFilter = (key, value) => {
+        setFilters((prev) => ({ ...prev, [key]: value }));
+        setCurrentPage(1);
+    };
+    const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
+    const handleClearFilters = () => {
+        setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
+        setCurrentPage(1);
+    };
+    const activeCount =
+        [filters.startDate, filters.endDate, filters.invoiceNo, filters.type].filter(Boolean).length +
+        (filters.status !== 'all' ? 1 : 0) +
+        (filters.accountMethod !== 'all' ? 1 : 0);
 
-    const handleInvoiceClick = (r) => {
+    const handleSelectCustomer = (o) => {
+        setSelectedCustomer(o.raw.name);
+        setSelectedPhone(o.raw.phone || '');
+        setQuery(o.raw.name);
+    };
+    const handleClearCustomer = () => {
+        setSelectedCustomer('');
+        setSelectedPhone('');
+        setQuery('');
+    };
+    const handleQuery = (v) => {
+        setQuery(v);
+        if (selectedCustomer) {
+            setSelectedCustomer('');
+            setSelectedPhone('');
+        }
+    };
+
+    const goInvoice = (r) => {
         if (!r.nav) return;
         navigate(r.nav.path, r.nav.state ? { state: r.nav.state } : undefined);
     };
 
-    const amtCell = (v, cls) => (v > 0 ? <span className={cls}>৳{fmt(v)}</span> : <Dash />);
-
-    const InvoiceBtn = ({ r, cls }) =>
-        r.nav ? (
-            <button type="button" onClick={() => handleInvoiceClick(r)} title="View Invoice" className={cls}>
-                {r.invoiceNo || 'N/A'}
-            </button>
-        ) : (
-            <span className={cls.replace('cursor-pointer', '')}>{r.invoiceNo || 'N/A'}</span>
-        );
-
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <div className="max-w-[1700px] mx-auto space-y-4">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
+            <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                            <FaBookOpen size={15} />
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                            <FaBook size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Sales Customer Ledger</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Sales Customer Ledger</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
-                                Sale, Sales Return, Bulk Return, Damage Return ও Due Payment — সব হিসাব, নতুন entry সবার উপরে
+                                Customer select করুন — sale, return, damage ও due payment এর প্রতিটা হিসাব আলাদা row এ
                             </p>
                         </div>
                     </div>
@@ -752,19 +615,19 @@ const SaleCustomerLedgerRepo = () => {
                         aria-label="Refresh"
                         className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
-                        <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                        <FaSyncAlt size={12} className={refreshing || loading ? 'animate-spin' : ''} />
                         <span className="hidden sm:inline">Refresh</span>
                     </button>
                 </div>
 
-                {/* Filter */}
+                {/* Customer select + Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center lg:items-start gap-x-4 gap-y-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                            className="order-1 h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
@@ -773,451 +636,246 @@ const SaleCustomerLedgerRepo = () => {
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
+                        <div className="order-3 basis-full lg:order-2 lg:basis-auto lg:flex-1 lg:max-w-sm lg:ml-auto">
+                            <ComboBox
+                                value={query}
+                                placeholder="Select customer (search by name or phone)..."
+                                options={matchOpts(customerOptions, query)}
+                                emptyText="No customer found"
+                                onType={handleQuery}
+                                onPick={handleSelectCustomer}
+                                onClear={handleClearCustomer}
+                            />
+                            {hasCustomer && (
+                                <div className="mt-1.5 px-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500">
+                                    <span className="inline-flex items-center gap-1 font-bold text-slate-700">
+                                        <FaUser className="text-brand-600" size={10} /> {selectedCustomer}
+                                    </span>
+                                    {(customerInfo?.contactNumber || selectedPhone) && (
+                                        <span className="inline-flex items-center gap-1">
+                                            <FiPhone className="w-2.5 h-2.5 text-slate-400" /> {customerInfo?.contactNumber || selectedPhone}
+                                        </span>
+                                    )}
+                                    {customerInfo?.address && <span className="break-words max-w-full">📍 {customerInfo.address}</span>}
+                                </div>
+                            )}
+                        </div>
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            className="order-2 lg:order-3 ml-auto lg:ml-0 h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         >
                             <FaRedo size={11} /> Clear
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
-                            <div>
-                                <span className={labelCls}>Start Date</span>
-                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>End Date</span>
-                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Customer</span>
-                                <ComboBox
-                                    value={filters.customer}
-                                    placeholder="Search or select customer..."
-                                    options={matchOpts(customerOptions, filters.customer)}
-                                    emptyText="No customer found"
-                                    onType={(v) => {
-                                        setFilters((prev) => ({ ...prev, customer: v, customerContact: '' }));
-                                        setCurrentPage(1);
-                                    }}
-                                    onPick={(o) => {
-                                        setFilters((prev) => ({ ...prev, customer: o.value.name, customerContact: o.value.phone || '' }));
-                                        setCurrentPage(1);
-                                    }}
-                                    onClear={() => {
-                                        setFilters((prev) => ({ ...prev, customer: '', customerContact: '' }));
-                                        setCurrentPage(1);
-                                    }}
-                                />
-                            </div>
-                            <div>
-                                <div className="flex items-center justify-between">
-                                    <span className={labelCls}>Invoice / Order No</span>
-                                    <label className="flex items-center gap-1 text-[11px] font-semibold text-teal-700 cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={directOnly}
-                                            onChange={(e) => {
-                                                setDirectOnly(e.target.checked);
-                                                setCurrentPage(1);
-                                            }}
-                                            className="w-3.5 h-3.5 accent-teal-600 cursor-pointer"
-                                        />
-                                        Direct
-                                    </label>
-                                </div>
-                                <ComboBox
-                                    value={filters.invoiceNo}
-                                    placeholder="Search or select invoice..."
-                                    options={matchOpts(invoiceOptions, filters.invoiceNo)}
-                                    emptyText="No invoice found"
-                                    onType={(v) => setFilter('invoiceNo', v)}
-                                    onPick={(o) => setFilter('invoiceNo', o.value)}
-                                    onClear={() => setFilter('invoiceNo', '')}
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Source</span>
-                                <SelectBox value={filters.source} options={SOURCE_OPTIONS} onChange={(v) => setFilter('source', v)} placeholder="All" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Payment Method</span>
-                                <SelectBox value={filters.method} options={METHOD_OPTIONS} onChange={(v) => setFilter('method', v)} placeholder="All" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Account</span>
-                                <ComboBox
-                                    value={filters.account}
-                                    placeholder="Search or select account..."
-                                    options={matchOpts(accountOptions, filters.account)}
-                                    emptyText="No account found"
-                                    onType={(v) => setFilter('account', v)}
-                                    onPick={(o) => setFilter('account', o.value)}
-                                    onClear={() => setFilter('account', '')}
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Created By</span>
-                                <SelectBox
-                                    value={filters.createdByRole}
-                                    options={createdByRoleOptions}
-                                    onChange={(v) => {
-                                        setFilters((prev) => ({ ...prev, createdByRole: v, createdByUser: '', createdByUserId: '' }));
-                                        setCurrentPage(1);
-                                    }}
-                                    placeholder="All"
-                                />
-                            </div>
-                            {showCreatedUser && (
+                    {hasCustomer && (
+                        <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
                                 <div>
-                                    <span className={labelCls}>{filters.createdByRole} Name</span>
+                                    <span className={labelCls}>Start Date</span>
+                                    <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>End Date</span>
+                                    <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Invoice Number</span>
                                     <ComboBox
-                                        value={filters.createdByUser}
-                                        placeholder={`Search or select ${filters.createdByRole}...`}
-                                        options={matchOpts(createdUserList, filters.createdByUser)}
-                                        emptyText={`No ${filters.createdByRole} found`}
-                                        onType={(v) => {
-                                            setFilters((prev) => ({ ...prev, createdByUser: v, createdByUserId: '' }));
-                                            setCurrentPage(1);
-                                        }}
-                                        onPick={(o) => {
-                                            setFilters((prev) => ({ ...prev, createdByUser: o.value.name, createdByUserId: o.value.id }));
-                                            setCurrentPage(1);
-                                        }}
-                                        onClear={() => {
-                                            setFilters((prev) => ({ ...prev, createdByUser: '', createdByUserId: '' }));
-                                            setCurrentPage(1);
-                                        }}
+                                        value={filters.invoiceNo}
+                                        placeholder="Search or select invoice..."
+                                        options={matchOpts(invoiceOptions, filters.invoiceNo)}
+                                        emptyText="No invoice found"
+                                        onType={(v) => setFilter('invoiceNo', v)}
+                                        onPick={(o) => setFilter('invoiceNo', o.value)}
+                                        onClear={() => setFilter('invoiceNo', '')}
                                     />
                                 </div>
-                            )}
-                            <div>
-                                <span className={labelCls}>Delivered By</span>
-                                <ComboBox
-                                    value={filters.deliveredBy}
-                                    placeholder="Search or select delivery man..."
-                                    options={matchOpts(deliveryOptions, filters.deliveredBy)}
-                                    emptyText="No delivery man found"
-                                    onType={(v) => {
-                                        setFilters((prev) => ({ ...prev, deliveredBy: v, deliveredById: '' }));
-                                        setCurrentPage(1);
-                                    }}
-                                    onPick={(o) => {
-                                        setFilters((prev) => ({ ...prev, deliveredBy: o.value.name, deliveredById: o.value.id }));
-                                        setCurrentPage(1);
-                                    }}
-                                    onClear={() => {
-                                        setFilters((prev) => ({ ...prev, deliveredBy: '', deliveredById: '' }));
-                                        setCurrentPage(1);
-                                    }}
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Route</span>
-                                <ComboBox
-                                    value={filters.route}
-                                    placeholder="Search or select route..."
-                                    options={matchOpts(routeOptions, filters.route)}
-                                    emptyText="No route found"
-                                    onType={(v) => setFilter('route', v)}
-                                    onPick={(o) => setFilter('route', o.value)}
-                                    onClear={() => setFilter('route', '')}
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Sale Status</span>
-                                <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} placeholder="All" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Due Status</span>
-                                <SelectBox value={filters.dueStatus} options={DUE_OPTIONS} onChange={(v) => setFilter('dueStatus', v)} placeholder="All" />
+                                <div>
+                                    <span className={labelCls}>Type</span>
+                                    <SelectBox value={filters.type} options={TYPE_OPTIONS} onChange={(v) => setFilter('type', v)} placeholder="All" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Account</span>
+                                    <SelectBox value={filters.accountMethod} options={ACCOUNT_OPTIONS} onChange={(v) => setFilter('accountMethod', v)} placeholder="All" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Status</span>
+                                    <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} placeholder="All" />
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </div>
-
-                {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
-                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">Customer Ledger</h2>
-                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
-                            {filteredRows.length} of {rows.length}
-                        </span>
-                        {isSelectionMode && (
-                            <button
-                                type="button"
-                                onClick={() => setSelectedIds([])}
-                                className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full text-[10px] sm:text-xs font-bold bg-pink-50 text-pink-700 hover:bg-pink-100 cursor-pointer"
-                            >
-                                Clear Selection ({selectedRows.length})
-                            </button>
-                        )}
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
-                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
-                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
-                            </span>
-                            <span className={`${chip} bg-indigo-50 text-indigo-700`}>
-                                <span className="sm:hidden">Recv'ble: </span>
-                                <span className="hidden sm:inline">Receivable: </span>
-                                ৳{fmt(summaryReceivable)}
-                            </span>
-                            <span className={`${chip} bg-rose-50 text-rose-700`}>
-                                <span className="sm:hidden">Pay'ble: </span>
-                                <span className="hidden sm:inline">Payable: </span>
-                                ৳{fmt(summaryPayable)}
-                            </span>
-                            <span className={`${chip} bg-emerald-50 text-emerald-700`}>
-                                <span className="sm:hidden">Recv: </span>
-                                <span className="hidden sm:inline">Received: </span>
-                                ৳{fmt(summaryReceived)}
-                            </span>
-                            <span className={`${chip} bg-orange-50 text-orange-700`}>Paid: ৳{fmt(summaryPaid)}</span>
-                            <span className={`${chip} bg-sky-50 text-sky-700`}>Get: ৳{fmt(summaryGet)}</span>
-                            <span className={`${chip} bg-rose-50 text-rose-700`}>Pay: ৳{fmt(summaryPay)}</span>
-                        </div>
-                    </div>
-
-                    {loading ? (
-                        <div className="space-y-3">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                                <div key={i} className="h-20 rounded-xl bg-slate-100 animate-pulse" />
-                            ))}
-                        </div>
-                    ) : filteredRows.length === 0 ? (
-                        <div className="text-center py-16 text-slate-400 text-sm">No records found!</div>
-                    ) : (
-                        <>
-                            {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
-                                <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
-                                    <input
-                                        type="checkbox"
-                                        checked={isAllSelected}
-                                        onChange={handleSelectAll}
-                                        className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
-                                    />
-                                    Select all on this page
-                                </label>
-                                {current.map((r) => {
-                                    const checked = selectedIds.includes(r.rowId);
-                                    const amts = AMT_FIELDS.filter((f) => r[f.key] > 0);
-                                    return (
-                                        <div
-                                            key={r.rowId}
-                                            className={`relative rounded-xl border pl-2.5 pr-1.5 py-1.5 shadow-sm ${checked ? 'border-pink-200 bg-pink-50/50' : 'border-slate-200 bg-white'}`}
-                                        >
-                                            <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${SOURCE_BAR[r.source] || 'bg-slate-400'}`} />
-                                            <div className="flex items-start gap-1.5">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={checked}
-                                                    onChange={() => handleSelectRow(r.rowId)}
-                                                    aria-label="Select row"
-                                                    className="w-3.5 h-3.5 mt-0.5 accent-pink-500 cursor-pointer shrink-0"
-                                                />
-                                                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                                                    <div className="flex items-center gap-1.5 min-w-0">
-                                                        <InvoiceBtn
-                                                            r={r}
-                                                            cls="font-bold text-[12.5px] text-indigo-700 hover:underline cursor-pointer truncate leading-tight min-w-0"
-                                                        />
-                                                        <span className={`shrink-0 px-1.5 py-px rounded-full text-[9.5px] font-bold leading-tight ${SOURCE_BADGE[r.source] || 'bg-slate-100 text-slate-600'}`}>
-                                                            {r.source}
-                                                        </span>
-                                                    </div>
-                                                    <p className="text-[10.5px] text-slate-600 leading-tight flex items-center gap-1 min-w-0 whitespace-nowrap">
-                                                        <span className="truncate font-semibold">{r.customer || 'N/A'}</span>
-                                                        {r.phone && (
-                                                            <>
-                                                                <span className="text-slate-300 shrink-0">|</span>
-                                                                <FiPhone className="w-3 h-3 text-slate-400 shrink-0" />
-                                                                <span className="shrink-0 text-slate-400">{r.phone}</span>
-                                                            </>
-                                                        )}
-                                                    </p>
-                                                    <p className="text-[10px] text-slate-500 leading-tight whitespace-nowrap">
-                                                        <span className="uppercase text-slate-400 font-bold">Date: </span>
-                                                        {fmtDateTime(r.payDate) || 'N/A'}
-                                                    </p>
-                                                    {r.editedAt && (
-                                                        <p className="text-[10px] text-amber-600 font-semibold leading-tight">
-                                                            Edited: {fmtDateTime(r.editedAt)}
-                                                        </p>
-                                                    )}
-                                                    {r.direct ? (
-                                                        <span className="self-start inline-block px-1.5 py-0.5 rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold text-[9px] leading-none">
-                                                            ⚡ Direct Sales
-                                                        </span>
-                                                    ) : (
-                                                        (r.sr || r.deliveredBy || r.route) && (
-                                                            <p className="text-[10px] text-slate-500 leading-tight flex items-center gap-1 min-w-0 whitespace-nowrap">
-                                                                <span className="truncate">
-                                                                    <span className="uppercase text-slate-400 font-bold">SR: </span>
-                                                                    {r.sr || 'N/A'}
-                                                                </span>
-                                                                <span className="text-slate-300 shrink-0">|</span>
-                                                                <span className="truncate">
-                                                                    <span className="uppercase text-slate-400 font-bold">Del: </span>
-                                                                    {r.deliveredBy || 'N/A'}
-                                                                </span>
-                                                                {r.route && (
-                                                                    <>
-                                                                        <span className="text-slate-300 shrink-0">|</span>
-                                                                        <span className="truncate">{r.route}</span>
-                                                                    </>
-                                                                )}
-                                                            </p>
-                                                        )
-                                                    )}
-                                                    {(r.method || r.account) && (
-                                                        <p className="text-[10px] text-slate-500 leading-tight truncate">
-                                                            <span className="font-semibold text-slate-600">{r.method || 'N/A'}</span>
-                                                            {r.account && <span className="text-slate-400"> · {r.account}</span>}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                                <div className="shrink-0 text-right text-[11px] leading-snug whitespace-nowrap tabular-nums">
-                                                    {amts.map((f) => (
-                                                        <p key={f.key} className={`${f.cls} font-semibold`}>
-                                                            <span className="text-slate-500 font-normal">{f.label}: </span>
-                                                            ৳{fmt(r[f.key])}
-                                                        </p>
-                                                    ))}
-                                                    {r.source === 'Sale' && (
-                                                        <span className={`inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Delivered' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                                                            {r.status}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-
-                            {/* Desktop table */}
-                            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full min-w-[1500px] text-left text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
-                                        <tr>
-                                            <th className="px-3 py-3 w-8">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={isAllSelected}
-                                                    onChange={handleSelectAll}
-                                                    aria-label="Select all"
-                                                    className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
-                                                />
-                                            </th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Invoice</th>
-                                            <th className="px-3 py-3">Info</th>
-                                            <th className="px-3 py-3">Customer</th>
-                                            <th className="px-3 py-3">Source</th>
-                                            <th className="px-3 py-3">Method</th>
-                                            <th className="px-3 py-3">Account</th>
-                                            <th className="px-3 py-3 text-right">Receivable</th>
-                                            <th className="px-3 py-3 text-right">Payable</th>
-                                            <th className="px-3 py-3 text-right">Received</th>
-                                            <th className="px-3 py-3 text-right">Paid</th>
-                                            <th className="px-3 py-3 text-right">Get</th>
-                                            <th className="px-3 py-3 text-right">Pay</th>
-                                            <th className="px-3 py-3">Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                                        {current.map((r) => {
-                                            const checked = selectedIds.includes(r.rowId);
-                                            return (
-                                                <tr key={r.rowId} className={checked ? 'bg-pink-50/60' : 'hover:bg-slate-50'}>
-                                                    <td className="px-3 py-3 align-top">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={checked}
-                                                            onChange={() => handleSelectRow(r.rowId)}
-                                                            aria-label="Select row"
-                                                            className="w-3.5 h-3.5 accent-pink-500 cursor-pointer"
-                                                        />
-                                                    </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
-                                                        <div className="font-medium">{fmtDateTime(r.payDate) || 'N/A'}</div>
-                                                        {r.editedAt && (
-                                                            <div className="text-[11px] text-amber-600 font-semibold mt-0.5">
-                                                                Edited: {fmtDateTime(r.editedAt)}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
-                                                        <InvoiceBtn
-                                                            r={r}
-                                                            cls="font-mono text-[11px] font-semibold text-brand-700 hover:underline cursor-pointer"
-                                                        />
-                                                    </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">
-                                                        {r.direct ? (
-                                                            <span className="inline-block px-1.5 py-0.5 rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold text-[9px] leading-none">
-                                                                ⚡ Direct Sales
-                                                            </span>
-                                                        ) : r.sr || r.deliveredBy || r.route ? (
-                                                            <div className="space-y-0.5 leading-tight">
-                                                                <div>SR: <b className="text-slate-700">{r.sr || 'N/A'}</b></div>
-                                                                <div>Delivery By: <b className="text-slate-700">{r.deliveredBy || 'N/A'}</b></div>
-                                                                {r.route && <div>Route: <b className="text-slate-700">{r.route}</b></div>}
-                                                            </div>
-                                                        ) : (
-                                                            <Dash />
-                                                        )}
-                                                    </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
-                                                        <div className="text-xs font-semibold text-slate-700">{r.customer || 'N/A'}</div>
-                                                        {r.phone && (
-                                                            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
-                                                                <FiPhone className="w-3 h-3" /> {r.phone}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
-                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${SOURCE_BADGE[r.source] || 'bg-slate-100 text-slate-600'}`}>
-                                                            {r.source}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs font-semibold text-slate-700">{r.method || 'N/A'}</td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap text-xs text-slate-600">{r.account || 'N/A'}</td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold">{amtCell(r.receivable, 'text-indigo-600')}</td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-semibold">{amtCell(r.payable, 'text-rose-600')}</td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-bold">{amtCell(r.received, 'text-emerald-600')}</td>
-                                                    <td className="px-3 py-3 align-top text-right whitespace-nowrap text-xs font-bold">{amtCell(r.paid, 'text-orange-600')}</td>
-                                                    <td className={`px-3 py-3 align-top text-right whitespace-nowrap text-xs font-bold ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>
-                                                        ৳{fmt(r.get)}
-                                                    </td>
-                                                    <td className={`px-3 py-3 align-top text-right whitespace-nowrap text-xs font-bold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
-                                                        ৳{fmt(r.pay)}
-                                                    </td>
-                                                    <td className="px-3 py-3 align-top whitespace-nowrap">
-                                                        {r.source === 'Sale' ? (
-                                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Delivered' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                                                                {r.status}
-                                                            </span>
-                                                        ) : (
-                                                            <Dash />
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <div className="px-1 py-1">
-                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
-                            </div>
-                        </>
                     )}
                 </div>
+
+                {!hasCustomer ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 text-center py-16 text-slate-400 text-sm">
+                        Select a customer to see the ledger
+                    </div>
+                ) : (
+                    <>
+                        {/* List */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                            <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                                <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                                    <span className="sm:hidden">Ledger</span>
+                                    <span className="hidden sm:inline">Customer Ledger</span>
+                                </h2>
+                                <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                                    {filteredRows.length} of {allRows.length}
+                                </span>
+                                <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                                    <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                        {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                                    </span>
+                                    <span className={`${chip} bg-amber-50 text-amber-700`}>
+                                        <span className="sm:hidden">Debit: </span>
+                                        <span className="hidden sm:inline">Total Debit: </span>
+                                        {sDebit < 0 ? '-' : ''}৳{fmt(Math.abs(sDebit))}
+                                    </span>
+                                    <span className={`${chip} bg-emerald-50 text-emerald-700`}>
+                                        <span className="sm:hidden">Credit: </span>
+                                        <span className="hidden sm:inline">Total Credit: </span>
+                                        {sCredit < 0 ? '-' : ''}৳{fmt(Math.abs(sCredit))}
+                                    </span>
+                                    <span className={`${chip} bg-sky-50 text-sky-700`}>
+                                        <span className="sm:hidden">Get: </span>
+                                        <span className="hidden sm:inline">Get Amount: </span>
+                                        ৳{fmt(sGet)}
+                                    </span>
+                                    <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                        <span className="sm:hidden">Pay: </span>
+                                        <span className="hidden sm:inline">Pay Amount: </span>
+                                        ৳{fmt(sPay)}
+                                    </span>
+                                </div>
+                                {isSelectionMode && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedIds([])}
+                                        className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                                    >
+                                        Clear Selection ({selectedRows.length})
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setReversed((v) => !v);
+                                        setCurrentPage(1);
+                                    }}
+                                    title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                    aria-label="Reverse order"
+                                    className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                                >
+                                    {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                    <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                                </button>
+                            </div>
+
+                            {loading ? (
+                                <div className="space-y-3">
+                                    {Array.from({ length: 5 }).map((_, i) => (
+                                        <div key={i} className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                                    ))}
+                                </div>
+                            ) : filteredRows.length === 0 ? (
+                                <div className="text-center py-16 text-slate-400 text-sm">No records found!</div>
+                            ) : (
+                                <>
+                                    <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                        <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2.5">
+                                            <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                                <tr>
+                                                    <th className="px-3 py-3 w-10 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isAllSelected}
+                                                            onChange={handleSelectAll}
+                                                            aria-label="Select all"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </th>
+                                                    <th className="px-3 py-3 hidden md:table-cell">#</th>
+                                                    <th className="px-3 py-3">Date</th>
+                                                    <th className="px-3 py-3">Invoice</th>
+                                                    <th className="px-3 py-3">Type</th>
+                                                    <th className="px-3 py-3">Account</th>
+                                                    <th className="px-3 py-3 text-right">Debit</th>
+                                                    <th className="px-3 py-3 text-right">Credit</th>
+                                                    <th className="px-3 py-3 text-right">Pay</th>
+                                                    <th className="px-3 py-3 text-right">Get</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100 text-slate-700">
+                                                {current.map((r, i) => (
+                                                    <tr key={r.key} className={selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                        <td className="px-3 py-3 text-center">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={selectedIds.includes(r.key)}
+                                                                onChange={() => handleSelectRow(r.key)}
+                                                                aria-label="Select row"
+                                                                className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                            />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                        <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">
+                                                            {r.dateLabel || showDate(r.dateRaw)}
+                                                        </td>
+                                                        <td className="px-3 py-3 whitespace-nowrap">
+                                                            {r.nav && r.invoiceNo ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => goInvoice(r)}
+                                                                    className="inline-block bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded-md text-xs font-semibold hover:underline cursor-pointer"
+                                                                >
+                                                                    {r.invoiceNo}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-xs font-semibold text-slate-600">
+                                                                    {r.invoiceNo || <span className="text-slate-300">—</span>}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-3 whitespace-nowrap">
+                                                            <TypePill type={r.type} />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-xs text-slate-600">
+                                                            {r.method && (
+                                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${ACCOUNT_TONE[r.method] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                                                                    {r.method === 'Sales Adjustment' ? 'Adjustment' : r.method}
+                                                                </span>
+                                                            )}
+                                                            <div className={`whitespace-pre-line ${r.method ? 'mt-1' : ''}`}>{r.account}</div>
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.debit} tone="text-amber-600" />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.credit} tone="text-emerald-600" />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.pay} tone="text-rose-600" />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.get} tone="text-sky-600" />
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <div className="px-1 py-1">
+                                        <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     );

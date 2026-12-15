@@ -1,25 +1,16 @@
-// PurCompanyLedgerRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBook } from 'react-icons/fa';
-import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBook, FaBuilding, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
+import { FiPhone } from 'react-icons/fi';
+import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../Product/ProductUi';
 
-const n = (v) => Number(v) || 0;
+const API = 'http://localhost:5000';
+
+const num = (v) => Number(v) || 0;
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
-const fmt = (v) => n(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
-
-const EMPTY_FILTERS = {
-    startDate: '',
-    endDate: '',
-    invoiceNo: '',
-    company: '',
-    companyContact: '',
-    source: '',
-    method: '',
-    account: '',
-    dueStatus: '',
-};
-
+const fmt = (v) => Number(v || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
+const norm = (v) => String(v || '').trim().toLowerCase();
+const sameCompany = (a, b) => norm(a) === norm(b);
 const sumItems = (items) =>
     (items || []).reduce((s, it) => s + (Number(it.itemTotal ?? it.subtotal) || 0), 0);
 
@@ -30,134 +21,98 @@ const idTimeOf = (id) => {
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
-    const datePart = String(dateStr).split(',')[0].trim();
+    const str = String(dateStr);
+    if (str.includes('T')) {
+        const t = new Date(str);
+        return isNaN(t) ? null : new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    }
+    const datePart = str.split(',')[0].trim();
     if (datePart.includes('/')) {
         const [d, m, y] = datePart.split('/');
         if (!d || !m || !y) return null;
         return new Date(Number(y), Number(m) - 1, Number(d));
     }
     if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
-        const [y, m, d] = datePart.slice(0, 10).split('-');
-        return new Date(Number(y), Number(m) - 1, Number(d));
+        const [y, m, d] = datePart.split('-');
+        return new Date(Number(y), Number(m) - 1, Number(d.slice(0, 2)));
     }
     const parsed = new Date(datePart);
     return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 };
 
-// Shudhu date dekhabe (time chara)
-const fmtDateOnly = (v) => {
-    if (!v) return '';
-    if (/^\d{4}-\d{2}-\d{2}T/.test(String(v))) {
-        const d = new Date(v);
-        if (isNaN(d)) return String(v);
-        return d.toLocaleString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-        });
-    }
-    const d = parseToLocalDate(v);
-    if (!d) return String(v).split(',')[0].trim();
-    return d.toLocaleString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-    });
+const showDate = (raw) => {
+    const d = parseToLocalDate(raw);
+    if (!d) return raw ? String(raw) : 'N/A';
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-// ISO hole format kore dekhabe, noyto jemon ase temon
-const fmtDateTime = (v) => {
-    if (!v) return '';
-    if (/^\d{4}-\d{2}-\d{2}T/.test(String(v))) {
-        const d = new Date(v);
-        if (isNaN(d)) return String(v);
-        return d.toLocaleString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-        });
-    }
-    return String(v);
-};
-
-const getTime = (v) => {
-    if (!v) return 0;
-    if (/^\d{4}-\d{2}-\d{2}T/.test(String(v))) {
-        const t = new Date(v).getTime();
-        return isNaN(t) ? 0 : t;
-    }
-    const d = parseToLocalDate(v);
-    return d ? d.getTime() : 0;
-};
-
-const rowTimeOf = (createdAt, id, dateVal) => {
+const rowTimeOf = (createdAt, id, dateRaw) => {
     if (createdAt) {
         const c = new Date(createdAt).getTime();
         if (!isNaN(c)) return c;
     }
     const it = idTimeOf(id);
     if (it > 0) return it;
-    return getTime(dateVal);
+    const d = parseToLocalDate(dateRaw);
+    return d ? d.getTime() : 0;
 };
 
-const accountLabel = (method, acc = {}) => {
+const accountText = (method, acc = {}) => {
     if (method === 'Purchase Adjustment') return 'Adjusted in Purchase Bill';
     if (method === 'Bank') {
-        return (
-            [acc.bankName, acc.accountNumber].filter(Boolean).join(' - ') +
-            (acc.accountBranch ? ` (${acc.accountBranch})` : '')
-        );
+        const numBranch =
+            (acc.accountNumber || '') + (acc.accountBranch ? ` (${acc.accountBranch})` : '');
+        return [acc.bankName, numBranch.trim()].filter(Boolean).join('\n');
     }
     if (method === 'Mobile Banking') return [acc.accountName, acc.accountNumber].filter(Boolean).join(' - ');
     return acc.accountName || 'Cash';
 };
 
-const SOURCES = ['Purchase', 'Purchase Return', 'Bulk Return', 'Damage Return', 'Due Payment'];
+const TYPE_OPTIONS = [
+    { value: '', label: 'All' },
+    { value: 'Opening', label: 'Opening Balance' },
+    { value: 'Purchase', label: 'Purchase' },
+    { value: 'Purchase Return', label: 'Purchase Return' },
+    { value: 'Bulk Return', label: 'Bulk Return' },
+    { value: 'Damage Return', label: 'Damage Return' },
+    { value: 'Due Payment', label: 'Due Payment' },
+];
 
-const SOURCE_BADGE = {
-    'Purchase': 'bg-indigo-50 text-indigo-700',
-    'Purchase Return': 'bg-orange-50 text-orange-700',
+const STATUS_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'getpay', label: 'Get & Pay' },
+    { value: 'get', label: 'Get' },
+    { value: 'pay', label: 'Pay' },
+    { value: 'none', label: 'None' },
+];
+
+const TYPE_TONE = {
+    Opening: 'bg-slate-100 text-slate-700',
+    Purchase: 'bg-brand-50 text-brand-700',
+    'Purchase Return': 'bg-amber-50 text-amber-700',
     'Bulk Return': 'bg-violet-50 text-violet-700',
     'Damage Return': 'bg-rose-50 text-rose-700',
     'Due Payment': 'bg-emerald-50 text-emerald-700',
 };
 
-const SOURCE_BAR = {
-    'Purchase': 'bg-indigo-500',
-    'Purchase Return': 'bg-orange-500',
-    'Bulk Return': 'bg-violet-500',
-    'Damage Return': 'bg-rose-500',
-    'Due Payment': 'bg-emerald-500',
+const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', type: '', status: 'all', accountMethod: 'all' };
+
+const ACCOUNT_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'Cash', label: 'Cash' },
+    { value: 'Mobile Banking', label: 'Mobile Banking' },
+    { value: 'Bank', label: 'Bank' },
+];
+
+const ACCOUNT_TONE = {
+    Cash: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'Mobile Banking': 'bg-violet-50 text-violet-700 border-violet-200',
+    Bank: 'bg-sky-50 text-sky-700 border-sky-200',
+    'Purchase Adjustment': 'bg-amber-50 text-amber-700 border-amber-200',
 };
 
-const SourcePill = ({ source }) => (
-    <span
-        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${SOURCE_BADGE[source] || 'bg-slate-100 text-slate-600'}`}
-    >
-        {source}
-    </span>
-);
+const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
-const Dash = () => <span className="text-slate-300 font-semibold">—</span>;
-
-// Amount cell (desktop table)
-const Amt = ({ v, cls, always = false }) =>
-    v > 0 || always ? <span className={cls}>৳{fmt(v)}</span> : <Dash />;
-
-// Mobile e ছোট amount box
-const MiniAmt = ({ label, value, cls, always = false }) => (
-    <div className="flex items-center justify-between gap-3 leading-tight">
-        <span className="text-[8.5px] font-bold text-slate-400 uppercase">{label}</span>
-        <span className={`text-[12px] font-bold whitespace-nowrap ${value > 0 || always ? cls : 'text-slate-300'}`}>
-            {value > 0 || always ? `৳${fmt(value)}` : '—'}
-        </span>
-    </div>
-);
-
-// নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
 const matchOpts = (list, q) => {
     const s = String(q || '').toLowerCase();
     const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
@@ -165,14 +120,6 @@ const matchOpts = (list, q) => {
         .filter((o) => exact || !s || o.title.toLowerCase().includes(s) || String(o.sub || '').toLowerCase().includes(s))
         .slice(0, 100);
 };
-
-const SOURCE_OPTIONS = [{ value: '', label: 'All' }, ...SOURCES.map((s) => ({ value: s, label: s }))];
-
-const DUE_OPTIONS = [
-    { value: '', label: 'All' },
-    { value: 'Due', label: 'Has Due' },
-    { value: 'NoDue', label: 'Fully Paid' },
-];
 
 const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     const [open, setOpen] = useState(false);
@@ -215,52 +162,67 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
     );
 };
 
+const TypePill = ({ type }) => (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${TYPE_TONE[type] || 'bg-slate-100 text-slate-700'}`}>
+        {type}
+    </span>
+);
+
+const Amt = ({ value, tone }) => (
+    <span className={`font-extrabold whitespace-nowrap ${num(value) !== 0 ? tone : 'text-slate-300'}`}>
+        {num(value) < 0 ? '-' : ''}৳{fmt(Math.abs(num(value)))}
+    </span>
+);
+
 const PurCompanyLedgerRepo = () => {
     const location = useLocation();
     const navigate = useNavigate();
 
     const [purchases, setPurchases] = useState([]);
+    const [companies, setCompanies] = useState([]);
     const [bulkReturns, setBulkReturns] = useState([]);
     const [damageReturns, setDamageReturns] = useState([]);
     const [duePayments, setDuePayments] = useState([]);
-    const [companies, setCompanies] = useState([]);
-    const [investments, setInvestments] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
-    const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 30;
+    // company selector
+    const [query, setQuery] = useState('');
+    const [selectedCompany, setSelectedCompany] = useState('');
+    const [selectedPhone, setSelectedPhone] = useState('');
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const itemsPerPage = 30;
     const [selectedIds, setSelectedIds] = useState([]);
+    const [reversed, setReversed] = useState(false);
 
-    const load = useCallback(async () => {
+    const load = useCallback(async (manual = false) => {
         try {
-            setLoading(true);
-            const [pRes, cRes, bRes, dRes, dpRes, iRes] = await Promise.all([
-                fetch('http://localhost:5000/purchase'),
-                fetch('http://localhost:5000/company'),
-                fetch('http://localhost:5000/purchase-bulk-return'),
-                fetch('http://localhost:5000/damage-return'),
-                fetch('http://localhost:5000/purchase-due-payment'),
-                fetch('http://localhost:5000/investment'),
+            if (manual) setRefreshing(true);
+            const [pRes, cRes, bRes, dRes, dpRes] = await Promise.all([
+                fetch(`${API}/purchase`),
+                fetch(`${API}/company`),
+                fetch(`${API}/purchase-bulk-return`),
+                fetch(`${API}/damage-return`),
+                fetch(`${API}/purchase-due-payment`),
             ]);
-            const pData = await pRes.json();
-            const cData = await cRes.json();
-            const bData = await bRes.json();
-            const dData = await dRes.json();
-            const dpData = await dpRes.json();
-            const iData = await iRes.json().catch(() => []);
+            const pData = await pRes.json().catch(() => []);
+            const cData = await cRes.json().catch(() => []);
+            const bData = await bRes.json().catch(() => []);
+            const dData = await dRes.json().catch(() => []);
+            const dpData = await dpRes.json().catch(() => []);
             setPurchases(Array.isArray(pData) ? pData : []);
             setCompanies(Array.isArray(cData) ? cData : []);
-            setInvestments(Array.isArray(iData) ? iData : []);
             setBulkReturns(Array.isArray(bData) ? bData : []);
             setDamageReturns(Array.isArray(dData) ? dData : []);
             setDuePayments(Array.isArray(dpData) ? dpData : []);
         } catch (error) {
-            console.error('Error fetching ledger data:', error);
+            console.error('Error fetching company ledger data:', error);
         } finally {
             setLoading(false);
+            setRefreshing(false);
         }
     }, []);
 
@@ -268,345 +230,372 @@ const PurCompanyLedgerRepo = () => {
         load();
     }, [load, location.pathname]);
 
-    const setF = (patch) => {
-        setFilters((prev) => ({ ...prev, ...patch }));
+    useEffect(() => {
         setCurrentPage(1);
-    };
-    const handleFilterChange = (e) => setF({ [e.target.name]: e.target.value });
-    const handleClearFilters = () => {
-        setFilters(EMPTY_FILTERS);
         setSelectedIds([]);
-        setCurrentPage(1);
-    };
-    const activeCount = [
-        filters.startDate,
-        filters.endDate,
-        filters.invoiceNo,
-        filters.company,
-        filters.source,
-        filters.method,
-        filters.account,
-        filters.dueStatus,
-    ].filter(Boolean).length;
+        setFilters(EMPTY_FILTERS);
+    }, [selectedCompany, selectedPhone]);
 
-    // ===== Build rows (sob source) =====
-    const rows = useMemo(() => {
-        const phoneByName = new Map();
-        companies.forEach((c) => phoneByName.set((c.businessName || '').trim().toLowerCase(), c.contactNumber || ''));
-        const getPhoneByName = (name) => phoneByName.get((name || '').trim().toLowerCase()) || '';
-
-        // Return type row: company amake dibe (Receivable), ami pabo (Receive)
-        const makeRow = (base, amt, payment) => {
-            const received = payment ? n(payment.amount) : 0;
-            return {
-                ...base,
-                phone: base.phone || getPhoneByName(base.company),
-                method: payment?.method || '',
-                account: payment ? accountLabel(payment.method, payment.account || {}) : '',
-                payable: 0,
-                receivable: amt,
-                paid: 0,
-                received,
-                pay: Math.max(r2(received - amt), 0),
-                get: Math.max(r2(amt - received), 0),
-            };
+    // ---------- Company options ----------
+    const companyOptions = useMemo(() => {
+        const list = [];
+        const seen = new Set();
+        const known = new Set();
+        const put = (n, ph = '') => {
+            const name = String(n || '').trim();
+            const phone = String(ph || '').trim();
+            const k = `${name.toLowerCase()}|${phone}`;
+            if (name && !seen.has(k)) {
+                seen.add(k);
+                list.push({ key: k, title: name, sub: phone ? `📞 ${phone}` : '', raw: { name, phone } });
+            }
         };
-
-        // 1) Purchase payments
-        const purchaseRows = purchases
-            .filter((p) => p.paidAmount !== undefined && p.paidAmount !== null && p.paidAmount !== '' && n(p.paidAmount) > 0)
-            .map((p) => {
-                const payDate = p.paymentDate || p.receiveDate || p.purchaseDate || '';
-                const fullPayable = n(p.payableAmount);
-                const paidRaw = n(p.paidAmount);
-                const isRecv = p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
-                const isReceivable = fullPayable < 0;
-                const payAmt = isReceivable
-                    ? Math.max(r2(paidRaw + fullPayable), 0)
-                    : !isRecv ? 0 : Math.max(r2(fullPayable - paidRaw), 0);
-                const getAmt = isReceivable
-                    ? Math.max(r2(-fullPayable - paidRaw), 0)
-                    : !isRecv ? paidRaw : Math.max(r2(paidRaw - fullPayable), 0);
-                return {
-                    rowId: `p-${p._id}`,
-                    source: 'Purchase',
-                    nav: { path: `/purchase-details/${p._id}`, state: { fromReport: true } },
-                    payDate,
-                    payTime: getTime(payDate) || idTimeOf(p._id),
-                    editedAt: p.paymentEditedAt || '',
-                    invoiceNo: p.invoiceNo,
-                    company: p.company || '',
-                    phone: p.companyContact || p.phone || getPhoneByName(p.company),
-                    method: p.paymentMethod || '',
-                    account: accountLabel(p.paymentMethod, p.paymentAccount || {}),
-                    payable: isReceivable ? 0 : fullPayable,
-                    receivable: isReceivable ? -fullPayable : 0,
-                    paid: isReceivable ? 0 : paidRaw,
-                    received: isReceivable ? paidRaw : 0,
-                    pay: payAmt,
-                    get: getAmt,
-                };
-            });
-
-        // 2) Purchase return
-        const purReturnRows = [];
-        purchases.forEach((order) => {
-            (order.returnHistory || []).forEach((ret) => {
-                if ((ret.status || 'Approved') === 'Pending') return;
-                const idMatch = String(ret.returnId || '').match(/\d{13}/);
-                const time = rowTimeOf(ret.createdAt, '', ret.returnDate) || (idMatch ? Number(idMatch[0]) : 0);
-                purReturnRows.push(
-                    makeRow(
-                        {
-                            rowId: `pr-${order._id}-${ret.returnId}`,
-                            source: 'Purchase Return',
-                            nav: { path: `/purchase-return-view/${order._id}?returnId=${ret.returnId}` },
-                            payDate: ret.returnDate || '',
-                            payTime: time,
-                            editedAt: ret.editedAt || '',
-                            invoiceNo: order.invoiceNo,
-                            company: order.company || '',
-                            phone: order.phone || order.companyContact || '',
-                        },
-                        n(ret.totalReturnAmount),
-                        ret.payment || null
-                    )
-                );
-            });
+        companies.forEach((c) => {
+            put(c.businessName, c.contactNumber);
+            known.add(norm(c.businessName));
         });
+        const putExtra = (n) => {
+            const name = String(n || '').trim();
+            if (name && !known.has(name.toLowerCase())) {
+                known.add(name.toLowerCase());
+                put(name, '');
+            }
+        };
+        duePayments.forEach((d) => putExtra(d.company));
+        purchases.forEach((p) => putExtra(p.company));
+        bulkReturns.forEach((b) => putExtra(b.company));
+        damageReturns.forEach((d) => putExtra(d.company));
+        return list;
+    }, [companies, purchases, bulkReturns, damageReturns, duePayments]);
 
-        // 3) Bulk return
-        const bulkRows = bulkReturns
-            .filter((b) => b.fromPurchase === true || (b.status || 'Approved') !== 'Pending')
-            .map((b) => {
-                const adj =
-                    b.fromPurchase === true
-                        ? n(purchases.find((p) => String(p._id) === String(b.purchaseId))?.returnAdjustmentAmount)
-                        : 0;
-                const payment = adj > 0 ? { amount: adj, method: 'Purchase Adjustment', account: {} } : b.payment || null;
-                const fromPurchase = b.fromPurchase === true;
-                return makeRow(
-                    {
-                        rowId: `bk-${b._id}`,
-                        source: 'Bulk Return',
-                        nav: fromPurchase && b.purchaseId
-                            ? { path: `/purchase-details/${b.purchaseId}`, state: { scrollToReturn: true } }
-                            : { path: `/purchase-bulk-return-view/${b._id}` },
-                        payDate: b.returnDate || '',
-                        payTime: rowTimeOf(b.createdAt, b._id, b.returnDate),
-                        editedAt: b.editedAt || '',
-                        invoiceNo: b.invoiceNo,
-                        company: b.company || '',
-                        phone: b.phone || b.companyContact || '',
-                    },
-                    n(b.returnAmount),
-                    payment
-                );
-            });
-
-        // 4) Damage return (standalone Approved + purchase theke)
-        const damageRows = [
-            ...damageReturns
-                .filter((d) => d.status === 'Approved')
-                .map((d) =>
-                    makeRow(
-                        {
-                            rowId: `dr-${d._id}`,
-                            source: 'Damage Return',
-                            nav: { path: `/damage-return-details/${d._id}` },
-                            payDate: d.returnDate || '',
-                            payTime: rowTimeOf(d.createdAt, d._id, d.returnDate),
-                            phone: d.phone || d.companyContact || '',
-                            editedAt: d.editedAt || '',
-                            invoiceNo: d.invoiceNo,
-                            company: d.company || '',
-                        },
-                        n(d.damageAmount) || n(d.returnAmount) || sumItems(d.items),
-                        d.payment || null
-                    )
-                ),
-            ...purchases
-                .filter(
-                    (p) =>
-                        (p.receiveStatus === 'Received' || p.receiveStatus === 'Yes') &&
-                        (p.damageItems || []).length > 0 &&
-                        (n(p.damageAdjustmentAmount) > 0 || p.damageStatus === 'Approved')
-                )
-                .map((p) => {
-                    const adj = n(p.damageAdjustmentAmount);
-                    return makeRow(
-                        {
-                            rowId: `pu-${p._id}`,
-                            source: 'Damage Return',
-                            nav: { path: `/purchase-details/${p._id}`, state: { scrollTo: 'damage-products-section' } },
-                            payDate: p.receiveDate || p.purchaseDate || '',
-                            payTime: rowTimeOf(p.damageAt || p.createdAt, p._id, p.receiveDate || p.purchaseDate),
-                            phone: p.phone || p.companyContact || '',
-                            editedAt: '',
-                            invoiceNo: p.invoiceNo,
-                            company: p.company || '',
-                        },
-                        sumItems(p.damageItems),
-                        adj > 0 ? { amount: adj, method: 'Purchase Adjustment', account: {} } : null
-                    );
-                }),
-        ];
-
-        // 5) Company due payment
-        const duePayRows = duePayments.map((d) => {
-            const amt = Math.round(n(d.amount) * 100) / 100;
-            const isGet = d.type === 'Get' || d.status === 'Get' || d.paymentAccount?.dueType === 'Get';
-            return {
-                rowId: `dp-${d._id}`,
-                source: 'Due Payment',
-                nav: null,
-                payDate: d.date || '',
-                payTime: idTimeOf(d._id) || getTime(d.date),
-                editedAt: '',
-                invoiceNo: d.invoiceNo || '',
-                company: d.company || '',
-                phone: d.companyContact || getPhoneByName(d.company),
-                method: d.paymentMethod || '',
-                account: accountLabel(d.paymentMethod, d.paymentAccount || {}),
-                payable: 0,
-                receivable: 0,
-                paid: isGet ? 0 : amt,
-                received: isGet ? amt : 0,
-                pay: 0,
-                get: 0,
-            };
-        });
-
-        // Sob mile, jekhane payment/adjustment hoyeche sheguloi ledger e (notun age)
-        return [...purchaseRows, ...purReturnRows, ...bulkRows, ...damageRows, ...duePayRows]
-            .filter((r) => r.paid > 0 || r.payable > 0 || r.received > 0 || r.receivable > 0)
-            .sort((a, b) => b.payTime - a.payTime);
-    }, [purchases, companies, bulkReturns, damageReturns, duePayments]);
-
-    // ===== Dropdown options =====
-    // ---------- Options (database থেকে: সব company / invoice / method / account) ----------
-    const methodOptions = useMemo(() => {
-        const types = [...new Set([...investments.map((i) => i.accountType), 'Purchase Adjustment'].filter(Boolean))];
-        return [{ value: '', label: 'All' }, ...types.map((m) => ({ value: m, label: m }))];
-    }, [investments]);
-
-    const companyOptions = useMemo(
-        () =>
-            companies
-                .map((c) => ({
-                    key: `co-${c._id}`,
-                    title: (c.businessName || '').trim(),
-                    sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
-                    raw: { name: (c.businessName || '').trim(), phone: c.contactNumber || '' },
-                }))
-                .filter((o) => o.title),
-        [companies]
+    const companyInfo = companies.find(
+        (c) =>
+            sameCompany(c.businessName, selectedCompany) &&
+            (!selectedPhone || String(c.contactNumber || '').trim() === selectedPhone)
     );
 
+    const hasCompany = !!selectedCompany;
+
+    // ---------- Ledger rows (Company Account er hisab er moto, kintu ekta ekta kore) ----------
+    const allRows = useMemo(() => {
+        if (!hasCompany) return [];
+
+        const keep = (n, ph) =>
+            !sameCompany(n, selectedCompany) ||
+            !selectedPhone ||
+            !String(ph || '').trim() ||
+            String(ph).trim() === selectedPhone;
+        const same = (a) => sameCompany(a, selectedCompany);
+        const isRecv = (p) => p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
+
+        const pList = purchases.filter((p) => keep(p.company, p.phone));
+        const bList = bulkReturns.filter((b) => keep(b.company, b.phone));
+        const dList = damageReturns.filter((d) => keep(d.company, d.phone));
+        const dpList = duePayments.filter((d) => keep(d.company, d.companyContact));
+
+        const out = [];
+
+        // 1) Opening balance
+        const openAmt = r2(num(companyInfo?.openingBalance));
+        const openType = norm(companyInfo?.openingBalanceType);
+        if (openAmt > 0 && (openType === 'pay' || openType === 'get')) {
+            const isPay = openType === 'pay';
+            out.push({
+                key: 'opening',
+                dateRaw: '',
+                dateLabel: 'Opening',
+                time: 0,
+                invoiceNo: 'Opening',
+                type: 'Opening',
+                account: '—',
+                debit: isPay ? openAmt : 0,
+                credit: isPay ? 0 : openAmt,
+                pay: isPay ? openAmt : 0,
+                get: isPay ? 0 : openAmt,
+                nav: null,
+            });
+        }
+
+        // 2) Purchase (payment thaka purchase)
+        pList.forEach((p) => {
+            if (!same(p.company)) return;
+            if (p.paidAmount === undefined || p.paidAmount === null || p.paidAmount === '' || !p.paymentMethod) return;
+            const prev = num(p.previousBalanceAmount);
+            let payable = num(p.payableAmount);
+            if (p.previousBalanceType === 'Due') payable -= prev;
+            else if (p.previousBalanceType === 'Get') payable += prev;
+            const paid = num(p.paidAmount);
+            const recvd = isRecv(p);
+            let debit = 0;
+            let credit = 0;
+            let pay = 0;
+            let get = 0;
+            if (num(p.payableAmount) < 0) {
+                debit = (recvd ? Math.max(payable, 0) : 0) + paid;
+                credit = Math.max(-payable, 0);
+                pay = (recvd ? Math.max(payable, 0) : 0) + paid;
+                get = Math.max(-payable, 0);
+            } else {
+                if (recvd) {
+                    if (payable >= 0) debit = payable;
+                    else credit = -payable;
+                }
+                credit += paid;
+                pay = recvd ? Math.max(payable - paid, 0) : 0;
+                get = recvd ? Math.max(paid - payable, 0) : paid;
+            }
+            const dateRaw = p.paymentDate || p.receiveDate || p.purchaseDate || '';
+            out.push({
+                key: `pu-${p._id}`,
+                dateRaw,
+                time: p.paymentDate && !isNaN(new Date(p.paymentDate).getTime()) ? new Date(p.paymentDate).getTime() : idTimeOf(p._id),
+                invoiceNo: p.invoiceNo,
+                type: 'Purchase',
+                account: accountText(p.paymentMethod, p.paymentAccount || {}),
+                method: p.paymentMethod || '',
+                debit: r2(debit),
+                credit: r2(credit),
+                pay: r2(pay),
+                get: r2(get),
+                nav: { path: `/purchase-details/${p._id}` },
+            });
+        });
+
+        // 3) Purchase return
+        pList.forEach((order) => {
+            if (!same(order.company)) return;
+            (order.returnHistory || []).forEach((ret) => {
+                if ((ret.status || 'Approved') === 'Pending') return;
+                const amt = num(ret.totalReturnAmount);
+                const rec = ret.payment ? num(ret.payment.amount) : 0;
+                const createdMs = ret.createdAt ? new Date(ret.createdAt).getTime() : NaN;
+                const idMatch = String(ret.returnId || '').match(/\d{13}/);
+                const d = parseToLocalDate(ret.returnDate);
+                const time = !isNaN(createdMs) ? createdMs : idMatch ? Number(idMatch[0]) : d ? d.getTime() : 0;
+                out.push({
+                    key: `pr-${order._id}-${ret.returnId}`,
+                    dateRaw: ret.returnDate,
+                    time,
+                    invoiceNo: order.invoiceNo,
+                    type: 'Purchase Return',
+                    account: ret.payment ? accountText(ret.payment.method, ret.payment.account || {}) : '—',
+                    method: ret.payment?.method || '',
+                    debit: r2(-amt),
+                    credit: r2(-rec),
+                    pay: r2(Math.max(rec - amt, 0)),
+                    get: r2(Math.max(amt - rec, 0)),
+                    nav: { path: `/purchase-return-view/${order._id}?returnId=${ret.returnId}` },
+                });
+            });
+        });
+
+        // 4) Bulk return
+        bList.forEach((b) => {
+            if (!same(b.company)) return;
+            if (b.fromPurchase !== true && (b.status || 'Approved') === 'Pending') return;
+            const fromPurchase = b.fromPurchase === true;
+            const adj = fromPurchase
+                ? num(pList.find((p) => String(p._id) === String(b.purchaseId))?.returnAdjustmentAmount)
+                : 0;
+            const amt = num(b.returnAmount);
+            const rec = adj > 0 ? adj : b.payment ? num(b.payment.amount) : 0;
+            const debit = adj > 0 ? -Math.max(amt - adj, 0) : -amt;
+            const credit = adj > 0 ? 0 : -(b.payment ? num(b.payment.amount) : 0);
+            out.push({
+                key: `br-${b._id}`,
+                dateRaw: b.returnDate,
+                time: rowTimeOf(b.createdAt, b._id, b.returnDate),
+                invoiceNo: b.invoiceNo,
+                type: 'Bulk Return',
+                account: adj > 0 ? 'Adjusted in Purchase Bill' : b.payment ? accountText(b.payment.method, b.payment.account || {}) : '—',
+                method: adj > 0 ? 'Purchase Adjustment' : b.payment?.method || '',
+                debit: r2(debit),
+                credit: r2(credit),
+                pay: r2(Math.max(rec - amt, 0)),
+                get: r2(Math.max(amt - rec, 0)),
+                nav:
+                    fromPurchase && b.purchaseId
+                        ? { path: `/purchase-details/${b.purchaseId}`, state: { scrollToReturn: true } }
+                        : { path: `/purchase-bulk-return-view/${b._id}` },
+            });
+        });
+
+        // 5) Damage return (standalone, Approved)
+        dList.forEach((d) => {
+            if (!same(d.company)) return;
+            if (d.status !== 'Approved') return;
+            const amt = num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items);
+            const rec = d.payment ? num(d.payment.amount) : 0;
+            out.push({
+                key: `dr-${d._id}`,
+                dateRaw: d.returnDate,
+                time: rowTimeOf(d.createdAt, d._id, d.returnDate),
+                invoiceNo: d.invoiceNo,
+                type: 'Damage Return',
+                account: d.payment ? accountText(d.payment.method, d.payment.account || {}) : '—',
+                method: d.payment?.method || '',
+                debit: r2(-amt),
+                credit: r2(-rec),
+                pay: r2(Math.max(rec - amt, 0)),
+                get: r2(Math.max(amt - rec, 0)),
+                nav: { path: `/damage-return-details/${d._id}` },
+            });
+        });
+
+        // 6) Damage return (purchase theke)
+        pList.forEach((p) => {
+            if (!same(p.company)) return;
+            if (!isRecv(p)) return;
+            if (!(p.damageItems || []).length) return;
+            if (!(num(p.damageAdjustmentAmount) > 0 || p.damageStatus === 'Approved')) return;
+            const amt = sumItems(p.damageItems);
+            const adj = num(p.damageAdjustmentAmount);
+            const dateRaw = p.receiveDate || p.purchaseDate;
+            out.push({
+                key: `pd-${p._id}`,
+                dateRaw,
+                time: rowTimeOf(p.damageAt || p.createdAt, p._id, dateRaw),
+                invoiceNo: p.invoiceNo,
+                type: 'Damage Return',
+                account: adj > 0 ? 'Adjusted in Purchase Bill' : '—',
+                method: adj > 0 ? 'Purchase Adjustment' : '',
+                debit: r2(-Math.max(amt - adj, 0)),
+                credit: 0,
+                pay: r2(Math.max(adj - amt, 0)),
+                get: r2(Math.max(amt - adj, 0)),
+                nav: { path: `/purchase-details/${p._id}`, state: { scrollTo: 'damage-products-section' } },
+            });
+        });
+
+        // 7) Company due payment
+        dpList.forEach((d) => {
+            if (!same(d.company)) return;
+            const amt = r2(num(d.amount));
+            const isGet = d.type === 'Get' || d.status === 'Get' || d.paymentAccount?.dueType === 'Get';
+            out.push({
+                key: `dp-${d._id}`,
+                dateRaw: d.date,
+                time: idTimeOf(d._id) || (parseToLocalDate(d.date)?.getTime() || 0),
+                invoiceNo: d.invoiceNo || '',
+                type: 'Due Payment',
+                account: accountText(d.paymentMethod, d.paymentAccount || {}),
+                method: d.paymentMethod || '',
+                debit: isGet ? amt : 0,
+                credit: isGet ? 0 : amt,
+                pay: isGet ? amt : 0,
+                get: isGet ? 0 : amt,
+                nav: null,
+            });
+        });
+
+        return out.sort((a, b) => b.time - a.time);
+    }, [hasCompany, selectedCompany, selectedPhone, companyInfo, purchases, bulkReturns, damageReturns, duePayments]);
+
+    // ---------- Invoice options ----------
     const invoiceOptions = useMemo(() => {
         const seen = new Set();
         const out = [];
-        const add = (v, sub) => {
-            const x = String(v || '').trim();
-            if (!x || seen.has(x)) return;
-            seen.add(x);
-            out.push({ key: `inv-${x}`, title: x, sub: sub || '', raw: x });
-        };
-        purchases.forEach((p) => add(p.invoiceNo, p.company));
-        bulkReturns.forEach((b) => add(b.invoiceNo, b.company));
-        damageReturns.forEach((d) => add(d.invoiceNo, d.company));
-        duePayments.forEach((d) => add(d.invoiceNo, d.company));
-        return out;
-    }, [purchases, bulkReturns, damageReturns, duePayments]);
-
-    const accountOptions = useMemo(() => {
-        const seen = new Set();
-        const out = [];
-        investments.forEach((inv) => {
-            if (filters.method && inv.accountType !== filters.method) return;
-            const label = accountLabel(inv.accountType, inv);
-            if (!label || seen.has(label)) return;
-            seen.add(label);
-            out.push({ key: `ac-${inv._id}`, title: label, sub: inv.accountType || '', raw: label });
+        allRows.forEach((r) => {
+            const v = String(r.invoiceNo || '');
+            if (!v || seen.has(v)) return;
+            seen.add(v);
+            out.push({ key: v, title: v, value: v });
         });
-        return out;
-    }, [investments, filters.method]);
+        return out.slice(0, 100);
+    }, [allRows]);
 
-    // ===== Filtering =====
+    // ---------- Filtering ----------
     const filteredRows = useMemo(() => {
         const st = filters.startDate ? parseToLocalDate(filters.startDate) : null;
         const en = filters.endDate ? parseToLocalDate(filters.endDate) : null;
-        const inv = filters.invoiceNo.trim().toLowerCase();
-        const comp = filters.company.trim().toLowerCase();
-        const acc = filters.account.trim().toLowerCase();
-        return rows.filter((r) => {
+        return allRows.filter((r) => {
             if (st || en) {
-                const d = parseToLocalDate(r.payDate);
+                const d = parseToLocalDate(r.dateRaw);
                 if (!d) return false;
                 if (st && d < st) return false;
                 if (en && d > en) return false;
             }
-            if (inv && !String(r.invoiceNo || '').toLowerCase().includes(inv)) return false;
-            if (comp && !r.company?.toLowerCase().includes(comp)) return false;
-            if (filters.companyContact && r.phone && r.phone !== filters.companyContact) return false;
-            if (filters.source && r.source !== filters.source) return false;
-            if (filters.method && r.method !== filters.method) return false;
-            if (acc && !r.account?.toLowerCase().includes(acc)) return false;
-            if (filters.dueStatus === 'Due' && !(r.pay > 0)) return false;
-            if (filters.dueStatus === 'NoDue' && !(r.pay <= 0)) return false;
+            if (filters.invoiceNo && !String(r.invoiceNo || '').toLowerCase().includes(filters.invoiceNo.toLowerCase())) return false;
+            if (filters.type && r.type !== filters.type) return false;
+            if (filters.accountMethod !== 'all' && r.method !== filters.accountMethod) return false;
+            if (filters.status === 'get' && !(r.get > 0)) return false;
+            if (filters.status === 'pay' && !(r.pay > 0)) return false;
+            if (filters.status === 'getpay' && !(r.get > 0 || r.pay > 0)) return false;
+            if (filters.status === 'none' && (r.get > 0 || r.pay > 0)) return false;
             return true;
         });
-    }, [rows, filters]);
+    }, [allRows, filters]);
 
-    // ===== Pagination =====
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    // ---------- Pagination ----------
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = (safePage - 1) * itemsPerPage;
-    const current = filteredRows.slice(start, start + itemsPerPage);
-    const handlePageChange = (num) => {
-        if (num >= 1 && num <= totalPages) setCurrentPage(num);
+    const current = sortedRows.slice(start, start + itemsPerPage);
+    const handlePageChange = (p) => {
+        if (p >= 1 && p <= totalPages) setCurrentPage(p);
     };
 
-    // ===== Selection =====
-    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.rowId));
+    // ---------- Selection ----------
+    const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r.key));
     const handleSelectAll = () => {
-        const ids = current.map((r) => r.rowId);
+        const ids = current.map((r) => r.key);
         if (isAllSelected) setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
         else setSelectedIds((prev) => [...new Set([...prev, ...ids])]);
     };
     const handleSelectRow = (id) =>
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    // ---------- Summary ----------
+    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.key));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
+    const sDebit = r2(summaryRows.reduce((s, r) => s + r.debit, 0));
+    const sCredit = r2(summaryRows.reduce((s, r) => s + r.credit, 0));
+    const sPay = r2(summaryRows.reduce((s, r) => s + r.pay, 0));
+    const sGet = r2(summaryRows.reduce((s, r) => s + r.get, 0));
 
-    const sum = (key) => summaryRows.reduce((s, r) => s + r[key], 0);
-    const summaryPayable = sum('payable');
-    const summaryReceivable = sum('receivable');
-    const summaryPaid = sum('paid');
-    const summaryReceived = sum('received');
-    const summaryPay = sum('pay');
-    const summaryGet = sum('get');
+    // ---------- Handlers ----------
+    const setFilter = (key, value) => {
+        setFilters((prev) => ({ ...prev, [key]: value }));
+        setCurrentPage(1);
+    };
+    const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
+    const handleClearFilters = () => {
+        setFilters(EMPTY_FILTERS);
+        setSelectedIds([]);
+        setCurrentPage(1);
+    };
+    const activeCount =
+        [filters.startDate, filters.endDate, filters.invoiceNo, filters.type].filter(Boolean).length +
+        (filters.status !== 'all' ? 1 : 0) +
+        (filters.accountMethod !== 'all' ? 1 : 0);
 
-    const handleInvoiceClick = (r) => {
+    const handleSelectCompany = (o) => {
+        setSelectedCompany(o.raw.name);
+        setSelectedPhone(o.raw.phone || '');
+        setQuery(o.raw.name);
+    };
+    const handleClearCompany = () => {
+        setSelectedCompany('');
+        setSelectedPhone('');
+        setQuery('');
+    };
+    const handleQuery = (v) => {
+        setQuery(v);
+        if (selectedCompany) {
+            setSelectedCompany('');
+            setSelectedPhone('');
+        }
+    };
+
+    const goInvoice = (r) => {
         if (!r.nav) return;
         navigate(r.nav.path, r.nav.state ? { state: r.nav.state } : undefined);
     };
 
-    const invoiceBtn = (r, cls) =>
-        r.nav ? (
-            <button type="button" onClick={() => handleInvoiceClick(r)} title="View Invoice" className={cls}>
-                {r.invoiceNo || 'N/A'}
-            </button>
-        ) : (
-            <span className={`${cls} cursor-default`}>{r.invoiceNo || 'N/A'}</span>
-        );
-
-    const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
-
     return (
-        <div className="min-h-screen p-3 sm:p-5 md:p-8">
+        <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
@@ -615,31 +604,31 @@ const PurCompanyLedgerRepo = () => {
                             <FaBook size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-800 leading-tight">Purchase Company Ledger</h1>
+                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Purchase Company Ledger</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
-                                Purchase, Return, Bulk Return, Damage Return ও Due Payment — সব payment এর হিসাব
+                                Company select করুন — purchase, return, damage ও due payment এর প্রতিটা হিসাব আলাদা row এ
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
-                        onClick={load}
+                        onClick={() => load(true)}
                         aria-label="Refresh"
                         className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
-                        <FaSyncAlt size={12} className={loading ? 'animate-spin' : ''} />
+                        <FaSyncAlt size={12} className={refreshing || loading ? 'animate-spin' : ''} />
                         <span className="hidden sm:inline">Refresh</span>
                     </button>
                 </div>
 
-                {/* Filter */}
+                {/* Company select + Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center lg:items-start gap-x-4 gap-y-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                            className="order-1 h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
                             Filter & Search
@@ -648,325 +637,247 @@ const PurCompanyLedgerRepo = () => {
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
+                        <div className="order-3 basis-full lg:order-2 lg:basis-auto lg:flex-1 lg:max-w-sm lg:ml-auto">
+                            <ComboBox
+                                value={query}
+                                placeholder="Select company (search by name or phone)..."
+                                options={matchOpts(companyOptions, query)}
+                                emptyText="No company found"
+                                onType={handleQuery}
+                                onPick={handleSelectCompany}
+                                onClear={handleClearCompany}
+                            />
+                            {hasCompany && (
+                                <div className="mt-1.5 px-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500">
+                                    <span className="inline-flex items-center gap-1 font-bold text-slate-700">
+                                        <FaBuilding className="text-brand-600" size={10} /> {selectedCompany}
+                                    </span>
+                                    {(companyInfo?.contactNumber || selectedPhone) && (
+                                        <span className="inline-flex items-center gap-1">
+                                            <FiPhone className="w-2.5 h-2.5 text-slate-400" /> {companyInfo?.contactNumber || selectedPhone}
+                                        </span>
+                                    )}
+                                    {companyInfo?.address && <span className="break-words max-w-full">📍 {companyInfo.address}</span>}
+                                </div>
+                            )}
+                        </div>
                         <button
                             type="button"
                             onClick={handleClearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            className="order-2 lg:order-3 ml-auto lg:ml-0 h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                         >
                             <FaRedo size={11} /> Clear
                         </button>
                     </div>
 
-                    <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
-                            <div>
-                                <span className={labelCls}>Start Date</span>
-                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>End Date</span>
-                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Company</span>
-                                <ComboBox
-                                    value={filters.company}
-                                    placeholder="Search or select company..."
-                                    options={matchOpts(companyOptions, filters.company)}
-                                    emptyText="No company found"
-                                    onType={(v) => setF({ company: v, companyContact: '' })}
-                                    onPick={(o) => setF({ company: o.raw.name, companyContact: o.raw.phone || '' })}
-                                    onClear={() => setF({ company: '', companyContact: '' })}
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Invoice Number</span>
-                                <ComboBox
-                                    value={filters.invoiceNo}
-                                    placeholder="Search or select invoice..."
-                                    options={matchOpts(invoiceOptions, filters.invoiceNo)}
-                                    emptyText="No invoice found"
-                                    onType={(v) => setF({ invoiceNo: v })}
-                                    onPick={(o) => setF({ invoiceNo: o.raw })}
-                                    onClear={() => setF({ invoiceNo: '' })}
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Source</span>
-                                <SelectBox value={filters.source} options={SOURCE_OPTIONS} onChange={(v) => setF({ source: v })} placeholder="All" />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Payment Method</span>
-                                <SelectBox
-                                    value={filters.method}
-                                    options={methodOptions}
-                                    onChange={(v) => setF({ method: v, account: '' })}
-                                    placeholder="All"
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Account</span>
-                                <ComboBox
-                                    value={filters.account}
-                                    placeholder="Search or select account..."
-                                    options={matchOpts(accountOptions, filters.account)}
-                                    emptyText="No account found"
-                                    onType={(v) => setF({ account: v })}
-                                    onPick={(o) => setF({ account: o.raw })}
-                                    onClear={() => setF({ account: '' })}
-                                />
-                            </div>
-                            <div>
-                                <span className={labelCls}>Due Status</span>
-                                <SelectBox value={filters.dueStatus} options={DUE_OPTIONS} onChange={(v) => setF({ dueStatus: v })} placeholder="All" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 space-y-2 sm:space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
-                        <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
-                            <span className="sm:hidden">Ledger</span>
-                            <span className="hidden sm:inline">Company Ledger</span>
-                        </h2>
-                        <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
-                            {filteredRows.length} of {rows.length}
-                        </span>
-                        <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
-                            <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
-                                {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
-                            </span>
-                            <span className={`${chip} bg-indigo-50 text-indigo-700`}>
-                                <span className="sm:hidden">Payable: </span>
-                                <span className="hidden sm:inline">Payable: </span>
-                                ৳{fmt(summaryPayable)}
-                            </span>
-                            <span className={`${chip} bg-sky-50 text-sky-700`}>
-                                <span className="sm:hidden">Recv.ble: </span>
-                                <span className="hidden sm:inline">Receivable: </span>
-                                ৳{fmt(summaryReceivable)}
-                            </span>
-                            <span className={`${chip} bg-emerald-50 text-emerald-700`}>
-                                Paid: ৳{fmt(summaryPaid)}
-                            </span>
-                            <span className={`${chip} bg-teal-50 text-teal-700`}>
-                                Receive: ৳{fmt(summaryReceived)}
-                            </span>
-                            <span className={`${chip} bg-rose-50 text-rose-700`}>
-                                Pay: ৳{fmt(summaryPay)}
-                            </span>
-                            <span className={`${chip} bg-cyan-50 text-cyan-700`}>
-                                Get: ৳{fmt(summaryGet)}
-                            </span>
-                        </div>
-                        {isSelectionMode && (
-                            <button
-                                type="button"
-                                onClick={() => setSelectedIds([])}
-                                className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                            >
-                                Clear Selection ({selectedRows.length})
-                            </button>
-                        )}
-                    </div>
-
-                    {loading ? (
-                        <div className="space-y-3">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                                <div key={i} className="h-20 rounded-xl bg-slate-100 animate-pulse" />
-                            ))}
-                        </div>
-                    ) : filteredRows.length === 0 ? (
-                        <div className="text-center py-16 text-slate-400 text-sm">No payments found!</div>
-                    ) : (
-                        <>
-                            {/* Mobile cards */}
-                            <div className="md:hidden space-y-1.5">
-                                <label className="flex items-center gap-2 px-2 py-1 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
-                                    <input
-                                        type="checkbox"
-                                        checked={isAllSelected}
-                                        onChange={handleSelectAll}
-                                        className="w-4 h-4 accent-brand-600 cursor-pointer"
+                    {hasCompany && (
+                        <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                                <div>
+                                    <span className={labelCls}>Start Date</span>
+                                    <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>End Date</span>
+                                    <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Invoice Number</span>
+                                    <ComboBox
+                                        value={filters.invoiceNo}
+                                        placeholder="Search or select invoice..."
+                                        options={matchOpts(invoiceOptions, filters.invoiceNo)}
+                                        emptyText="No invoice found"
+                                        onType={(v) => setFilter('invoiceNo', v)}
+                                        onPick={(o) => setFilter('invoiceNo', o.value)}
+                                        onClear={() => setFilter('invoiceNo', '')}
                                     />
-                                    Select all on this page
-                                </label>
-
-                                {current.map((r) => {
-                                    const checked = selectedIds.includes(r.rowId);
-                                    return (
-                                        <div
-                                            key={r.rowId}
-                                            className={`relative rounded-xl border pl-3 pr-2 py-2 shadow-sm ${checked ? 'border-brand-300 bg-brand-50/40' : 'border-slate-200 bg-white'}`}
-                                        >
-                                            <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${SOURCE_BAR[r.source] || 'bg-slate-400'}`} />
-                                            <div className="flex items-start gap-2">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={checked}
-                                                    onChange={() => handleSelectRow(r.rowId)}
-                                                    aria-label="Select"
-                                                    className="w-4 h-4 mt-0.5 accent-brand-600 cursor-pointer shrink-0"
-                                                />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="font-bold text-[13px] text-slate-800 truncate leading-tight min-w-0">{r.company || 'N/A'}</p>
-                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-slate-500 leading-tight">
-                                                        {r.phone && <span className="whitespace-nowrap">📞 {r.phone}</span>}
-                                                        <span className="whitespace-nowrap">
-                                                            <span className="uppercase text-slate-400 font-bold">Date: </span>
-                                                            {fmtDateOnly(r.payDate) || 'N/A'}
-                                                        </span>
-                                                    </div>
-                                                    {r.editedAt && (
-                                                        <p className="text-[10px] text-amber-600 font-semibold leading-tight mt-0.5">
-                                                            Edited: {fmtDateTime(r.editedAt)}
-                                                        </p>
-                                                    )}
-                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                                        {invoiceBtn(r, 'inline-block bg-brand-50 text-brand-700 px-1.5 py-px rounded-full text-[9.5px] font-bold leading-tight cursor-pointer')}
-                                                        <SourcePill source={r.source} />
-                                                    </div>
-                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 leading-tight">
-                                                        <span className="whitespace-nowrap font-semibold">
-                                                            <span className="uppercase text-slate-400 font-bold">Method: </span>
-                                                            {r.method || 'N/A'}
-                                                        </span>
-                                                        {r.account && (
-                                                            <span className="whitespace-nowrap">
-                                                                <span className="uppercase text-slate-400 font-bold">Account: </span>
-                                                                {r.account}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <div className="shrink-0 flex flex-col gap-0.5 min-w-[100px]">
-                                                    <MiniAmt label="Payable" value={r.payable} cls="text-indigo-600" />
-                                                    <MiniAmt label="Receivable" value={r.receivable} cls="text-sky-600" />
-                                                    <MiniAmt label="Paid" value={r.paid} cls="text-emerald-600" />
-                                                    <MiniAmt label="Receive" value={r.received} cls="text-teal-600" />
-                                                    <MiniAmt label="Pay" value={r.pay} cls="text-rose-600" always />
-                                                    <MiniAmt label="Get" value={r.get} cls="text-sky-600" always />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Type</span>
+                                    <SelectBox value={filters.type} options={TYPE_OPTIONS} onChange={(v) => setFilter('type', v)} placeholder="All" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Account</span>
+                                    <SelectBox value={filters.accountMethod} options={ACCOUNT_OPTIONS} onChange={(v) => setFilter('accountMethod', v)} placeholder="All" />
+                                </div>
+                                <div>
+                                    <span className={labelCls}>Status</span>
+                                    <SelectBox value={filters.status} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} placeholder="All" />
+                                </div>
                             </div>
-
-                            {/* Desktop table */}
-                            <div className="hidden md:block overflow-hidden rounded-xl border border-slate-200">
-                                <table className="w-full table-auto text-left text-[11px] xl:text-xs [&_th]:!px-1 [&_td]:!px-1 [&_th]:!whitespace-normal [&_td]:!whitespace-normal [&_th:nth-child(n+9)]:!px-3 [&_td:nth-child(n+9)]:!px-3">
-                                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
-                                        <tr>
-                                            <th className="px-1 py-3 w-6 text-center">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={isAllSelected}
-                                                    onChange={handleSelectAll}
-                                                    aria-label="Select all"
-                                                    className="w-4 h-4 accent-brand-600 cursor-pointer"
-                                                />
-                                            </th>
-                                            <th className="px-1 py-3 w-5">#</th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Invoice</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Source</th>
-                                            <th className="px-3 py-3">Method</th>
-                                            <th className="px-3 py-3">Account</th>
-                                            <th className="px-3 py-3 text-right w-[8%]">Payable</th>
-                                            <th className="px-3 py-3 text-right w-[8%]">Receivable</th>
-                                            <th className="px-3 py-3 text-right w-[8%]">Paid</th>
-                                            <th className="px-3 py-3 text-right w-[8%]">Receive</th>
-                                            <th className="px-3 py-3 text-right w-[7%]">Pay</th>
-                                            <th className="px-3 py-3 text-right w-[7%]">Get</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                                        {current.map((r, i) => {
-                                            const checked = selectedIds.includes(r.rowId);
-                                            return (
-                                                <tr key={r.rowId} className={`align-top ${checked ? 'bg-brand-50/50' : 'hover:bg-slate-50'}`}>
-                                                    <td className="px-3 py-3 text-center">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={checked}
-                                                            onChange={() => handleSelectRow(r.rowId)}
-                                                            aria-label="Select"
-                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
-                                                        />
-                                                    </td>
-                                                    <td className="px-3 py-3 text-slate-400">{start + i + 1}</td>
-                                                    <td className="px-3 py-3 text-xs text-slate-600">
-                                                        <div className="font-medium">{fmtDateOnly(r.payDate) || 'N/A'}</div>
-                                                        {r.editedAt && (
-                                                            <div className="text-[11px] text-amber-600 font-semibold mt-0.5">
-                                                                Edited: {fmtDateTime(r.editedAt)}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-3 py-3 break-all">
-                                                        {invoiceBtn(
-                                                            r,
-                                                            r.nav
-                                                                ? 'font-mono text-[11px] font-semibold text-brand-700 hover:underline cursor-pointer'
-                                                                : 'font-mono text-[11px] font-semibold text-slate-600'
-                                                        )}
-                                                    </td>
-                                                    <td className="px-3 py-3">
-                                                        <div className="font-bold text-slate-800">{r.company || 'N/A'}</div>
-                                                        {r.phone && <div className="text-[11px] text-slate-400 mt-0.5">📞 {r.phone}</div>}
-                                                    </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap">
-                                                        <SourcePill source={r.source} />
-                                                    </td>
-                                                    <td className="px-3 py-3 font-semibold text-slate-700">{r.method || 'N/A'}</td>
-                                                    <td className="px-3 py-3 text-slate-600">
-                                                        {(() => {
-                                                            const acc = r.account || '';
-                                                            const idx = acc.indexOf(' - ');
-                                                            if (idx === -1) return acc || 'N/A';
-                                                            return (
-                                                                <>
-                                                                    <div>{acc.slice(0, idx)} -</div>
-                                                                    <div>{acc.slice(idx + 3)}</div>
-                                                                </>
-                                                            );
-                                                        })()}
-                                                    </td>
-                                                    <td className="px-3 py-3 text-right whitespace-nowrap font-semibold">
-                                                        <Amt v={r.payable} cls="text-indigo-600" />
-                                                    </td>
-                                                    <td className="px-3 py-3 text-right whitespace-nowrap font-semibold">
-                                                        <Amt v={r.receivable} cls="text-sky-600" />
-                                                    </td>
-                                                    <td className="px-3 py-3 text-right whitespace-nowrap font-bold">
-                                                        <Amt v={r.paid} cls="text-emerald-600" />
-                                                    </td>
-                                                    <td className="px-3 py-3 text-right whitespace-nowrap font-bold">
-                                                        <Amt v={r.received} cls="text-teal-600" />
-                                                    </td>
-                                                    <td className={`px-3 py-3 text-right font-extrabold ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
-                                                        ৳{fmt(r.pay)}
-                                                    </td>
-                                                    <td className={`px-3 py-3 text-right font-extrabold ${r.get > 0 ? 'text-sky-600' : 'text-slate-400'}`}>
-                                                        ৳{fmt(r.get)}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <div className="px-1 py-1">
-                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
-                            </div>
-                        </>
+                        </div>
                     )}
                 </div>
+
+                {!hasCompany ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 text-center py-16 text-slate-400 text-sm">
+                        Select a company to see the ledger
+                    </div>
+                ) : (
+                    <>
+
+                        {/* List */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-3 space-y-2 sm:space-y-3">
+                            <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1.5 sm:p-0">
+                                <h2 className="text-base font-semibold text-slate-800 whitespace-nowrap">
+                                    <span className="sm:hidden">Ledger</span>
+                                    <span className="hidden sm:inline">Company Ledger</span>
+                                </h2>
+                                <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                                    {filteredRows.length} of {allRows.length}
+                                </span>
+                                <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
+                                    <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
+                                        {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
+                                    </span>
+                                    <span className={`${chip} bg-amber-50 text-amber-700`}>
+                                        <span className="sm:hidden">Debit: </span>
+                                        <span className="hidden sm:inline">Total Debit: </span>
+                                        {sDebit < 0 ? '-' : ''}৳{fmt(Math.abs(sDebit))}
+                                    </span>
+                                    <span className={`${chip} bg-emerald-50 text-emerald-700`}>
+                                        <span className="sm:hidden">Credit: </span>
+                                        <span className="hidden sm:inline">Total Credit: </span>
+                                        {sCredit < 0 ? '-' : ''}৳{fmt(Math.abs(sCredit))}
+                                    </span>
+                                    <span className={`${chip} bg-sky-50 text-sky-700`}>
+                                        <span className="sm:hidden">Get: </span>
+                                        <span className="hidden sm:inline">Get Amount: </span>
+                                        ৳{fmt(sGet)}
+                                    </span>
+                                    <span className={`${chip} bg-rose-50 text-rose-700`}>
+                                        <span className="sm:hidden">Pay: </span>
+                                        <span className="hidden sm:inline">Pay Amount: </span>
+                                        ৳{fmt(sPay)}
+                                    </span>
+                                </div>
+                                {isSelectionMode && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedIds([])}
+                                        className="ml-auto lg:order-last h-7 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                                    >
+                                        Clear Selection ({selectedRows.length})
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setReversed((v) => !v);
+                                        setCurrentPage(1);
+                                    }}
+                                    title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                    aria-label="Reverse order"
+                                    className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                                >
+                                    {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                    <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                                </button>
+                            </div>
+
+                            {loading ? (
+                                <div className="space-y-3">
+                                    {Array.from({ length: 5 }).map((_, i) => (
+                                        <div key={i} className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                                    ))}
+                                </div>
+                            ) : filteredRows.length === 0 ? (
+                                <div className="text-center py-16 text-slate-400 text-sm">No records found!</div>
+                            ) : (
+                                <>
+                                    <div className="block overflow-x-auto rounded-xl border border-slate-200">
+                                        <table className="w-full text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2.5">
+                                            <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
+                                                <tr>
+                                                    <th className="px-3 py-3 w-10 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isAllSelected}
+                                                            onChange={handleSelectAll}
+                                                            aria-label="Select all"
+                                                            className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                        />
+                                                    </th>
+                                                    <th className="px-3 py-3 hidden md:table-cell">#</th>
+                                                    <th className="px-3 py-3">Date</th>
+                                                    <th className="px-3 py-3">Invoice</th>
+                                                    <th className="px-3 py-3">Type</th>
+                                                    <th className="px-3 py-3">Account</th>
+                                                    <th className="px-3 py-3 text-right">Debit</th>
+                                                    <th className="px-3 py-3 text-right">Credit</th>
+                                                    <th className="px-3 py-3 text-right">Pay</th>
+                                                    <th className="px-3 py-3 text-right">Get</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100 text-slate-700">
+                                                {current.map((r, i) => (
+                                                    <tr key={r.key} className={selectedIds.includes(r.key) ? 'bg-brand-50/50' : 'hover:bg-slate-50'}>
+                                                        <td className="px-3 py-3 text-center">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={selectedIds.includes(r.key)}
+                                                                onChange={() => handleSelectRow(r.key)}
+                                                                aria-label="Select row"
+                                                                className="w-4 h-4 accent-brand-600 cursor-pointer"
+                                                            />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
+                                                        <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">
+                                                            {r.dateLabel || showDate(r.dateRaw)}
+                                                        </td>
+                                                        <td className="px-3 py-3 whitespace-nowrap">
+                                                            {r.nav && r.invoiceNo ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => goInvoice(r)}
+                                                                    className="inline-block bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded-md text-xs font-semibold hover:underline cursor-pointer"
+                                                                >
+                                                                    {r.invoiceNo}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-xs font-semibold text-slate-600">
+                                                                    {r.invoiceNo || <span className="text-slate-300">—</span>}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-3 whitespace-nowrap">
+                                                            <TypePill type={r.type} />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-xs text-slate-600">
+                                                            {r.method && (
+                                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${ACCOUNT_TONE[r.method] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                                                                    {r.method === 'Purchase Adjustment' ? 'Adjustment' : r.method}
+                                                                </span>
+                                                            )}
+                                                            <div className={`whitespace-pre-line ${r.method ? 'mt-1' : ''}`}>{r.account}</div>
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.debit} tone="text-amber-600" />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.credit} tone="text-emerald-600" />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.pay} tone="text-rose-600" />
+                                                        </td>
+                                                        <td className="px-3 py-3 text-right">
+                                                            <Amt value={r.get} tone="text-sky-600" />
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <div className="px-1 py-1">
+                                        <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     );

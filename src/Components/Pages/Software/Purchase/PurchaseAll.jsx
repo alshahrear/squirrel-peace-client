@@ -1,11 +1,10 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaPlusCircle, FaFileInvoice, FaUndoAlt, FaLayerGroup, FaMoneyBillWave } from 'react-icons/fa';
+import { FaFileInvoice, FaUndoAlt, FaLayerGroup, FaMoneyBillWave } from 'react-icons/fa';
 import { useClientAuth } from '../../../../hooks/ClientAuthContext';
 import { canAccessPath } from '../../../../hooks/permissionConfig';
 
 const TABS = [
-    { key: 'add', path: '/add-purchase', label: 'Add Purchase', icon: FaPlusCircle },
     { key: 'purchase', path: '/purchase', label: 'Purchase', icon: FaFileInvoice },
     { key: 'return', path: '/purchase-return', label: 'Purchase Return', icon: FaUndoAlt },
     { key: 'bulk', path: '/purchase-bulk-return', label: 'Purchase Bulk Return', icon: FaLayerGroup },

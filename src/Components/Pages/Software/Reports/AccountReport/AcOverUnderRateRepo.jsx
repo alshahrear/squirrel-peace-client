@@ -1175,12 +1175,13 @@ const AcOverUnderRateRepo = () => {
                                                             <span className="truncate">{r.company}</span>
                                                         </p>
                                                     )}
-                                                    {!r.directSales && (r.sr || r.route) && (
+                                                    {(r.createdBy || r.sr || r.createdByRole || r.route) && (
                                                         <p className="text-[10px] text-slate-500 leading-tight truncate">
-                                                            {r.sr && (
+                                                            {(r.createdBy || r.sr || r.createdByRole) && (
                                                                 <>
-                                                                    <span className="uppercase text-slate-400 font-bold">SR: </span>
-                                                                    {r.sr}
+                                                                    <span className="uppercase text-slate-400 font-bold">By: </span>
+                                                                    {r.createdBy || r.sr || 'Super Admin'}
+                                                                    {r.createdByRole ? ` (${r.createdByRole})` : ''}
                                                                 </>
                                                             )}
                                                             {r.route && (
@@ -1252,7 +1253,7 @@ const AcOverUnderRateRepo = () => {
                                             <th className="px-3 py-3">Date</th>
                                             <th className="px-3 py-3">Product</th>
                                             <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">SR / Route</th>
+                                            <th className="px-3 py-3">Created By / Route</th>
                                             <th className="px-3 py-3">Status</th>
                                             <th className="px-3 py-3 text-center">Qty</th>
                                             <th className="px-3 py-3 text-center">Total Qty</th>
@@ -1300,20 +1301,43 @@ const AcOverUnderRateRepo = () => {
                                                     </div>
                                                     <p className="text-[11px] text-slate-400 mt-0.5">{r.customer}{r.customerPhone ? ` (${r.customerPhone})` : ''}</p>
                                                 </td>
-                                                <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">{r.company || <NA />}</td>
-                                                <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                    {r.directSales ? (
-                                                        <NA />
-                                                    ) : (
-                                                        <div className="space-y-0.5">
-                                                            <p className="flex items-center gap-1">
-                                                                <FiUser className="w-3 h-3 text-slate-400" /> {r.sr || <NA />}
-                                                            </p>
-                                                            <p className="flex items-center gap-1">
-                                                                <FiNavigation className="w-3 h-3 text-slate-400" /> {r.route || <NA />}
-                                                            </p>
-                                                        </div>
+                                                <td className="px-3 py-3 whitespace-nowrap">
+                                                    <p className="text-xs font-semibold text-slate-700">{r.company || <NA />}</p>
+                                                    {r.company && getCompanyPhone(r.company) && (
+                                                        <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                                                            <FiPhone className="w-3 h-3" /> {getCompanyPhone(r.company)}
+                                                        </p>
                                                     )}
+                                                </td>
+                                                <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
+                                                    {(() => {
+                                                        const creatorName = r.createdBy || r.sr || 'Super Admin';
+                                                        const creatorRole = r.createdByRole || (r.createdBy || r.sr ? '' : 'Super Admin');
+                                                        const creatorPhone =
+                                                            users.find((u) => r.createdById && String(u._id) === String(r.createdById))?.phone ||
+                                                            users.find((u) => r.srId && String(u._id) === String(r.srId))?.phone ||
+                                                            '';
+                                                        return (
+                                                            <div className="space-y-0.5">
+                                                                <p className="flex items-center gap-1 font-semibold text-slate-700">
+                                                                    <FiUser className="w-3 h-3 text-slate-400" /> {creatorName}
+                                                                </p>
+                                                                {creatorRole && (
+                                                                    <p className="text-[11px] font-semibold text-violet-600">({creatorRole})</p>
+                                                                )}
+                                                                {creatorPhone && (
+                                                                    <p className="flex items-center gap-1 text-[11px] text-slate-400">
+                                                                        <FiPhone className="w-3 h-3" /> {creatorPhone}
+                                                                    </p>
+                                                                )}
+                                                                {r.route && (
+                                                                    <p className="flex items-center gap-1 text-[11px] font-semibold text-sky-600">
+                                                                        <FiNavigation className="w-3 h-3" /> {r.route}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </td>
                                                 <td className="px-3 py-3 whitespace-nowrap">
                                                     <StatusPill status={r.status} />

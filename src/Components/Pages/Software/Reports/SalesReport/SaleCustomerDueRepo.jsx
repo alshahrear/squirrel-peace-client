@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUsers, FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
 import { FiPhone, FiMapPin } from 'react-icons/fi';
-import { calcCustomerBalance } from '../../../Software/Contact/Customer/CustomerAccountAc';
+import { calcCustomerBalance, calcCustomerDebitCredit } from '../../../Software/Contact/Customer/CustomerAccountAc';
 import { inputCls, labelCls, Pager, ComboBox } from '../../../Software/Product/ProductUi';
 
 const API = 'http://localhost:5000';
@@ -221,7 +221,15 @@ const SaleCustomerDueRepo = () => {
                         null,
                         c.contactNumber || ''
                     );
+                    const dc = calcCustomerDebitCredit(
+                        { sales, bulkReturns, damageReturns, duePayments, customers: [c] },
+                        c.businessName,
+                        null,
+                        c.contactNumber || ''
+                    );
                     return {
+                        debit: dc.debit,
+                        credit: dc.credit,
                         key: c._id,
                         customer: c.businessName || '',
                         phone: c.contactNumber || '',
@@ -275,6 +283,8 @@ const SaleCustomerDueRepo = () => {
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
     const sPay = r2(summaryRows.reduce((s, r) => s + r.pay, 0));
     const sGet = r2(summaryRows.reduce((s, r) => s + r.get, 0));
+    const sDebit = r2(summaryRows.reduce((s, r) => s + r.debit, 0));
+    const sCredit = r2(summaryRows.reduce((s, r) => s + r.credit, 0));
 
     return (
         <div className="min-h-screen p-2 sm:p-3 md:p-4">
@@ -443,6 +453,16 @@ const SaleCustomerDueRepo = () => {
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Customers'}: {summaryRows.length}
                             </span>
+                            <span className={`${chip} bg-amber-50 text-amber-700`}>
+                                <span className="sm:hidden">Debit: </span>
+                                <span className="hidden sm:inline">Total Debit: </span>
+                                ৳{fmt(sDebit)}
+                            </span>
+                            <span className={`${chip} bg-emerald-50 text-emerald-700`}>
+                                <span className="sm:hidden">Credit: </span>
+                                <span className="hidden sm:inline">Total Credit: </span>
+                                ৳{fmt(sCredit)}
+                            </span>
                             <span className={`${chip} bg-rose-50 text-rose-700`}>
                                 <span className="sm:hidden">Pay: </span>
                                 <span className="hidden sm:inline">Pay Amount: </span>
@@ -537,8 +557,10 @@ const SaleCustomerDueRepo = () => {
                                             <th className="px-3 py-3">Customer</th>
                                             <th className="px-3 py-3">Phone</th>
                                             <th className="px-3 py-3">Address</th>
-                                            <th className="px-3 py-3 text-right">Pay Amount</th>
-                                            <th className="px-3 py-3 text-right">Get Amount</th>
+                                            <th className="px-3 py-3 text-right">Debit</th>
+                                            <th className="px-3 py-3 text-right">Credit</th>
+                                            <th className="px-3 py-3 text-right">Pay</th>
+                                            <th className="px-3 py-3 text-right">Get</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -570,6 +592,12 @@ const SaleCustomerDueRepo = () => {
                                                     ) : (
                                                         <NA />
                                                     )}
+                                                </td>
+                                                <td className="px-3 py-3 text-right font-extrabold whitespace-nowrap text-amber-600">
+                                                    ৳{fmt(r.debit)}
+                                                </td>
+                                                <td className="px-3 py-3 text-right font-extrabold whitespace-nowrap text-emerald-600">
+                                                    ৳{fmt(r.credit)}
                                                 </td>
                                                 <td className={`px-3 py-3 text-right font-extrabold whitespace-nowrap ${r.pay > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
                                                     ৳{fmt(r.pay)}

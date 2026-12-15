@@ -574,10 +574,10 @@ export const SummarySection = ({ c }) => {
                 <SumRow
                     label={
                         prevBalance.type === 'Due'
-                            ? 'Previous Due'
+                            ? 'Previous Pay'
                             : prevBalance.type === 'Get'
                                 ? 'Previous Get'
-                                : 'Previous Due / Get'
+                                : 'Previous Pay / Get'
                     }
                     tone={prevBalance.type === 'Due' ? 'text-rose-600' : prevBalance.type === 'Get' ? 'text-sky-600' : 'text-slate-500'}
                 >
@@ -600,7 +600,7 @@ export const SummarySection = ({ c }) => {
                         <input
                             type="text"
                             readOnly
-                            value={purchaseFormData.company ? 'No Previous Due or Get' : 'Select a company first'}
+                            value={purchaseFormData.company ? 'No Previous Pay or Get' : 'Select a company first'}
                             className={`${RO} !text-slate-500`}
                         />
                     )}
