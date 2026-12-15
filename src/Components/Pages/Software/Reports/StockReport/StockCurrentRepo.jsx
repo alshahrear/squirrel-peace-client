@@ -1,7 +1,23 @@
 // StockCurrentRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxes } from 'react-icons/fa';
-import { inputCls, labelCls, Pager, ComboBox } from '../../Product/ProductUi';
+import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../Product/ProductUi';
+
+const parseToLocalDate = (dateStr) => {
+    if (!dateStr) return null;
+    const datePart = String(dateStr).split(',')[0].trim();
+    if (datePart.includes('/')) {
+        const [d, m, y] = datePart.split('/');
+        if (!d || !m || !y) return null;
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
+        const [y, m, d] = datePart.slice(0, 10).split('-');
+        return new Date(Number(y), Number(m) - 1, Number(d));
+    }
+    const parsed = new Date(datePart);
+    return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+};
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -43,7 +59,7 @@ const getValue = (b) => {
     return getCost(b) * (Number(b.availPaidQty) || 0);
 };
 
-const EMPTY_FILTERS = { product: '', company: '', companyContact: '' };
+const EMPTY_FILTERS = { product: '', company: '', companyContact: '', asOfDate: '' };
 
 // 0 hole bad dibe: "2 Box", "2 Box 5 Pcs"
 const QtyBlock = ({ label, total, info, tone = 'orange', showLabel = true }) => {
@@ -188,15 +204,22 @@ const StockCurrentRepo = () => {
         setSelectedKeys([]);
         setCurrentPage(1);
     };
-    const activeCount = [filters.product, filters.company].filter(Boolean).length;
+    const activeCount = [filters.product, filters.company, filters.asOfDate].filter(Boolean).length;
 
     // ===== Batch wise available qty =====
     const stockRows = useMemo(() => {
         const purchaseMap = new Map(purchases.map((p) => [String(p._id), p]));
 
-        const buildMap = (list, signFn) => {
+        const asOf = filters.asOfDate ? parseToLocalDate(filters.asOfDate) : null;
+        const ok = (v) => {
+            if (!asOf) return true;
+            const d = parseToLocalDate(v);
+            return !d || d <= asOf;
+        };
+
+        const buildMap = (list, signFn, dateFn) => {
             const map = new Map();
-            list.forEach((r) =>
+            list.filter((r) => ok(dateFn(r))).forEach((r) =>
                 (r.stockAllocations || []).forEach((a) => {
                     const k = String(a.batchId);
                     const cur = map.get(k) || { paid: 0, free: 0 };
@@ -207,29 +230,65 @@ const StockCurrentRepo = () => {
             return map;
         };
 
-        const bulkMap = buildMap(bulkReturns, () => 1);
-        const sbMap = buildMap(salesBulkReturns, () => 1);
-        const dmgMap = buildMap(damages, () => 1);
-        const adjMap = buildMap(adjustments, (a) => (a.direction === 'out' ? 1 : -1));
+        const bulkMap = buildMap(bulkReturns, () => 1, (r) => r.returnDate || r.createdAt);
+        const sbMap = buildMap(salesBulkReturns, () => 1, (r) => r.returnDate || r.createdAt);
+        const dmgMap = buildMap(damages, () => 1, (d) => d.damageDate || d.createdAt);
+        const adjMap = buildMap(adjustments, (a) => (a.direction === 'out' ? 1 : -1), (a) => a.adjustmentDate || a.createdAt);
 
         const soldMap = new Map();
-        sales.forEach((s) =>
-            (s.stockAllocations || []).forEach((a) => {
+        sales.forEach((s) => {
+            if (asOf && !ok(s.deliveryDate || s.deliveredAt || s.orderDate || s.createdAt)) return;
+            const allocs = (s.stockAllocations || []).map((a) => ({ ...a, returned: Number(a.returned) || 0 }));
+            if (asOf) {
+                // ওই date পর্যন্ত হওয়া customer return দিয়ে returned নতুন করে হিসাব
+                allocs.forEach((a) => { a.returned = 0; });
+                const rm = new Map();
+                const addR = (pid, kind, q) => {
+                    const key = `${pid}|${kind}`;
+                    rm.set(key, (rm.get(key) || 0) + q);
+                };
+                (s.returnHistory || [])
+                    .filter((r) => ok(r.returnDate || r.date || r.createdAt))
+                    .forEach((r) => {
+                        (r.items || []).forEach((it) => {
+                            addR(it.productId, 'main', Number(it.returnTotalQty) || 0);
+                            addR(it.productId, 'free', Number(it.returnFreeTotalQty ?? it.returnFreeQty) || 0);
+                        });
+                        (r.freeItems || []).forEach((it) => addR(it.productId, 'others', Number(it.returnTotalQty) || 0));
+                    });
+                rm.forEach((q, key) => {
+                    const i = key.lastIndexOf('|');
+                    const pid = key.slice(0, i);
+                    const kind = key.slice(i + 1);
+                    let rem = q;
+                    allocs
+                        .filter((a) => String(a.productId) === pid && (a.kind || 'main') === kind)
+                        .reverse()
+                        .forEach((a) => {
+                            if (rem <= 0) return;
+                            const t = Math.min((Number(a.qty) || 0) - a.returned, rem);
+                            if (t <= 0) return;
+                            a.returned += t;
+                            rem -= t;
+                        });
+                });
+            }
+            allocs.forEach((a) => {
                 const k = String(a.batchId);
                 const cur = soldMap.get(k) || { paid: 0, free: 0 };
-                const net = Math.max((Number(a.qty) || 0) - (Number(a.returned) || 0), 0);
+                const net = Math.max((Number(a.qty) || 0) - a.returned, 0);
                 const pool = a.pool || ((a.kind || 'main') === 'main' ? 'paid' : 'free');
                 cur[pool] += net;
                 soldMap.set(k, cur);
-            })
-        );
+            });
+        });
 
-        return batches.map((b) => {
+        return batches.filter((b) => ok(b.receiveDate || b.purchaseDate || b.createdAt)).map((b) => {
             const purchase = purchaseMap.get(String(b.purchaseId));
             let retPaid = 0;
             let retFree = 0;
 
-            (purchase?.returnHistory || []).forEach((ret) => {
+            (purchase?.returnHistory || []).filter((ret) => ok(ret.returnDate || ret.date || ret.createdAt)).forEach((ret) => {
                 if (b.isFreeProduct) {
                     (ret.freeItems || []).forEach((it) => {
                         if (it.productId === b.productId) retFree += Number(it.returnTotalQty) || 0;
@@ -281,7 +340,7 @@ const StockCurrentRepo = () => {
                 availFreeQty: availFree,
             };
         });
-    }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]);
+    }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments, filters.asOfDate]);
 
     // Product name + company onujayi unique row
     const products = useMemo(() => {
@@ -371,7 +430,22 @@ const StockCurrentRepo = () => {
                             <FaBoxes size={15} />
                         </span>
                         <div className="min-w-0">
-                            <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Current Stock Report</h1>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Current Stock Report</h1>
+                                {filters.asOfDate ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] sm:text-[11px] font-bold whitespace-nowrap">
+                                        As of {filters.asOfDate}
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 text-[10px] sm:text-[11px] font-bold">
+                                        <span className="relative flex h-1.5 w-1.5">
+                                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                            <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                                        </span>
+                                        Live
+                                    </span>
+                                )}
+                            </div>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
                                 Batch এর হিসাব অনুযায়ী প্রতিটি product এর বর্তমান stock
                             </p>
@@ -414,6 +488,15 @@ const StockCurrentRepo = () => {
                     </div>
 
                     <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3 mt-4 pt-4 border-t border-slate-100`}>
+                        <div>
+                            <span className={labelCls}>Stock As Of Date</span>
+                            <DateInput
+                                name="asOfDate"
+                                value={filters.asOfDate}
+                                onChange={(e) => setF({ asOfDate: e.target.value })}
+                                placeholder="Select date"
+                            />
+                        </div>
                         <div>
                             <span className={labelCls}>Product</span>
                             <ComboBox

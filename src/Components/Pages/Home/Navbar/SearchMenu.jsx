@@ -68,15 +68,28 @@ const tokenMatch = (tok, words) => {
     );
 };
 
-const fuzzyMatch = (item, query) => {
+const fuzzyScore = (item, query) => {
     const words = `${item.label} ${item.group}`
         .toLowerCase()
         .split(/[^a-z0-9]+/)
         .filter(Boolean);
     const tokens = query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-    if (tokens.length === 0) return false;
-    if (tokens.every((t) => tokenMatch(t, words))) return true;
-    return false;
+    if (tokens.length === 0) return 0;
+    const joined = norm(item.label);
+    const full = norm(`${item.label} ${item.group}`);
+    const qn = norm(query);
+    if (!qn) return 0;
+    if (joined === qn) return 100;
+    if (joined.startsWith(qn)) return 90;
+    if (joined.includes(qn)) return 80;
+    if (tokens.every((t) => tokenMatch(t, words))) return 70;
+    if (full.includes(qn)) return 60;
+    // purret -> Purchase Return (space ছাড়া, অক্ষর বাদ দিয়ে লিখলেও)
+    if (qn.length >= 3 && qn[0] === joined[0] && isSubseq(qn, joined)) return 50;
+    // বানান ভুল (purchse retrn)
+    const tol = qn.length >= 8 ? 2 : qn.length >= 4 ? 1 : 0;
+    if (tol > 0 && (lev(qn, joined) <= tol || lev(qn, joined.slice(0, qn.length)) <= tol)) return 40;
+    return 0;
 };
 
 const SearchMenu = ({ clientUser, variant = "navbar", onSelect }) => {
@@ -92,7 +105,11 @@ const SearchMenu = ({ clientUser, variant = "navbar", onSelect }) => {
     const results = useMemo(() => {
         const t = q.trim().toLowerCase();
         if (!t) return items;
-        return items.filter((i) => fuzzyMatch(i, t));
+        return items
+            .map((i) => ({ i, s: fuzzyScore(i, t) }))
+            .filter((x) => x.s > 0)
+            .sort((a, b) => b.s - a.s)
+            .map((x) => x.i);
     }, [items, q]);
 
     const sections = useMemo(() => {

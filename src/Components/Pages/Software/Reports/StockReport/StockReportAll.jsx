@@ -1,12 +1,13 @@
 // StockReportAll.jsx
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FaBoxes, FaExclamationTriangle } from 'react-icons/fa';
+import { FaBoxes, FaExclamationTriangle, FaBell } from 'react-icons/fa';
 import StockCurrentRepo from './StockCurrentRepo';
 import StockDamageDailyRepo from './StockDamageDailyRepo';
 import StockDamageSummeryRepo from './StockDamageSummeryRepo';
 import StockDamReturnRepo from './StockDamReturnRepo';
 import StockDamReturnSummeryRepo from './StockDamReturnSummeryRepo';
+import StockAlertRepo from './StockAlertRepo';
 import { useClientAuth } from '../../../../../hooks/ClientAuthContext';
 import { hasAction } from '../../../../../hooks/permissionConfig';
 
@@ -16,6 +17,7 @@ const ALL_TABS = [
     { key: 'damagesummery', label: 'Damage Summery', icon: FaExclamationTriangle, Comp: StockDamageSummeryRepo },
     { key: 'damreturn', label: 'Damage Return Repo', icon: FaExclamationTriangle, Comp: StockDamReturnRepo },
     { key: 'damreturnsummery', label: 'Damage Return Summery', icon: FaExclamationTriangle, Comp: StockDamReturnSummeryRepo },
+    { key: 'stockalert', label: 'Stock Alert', icon: FaBell, Comp: StockAlertRepo },
 ];
 
 const TAB_MODULE = {
@@ -24,6 +26,7 @@ const TAB_MODULE = {
     damagesummery: 'stock_report_damage_summery',
     damreturn: 'stock_report_dam_return',
     damreturnsummery: 'stock_report_dam_return_summery',
+    stockalert: 'stock_report_alert',
 };
 
 const MODULE_TAB = Object.fromEntries(Object.entries(TAB_MODULE).map(([t, m]) => [m, t]));

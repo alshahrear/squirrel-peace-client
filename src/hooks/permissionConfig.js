@@ -111,8 +111,8 @@ export const PERMISSION_GROUPS = [
     key: "report", label: "Report", subGroups: [
       { key: "sales", label: "Sales Report", from: 0, to: 11 },
       { key: "purchase", label: "Purchase Report", from: 11, to: 19 },
-      { key: "stock", label: "Stock Report", from: 19, to: 24 },
-      { key: "account", label: "Account Report", from: 24, to: 38 },
+      { key: "stock", label: "Stock Report", from: 19, to: 25 },
+      { key: "account", label: "Account Report", from: 25, to: 39 },
     ],
     modules: [
       { key: "sales_report_wholesales", label: "Wholesales Report", routes: ["/sales-report"] },
@@ -139,6 +139,7 @@ export const PERMISSION_GROUPS = [
       { key: "stock_report_damage_summery", label: "Damage Summery", routes: ["/stock-report"] },
       { key: "stock_report_dam_return", label: "Damage Return Repo", routes: ["/stock-report"] },
       { key: "stock_report_dam_return_summery", label: "Damage Return Summery", routes: ["/stock-report"] },
+      { key: "stock_report_alert", label: "Stock Alert", routes: ["/stock-report"] },
       { key: "account_report_daybook", label: "Day Book", routes: ["/account-report"] },
       { key: "account_report_cashbook", label: "Cash Book", routes: ["/account-report"] },
       { key: "account_report_mobile", label: "Mobile Banking", routes: ["/account-report"] },

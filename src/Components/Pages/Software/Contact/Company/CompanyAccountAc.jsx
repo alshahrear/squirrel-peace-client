@@ -204,6 +204,119 @@ export const calcCompanyBalance = (
     };
 };
 
+// Debit = company আমার কাছে মোট যত পাবে, Credit = আমি এ পর্যন্ত যত দিয়েছি / adjust হয়েছে
+// (Debit − Credit = Pay − Get, calcCompanyBalance এর সাথে একই নিয়মে)
+export const calcCompanyDebitCredit = (
+    { purchases = [], bulkReturns = [], damageReturns = [], duePayments = [], companies = [] },
+    company,
+    excludePurchaseId = null,
+    phone = ''
+) => {
+    if (!String(company || '').trim()) return { debit: 0, credit: 0 };
+    if (phone) {
+        const keep = (n, ph) =>
+            !sameCompany(n, company) || !String(ph || '').trim() || String(ph).trim() === String(phone).trim();
+        purchases = purchases.filter((p) => keep(p.company, p.phone));
+        bulkReturns = bulkReturns.filter((b) => keep(b.company, b.phone));
+        damageReturns = damageReturns.filter((d) => keep(d.company, d.phone));
+        duePayments = duePayments.filter((d) => keep(d.company, d.companyContact));
+        companies = companies.filter((c) => keep(c.businessName, c.contactNumber));
+    }
+    const same = (a) => sameCompany(a, company);
+    const isRecv = (p) => p.receiveStatus === 'Received' || p.receiveStatus === 'Yes';
+    const skip = (p) => excludePurchaseId && String(p._id) === String(excludePurchaseId);
+    let debit = 0;
+    let credit = 0;
+
+    // Opening balance
+    const info = companies.find((c) => same(c.businessName));
+    const openAmt = r2(num(info?.openingBalance));
+    const openType = String(info?.openingBalanceType || '').trim().toLowerCase();
+    if (openAmt > 0 && openType === 'pay') debit += openAmt;
+    if (openAmt > 0 && openType === 'get') credit += openAmt;
+
+    // Purchase
+    purchases.forEach((p) => {
+        if (skip(p)) return;
+        if (!same(p.company)) return;
+        if (p.paidAmount === undefined || p.paidAmount === null || p.paidAmount === '' || !p.paymentMethod) return;
+        const prev = num(p.previousBalanceAmount);
+        let payable = num(p.payableAmount);
+        if (p.previousBalanceType === 'Due') payable -= prev;
+        else if (p.previousBalanceType === 'Get') payable += prev;
+        const paid = num(p.paidAmount);
+        const recvd = isRecv(p);
+        if (num(p.payableAmount) < 0) {
+            debit += (recvd ? Math.max(payable, 0) : 0) + paid;
+            credit += Math.max(-payable, 0);
+        } else {
+            if (recvd) {
+                if (payable >= 0) debit += payable;
+                else credit += -payable;
+            }
+            credit += paid;
+        }
+    });
+
+    // Purchase return
+    purchases.forEach((order) => {
+        if (!same(order.company)) return;
+        (order.returnHistory || []).forEach((ret) => {
+            if ((ret.status || 'Approved') === 'Pending') return;
+            debit -= num(ret.totalReturnAmount);
+            credit -= ret.payment ? num(ret.payment.amount) : 0;
+        });
+    });
+
+    // Bulk return
+    bulkReturns.forEach((b) => {
+        if (!same(b.company)) return;
+        if (excludePurchaseId && b.fromPurchase === true && String(b.purchaseId) === String(excludePurchaseId)) return;
+        if (b.fromPurchase !== true && (b.status || 'Approved') === 'Pending') return;
+        const adj =
+            b.fromPurchase === true
+                ? num(purchases.find((p) => String(p._id) === String(b.purchaseId))?.returnAdjustmentAmount)
+                : 0;
+        if (adj > 0) {
+            // purchase bill এ আগেই adjust হয়েছে, তাই বাকিটুকুই Debit থেকে কমবে
+            debit -= Math.max(num(b.returnAmount) - adj, 0);
+        } else {
+            debit -= num(b.returnAmount);
+            credit -= b.payment ? num(b.payment.amount) : 0;
+        }
+    });
+
+    // Damage return (standalone)
+    damageReturns.forEach((d) => {
+        if (!same(d.company)) return;
+        if (d.status !== 'Approved') return;
+        debit -= num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items);
+        credit -= d.payment ? num(d.payment.amount) : 0;
+    });
+
+    // Damage return (from purchase)
+    purchases.forEach((p) => {
+        if (skip(p)) return;
+        if (!same(p.company)) return;
+        if (!isRecv(p)) return;
+        if (!(p.damageItems || []).length) return;
+        if (!(num(p.damageAdjustmentAmount) > 0 || p.damageStatus === 'Approved')) return;
+        // damage adjustment purchase bill এ আগেই কাটা, তাই বাকিটুকুই Debit থেকে কমবে
+        debit -= Math.max(sumItems(p.damageItems) - num(p.damageAdjustmentAmount), 0);
+    });
+
+    // Company due payment
+    duePayments.forEach((d) => {
+        if (!same(d.company)) return;
+        const amt = r2(num(d.amount));
+        const isGet = d.type === 'Get' || d.status === 'Get' || d.paymentAccount?.dueType === 'Get';
+        if (isGet) debit += amt;
+        else credit += amt;
+    });
+
+    return { debit: r2(debit), credit: r2(credit) };
+};
+
 const safeList = (url) =>
     fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
 
@@ -699,6 +812,12 @@ const CompanyAccountAc = () => {
         { purchases, bulkReturns, damageReturns, duePayments, companies: companyInfo ? [companyInfo] : companies },
         selectedCompany
     );
+    const finalDC = calcCompanyDebitCredit(
+        { purchases, bulkReturns, damageReturns, duePayments, companies: companyInfo ? [companyInfo] : companies },
+        selectedCompany
+    );
+    const finalDebit = finalDC.debit;
+    const finalCredit = finalDC.credit;
     const finalPay = finalBalance.net > 0 ? finalBalance.net : 0;
     const finalGet = finalBalance.net < 0 ? -finalBalance.net : 0;
 
@@ -954,7 +1073,31 @@ const CompanyAccountAc = () => {
                 ]}
             />
 
-            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+                <div className="rounded-xl p-3 sm:p-4 bg-gradient-to-br from-amber-500 to-yellow-500 text-white shadow-md">
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm font-bold">Debit</span>
+                        <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
+                            <FaBalanceScale size={10} />
+                        </span>
+                    </div>
+                    <div className="text-base sm:text-xl font-extrabold mt-1.5 whitespace-nowrap">৳ {fmt(finalDebit)}</div>
+                    <div className="text-[10px] sm:text-xs opacity-90 mt-0.5 truncate">
+                        {hasCompany ? 'Company total claim' : 'Select a company'}
+                    </div>
+                </div>
+                <div className="rounded-xl p-3 sm:p-4 bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-md">
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm font-bold">Credit</span>
+                        <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
+                            <FaMoneyBillWave size={10} />
+                        </span>
+                    </div>
+                    <div className="text-base sm:text-xl font-extrabold mt-1.5 whitespace-nowrap">৳ {fmt(finalCredit)}</div>
+                    <div className="text-[10px] sm:text-xs opacity-90 mt-0.5 truncate">
+                        {hasCompany ? 'Paid / adjusted so far' : 'Select a company'}
+                    </div>
+                </div>
                 <div className="rounded-xl p-3 sm:p-4 bg-gradient-to-br from-rose-500 to-orange-500 text-white shadow-md">
                     <div className="flex items-center justify-between">
                         <span className="text-xs sm:text-sm font-bold">Pay Amount</span>

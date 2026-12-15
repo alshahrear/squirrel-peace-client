@@ -140,11 +140,23 @@ const ExtraDropdown = ({ tags, compact = false }) => {
 };
 
 const renderPaid = (item) => {
-    if ((Number(item.payableAmount) || 0) <= 0) return <Pill tone="slate">No Bill</Pill>;
-    if (!isReceived(item) || !item.paidAmount) return <Pill tone="rose">Not Paid</Pill>;
+    const payable = Number(item.payableAmount) || 0;
+    const paid = Number(item.paidAmount) || 0;
+    const hasPaid = item.paidAmount !== undefined && item.paidAmount !== null && item.paidAmount !== '' && !!item.paymentMethod && paid > 0;
+    if (payable <= 0 && !hasPaid) return <Pill tone="slate">No Bill</Pill>;
+    if (!hasPaid) return <Pill tone="rose">Not Paid</Pill>;
+    // Receive এর আগে due ধরা হয় না, শুধু advance paid দেখাবে
+    if (!isReceived(item)) {
+        return (
+            <span className="inline-flex flex-col items-center leading-tight font-bold text-xs">
+                <span className="text-emerald-600">৳{paid}</span>
+                <span className="text-[10px] font-semibold text-amber-600">(Advance)</span>
+            </span>
+        );
+    }
     return (
         <span className="font-bold text-xs">
-            <span className="text-emerald-600">৳{item.paidAmount}</span>
+            <span className="text-emerald-600">৳{paid}</span>
             <span className="text-rose-600"> ({getDue(item)})</span>
         </span>
     );
