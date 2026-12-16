@@ -99,17 +99,17 @@ const ProfileCard = ({ clientUser, handleLogout, avatar }) => {
   return (
     <div
       tabIndex={0}
-      className="dropdown-content mt-3 z-[1] w-72 max-w-[90vw] bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden"
+      className="dropdown-content mt-3 z-[1] w-max min-w-[18rem] max-w-[min(90vw,26rem)] bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden"
     >
       <div className="flex items-center gap-3 p-4 border-b border-slate-100">
-        <ProfileAvatar name={clientUser.name} src={avatar} size="h-11 w-11" text="text-base" />
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <p className="font-semibold text-slate-800 text-sm truncate">{clientUser.name}</p>
-            <span className="shrink-0 px-1.5 py-px rounded-full bg-brand-100 text-brand-700 text-[10px] font-bold leading-tight">
-              {clientUser.isStaff ? clientUser.role || "Staff" : "Super Admin"}
-            </span>
-          </div>
+        <span className="shrink-0">
+          <ProfileAvatar name={clientUser.name} src={avatar} size="h-11 w-11" text="text-base" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-slate-800 text-sm leading-snug break-words">{clientUser.name}</p>
+          <span className="inline-block my-0.5 px-1.5 py-px rounded-full bg-brand-100 text-brand-700 text-[10px] font-bold leading-tight">
+            {clientUser.isStaff ? clientUser.role || "Staff" : "Super Admin"}
+          </span>
           <p className="text-slate-500 text-xs truncate">{clientUser.email}</p>
           {(clientUser.phone || clientUser.contactNumber) && (
             <p className="flex items-center gap-1 text-slate-500 text-xs truncate">

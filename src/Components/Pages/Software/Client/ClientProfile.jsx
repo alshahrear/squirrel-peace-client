@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import Swal from "sweetalert2";
@@ -27,6 +28,8 @@ import {
   FaTimes,
   FaWhatsapp,
   FaIdCard,
+  FaUserEdit,
+  FaSave,
 } from "react-icons/fa";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
 import { readLogoFile, readAvatarFile } from "../../../../hooks/logoImage";
@@ -67,11 +70,205 @@ const Skeleton = () => (
   </div>
 );
 
+const EDIT_FIELDS = [
+  { key: "businessName", label: "Business Name", icon: <FaStore size={14} />, max: 100 },
+  { key: "name", label: "Full Name", icon: <FaUser size={14} />, max: 100, required: true },
+  { key: "email", label: "Email", icon: <FaEnvelope size={14} />, max: 150, required: true, type: "email" },
+  { key: "phone", label: "Phone", icon: <FaPhoneAlt size={14} />, max: 20, required: true, digits: true },
+  { key: "whatsapp", label: "WhatsApp", icon: <FaWhatsapp size={15} />, max: 20, digits: true },
+  { key: "address", label: "Address", icon: <FaMapMarkerAlt size={14} />, max: 300, required: true, full: true },
+];
+
+const editInputCls =
+  "w-full pl-10 pr-3 py-2.5 text-base sm:text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition";
+
+const EditProfileModal = ({ profile, onClose, onSaved }) => {
+  const [show, setShow] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  const [password, setPassword] = useState("");
+  const [form, setForm] = useState(() =>
+    Object.fromEntries(EDIT_FIELDS.map((f) => [f.key, profile[f.key] || ""]))
+  );
+
+  const emailChanged = form.email.trim().toLowerCase() !== String(profile.email || "").toLowerCase();
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShow(true), 10);
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = oldOverflow;
+    };
+  }, []);
+
+  const close = () => {
+    setShow(false);
+    setTimeout(onClose, 300);
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape" && !saving) close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    if (emailChanged && !password) {
+      toast.error("Email বদলাতে current password দিন!");
+      return;
+    }
+    setSaving(true);
+    try {
+      const token = localStorage.getItem("clientToken");
+      const res = await fetch("http://localhost:5000/client/update-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...form, currentPassword: emailChanged ? password : "" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to update profile!");
+        return;
+      }
+      onSaved(data.profile);
+      toast.success("Profile updated!");
+      close();
+    } catch (error) {
+      toast.error("Something went wrong. Try again!");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !saving) close();
+      }}
+      className={`fixed inset-0 z-[9990] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4 transition-opacity duration-300 ${show ? "opacity-100" : "opacity-0"}`}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit Profile"
+        className={`w-full sm:max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl transition-all duration-300 ease-out ${show ? "translate-y-0 sm:scale-100" : "translate-y-full sm:translate-y-6 sm:scale-95"}`}
+      >
+        <div className="relative shrink-0 flex items-center gap-3 px-4 sm:px-6 py-4 bg-gradient-to-br from-brand-500 to-brand-800">
+          <div className="w-11 h-11 shrink-0 rounded-2xl bg-white/20 border border-white/30 text-white flex items-center justify-center">
+            <FaUserEdit size={18} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base sm:text-lg font-extrabold text-white leading-tight">Edit Profile</h3>
+            <p className="text-xs text-brand-100">আপনার তথ্য update করুন</p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            disabled={saving}
+            aria-label="Close"
+            className="w-9 h-9 shrink-0 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center cursor-pointer disabled:opacity-60"
+          >
+            <FaTimes size={14} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            {EDIT_FIELDS.map((f) => (
+              <div key={f.key} className={f.full ? "sm:col-span-2" : ""}>
+                <label htmlFor={`edit-${f.key}`} className="block text-xs font-semibold text-slate-600 mb-1">
+                  {f.label} {f.required && <span className="text-rose-500">*</span>}
+                </label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                    {f.icon}
+                  </span>
+                  <input
+                    id={`edit-${f.key}`}
+                    type={f.type || "text"}
+                    inputMode={f.digits ? "numeric" : undefined}
+                    value={form[f.key]}
+                    onChange={(e) => {
+                      const v = f.digits ? e.target.value.replace(/\D/g, "") : e.target.value;
+                      setForm((prev) => ({ ...prev, [f.key]: v }));
+                    }}
+                    required={f.required}
+                    maxLength={f.max}
+                    placeholder={f.label}
+                    className={editInputCls}
+                  />
+                </div>
+              </div>
+            ))}
+
+            {emailChanged && (
+              <div className="sm:col-span-2 rounded-2xl bg-amber-50 border border-amber-200 p-3">
+                <label htmlFor="edit-password" className="block text-xs font-semibold text-amber-800 mb-1">
+                  Email দিয়ে login হয়, তাই বদলাতে Current Password দিন
+                </label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                    <FaLock size={14} />
+                  </span>
+                  <input
+                    id="edit-password"
+                    type={showPw ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    maxLength={128}
+                    autoComplete="current-password"
+                    placeholder="Current password"
+                    className={`${editInputCls} !pr-11`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    aria-label={showPw ? "Hide password" : "Show password"}
+                    className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate-400 cursor-pointer"
+                  >
+                    {showPw ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="shrink-0 grid grid-cols-2 sm:flex sm:justify-end gap-2 sm:gap-3 px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50">
+            <button
+              type="button"
+              onClick={close}
+              disabled={saving}
+              className="min-h-[44px] px-6 rounded-full border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="min-h-[44px] px-6 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              <FaSave size={13} /> {saving ? "Updating..." : "Update Profile"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
 const ClientProfile = () => {
   const navigate = useNavigate();
   const { clientUser, clientLogout } = useClientAuth();
   const [profile, setProfile] = useState(clientUser || null);
   const [loading, setLoading] = useState(true);
+  const [editOpen, setEditOpen] = useState(false);
 
   // ===== Profile photo =====
   const [avatarSaving, setAvatarSaving] = useState(false);
@@ -514,7 +711,32 @@ const ClientProfile = () => {
 
         {/* Info */}
         <div className="bg-white/70 rounded-3xl border border-slate-200 p-4 sm:p-5">
-          <SectionTitle>Profile Information</SectionTitle>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2 min-w-0">
+              <span className="w-1.5 h-5 shrink-0 bg-brand-600 rounded-full inline-block"></span>
+              Profile Information
+            </h2>
+            {!profile.isStaff && (
+              <button
+                type="button"
+                onClick={() => setEditOpen(true)}
+                className="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3 sm:px-4 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer active:scale-95 transition"
+              >
+                <FaUserEdit size={14} /> Edit Profile
+              </button>
+            )}
+          </div>
+
+          {editOpen && (
+            <EditProfileModal
+              profile={profile}
+              onClose={() => setEditOpen(false)}
+              onSaved={(updated) => {
+                setProfile((p) => ({ ...p, ...updated }));
+                window.dispatchEvent(new Event("brand-change"));
+              }}
+            />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <InfoCard icon={<FaStore size={16} />} label="Business Name" iconBg="bg-indigo-50 text-indigo-600">
               {profile.businessName || <NA />}

@@ -21,6 +21,7 @@ const EMPTY_FILTERS = {
     sku: '',
     company: '',
     category: '',
+    customer: '',
 };
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
@@ -76,18 +77,22 @@ const AcTopSellProductRepo = () => {
     const [selectedIds, setSelectedIds] = useState([]);
 
     const [categories, setCategories] = useState([]);
+    const [customers, setCustomers] = useState([]);
+    const [customerId, setCustomerId] = useState('');
 
     const fetchData = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
-            const [p, s, b, d, co, cat] = await Promise.all([
+            const [p, s, b, d, co, cat, cus] = await Promise.all([
                 safe(`${API}/product`),
                 safe(`${API}/sales`),
                 safe(`${API}/sales-bulk-return`),
                 safe(`${API}/sales-damage`),
                 safe(`${API}/company`),
                 safe(`${API}/category`),
+                safe(`${API}/customer`),
             ]);
+            setCustomers(cus);
             setCompanies(co);
             setCategories(cat);
             setProducts(p);
@@ -117,8 +122,22 @@ const AcTopSellProductRepo = () => {
             totals.set(key, (totals.get(key) || 0) + amount);
         };
 
+        // customer সিলেক্ট থাকলে শুধু তার হিসাব ধরা হবে
+        const picked = customers.find((c) => String(c._id) === customerId);
+        const isCustomer = (x) => {
+            if (!filters.customer) return true;
+            if (picked) {
+                if (x.customerId) return String(x.customerId) === customerId;
+                return (
+                    x.customer === picked.businessName &&
+                    (!x.phone || !picked.contactNumber || x.phone === picked.contactNumber)
+                );
+            }
+            return String(x.customer || '').toLowerCase().includes(filters.customer.toLowerCase());
+        };
+
         sales.forEach((s) => {
-            if (s.status !== 'Delivered') return;
+            if (s.status !== 'Delivered' || !isCustomer(s)) return;
 
             const priceMap = new Map();
             (s.items || []).forEach((it) => {
@@ -141,13 +160,14 @@ const AcTopSellProductRepo = () => {
         });
 
         bulkReturns.forEach((b) => {
+            if (!isCustomer(b)) return;
             (b.items || []).forEach((it) => {
                 add(it.productId, it.productName, -itemAmt(it));
             });
         });
 
         damages.forEach((d) => {
-            if (!d.customer) return;
+            if (!d.customer || !isCustomer(d)) return;
             (d.items || []).forEach((it) => {
                 add(it.productId, it.productName, -itemAmt(it));
             });
@@ -165,7 +185,7 @@ const AcTopSellProductRepo = () => {
                 total: Math.max(r2(byId + byName), 0),
             };
         });
-    }, [products, sales, bulkReturns, damages]);
+    }, [products, sales, bulkReturns, damages, customers, customerId, filters.customer]);
 
     // ---------- Filters ----------
     const setFilter = (name, value) => {
@@ -175,6 +195,7 @@ const AcTopSellProductRepo = () => {
     const handleFilterChange = (e) => setFilter(e.target.name, e.target.value);
     const handleClearFilters = () => {
         setFilters(EMPTY_FILTERS);
+        setCustomerId('');
         setSelectedIds([]);
         setCurrentPage(1);
     };
@@ -194,6 +215,8 @@ const AcTopSellProductRepo = () => {
                     if (filters.sku && !has(r.sku, filters.sku)) return false;
                     if (filters.company && !has(r.company, filters.company)) return false;
                     if (filters.category && !has(r.category, filters.category)) return false;
+                    // customer সিলেক্ট থাকলে সে যেগুলো নেয়নি সেগুলো দেখাবে না
+                    if (filters.customer && r.total <= 0) return false;
                     return true;
                 })
                 .sort((a, b) => b.total - a.total || a.productName.localeCompare(b.productName)),
@@ -243,6 +266,20 @@ const AcTopSellProductRepo = () => {
                     value: String(c.businessName).trim(),
                 })),
         [companies]
+    );
+
+    const customerOptions = useMemo(
+        () =>
+            customers
+                .filter((c) => String(c.businessName || '').trim())
+                .map((c) => ({
+                    key: `cu-${c._id}`,
+                    id: String(c._id),
+                    title: String(c.businessName).trim(),
+                    sub: [c.contactNumber && `📞 ${c.contactNumber}`, c.route && `📍 ${c.route}`].filter(Boolean).join(' | '),
+                    value: String(c.businessName).trim(),
+                })),
+        [customers]
     );
 
     const categoryOptions = useMemo(() => {
@@ -344,7 +381,7 @@ const AcTopSellProductRepo = () => {
                     </div>
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3">
                             <div>
                                 <span className={labelCls}>Product Name</span>
                                 <ComboBox
@@ -388,6 +425,27 @@ const AcTopSellProductRepo = () => {
                                     onType={(v) => setFilter('company', v)}
                                     onPick={(o) => setFilter('company', o.value)}
                                     onClear={() => setFilter('company', '')}
+                                />
+                            </div>
+                            <div>
+                                <span className={labelCls}>Customer Name</span>
+                                <ComboBox
+                                    value={filters.customer}
+                                    placeholder="Search or select customer..."
+                                    options={matchOpts(customerOptions, filters.customer)}
+                                    emptyText="No customer found"
+                                    onType={(v) => {
+                                        setCustomerId('');
+                                        setFilter('customer', v);
+                                    }}
+                                    onPick={(o) => {
+                                        setCustomerId(o.id);
+                                        setFilter('customer', o.value);
+                                    }}
+                                    onClear={() => {
+                                        setCustomerId('');
+                                        setFilter('customer', '');
+                                    }}
                                 />
                             </div>
                             <div>

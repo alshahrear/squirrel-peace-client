@@ -80,6 +80,28 @@ const OrderForm = ({
     const [products, setProducts] = useState([]);
     const [routes, setRoutes] = useState([]);
 
+    // সিলেক্ট করা customer কোন product কত নিয়েছে
+    const [topData, setTopData] = useState({ customerId: '', map: {} });
+    useEffect(() => {
+        const customerId = formData.customerId;
+        if (!customerId) return;
+        let cancelled = false;
+        fetch(`${API_BASE}/sales/top-products?customerId=${encodeURIComponent(customerId)}`)
+            .then((res) => res.json())
+            .then((data) => {
+                if (cancelled || !Array.isArray(data)) return;
+                setTopData({
+                    customerId,
+                    map: Object.fromEntries(data.map((x) => [x.productId, x])),
+                });
+            })
+            .catch((error) => console.error('Error fetching top products:', error));
+        return () => {
+            cancelled = true;
+        };
+    }, [formData.customerId]);
+    const topMap = topData.customerId === formData.customerId ? topData.map : {};
+
     // এখন যে লগইন করা আছে (Dealer = Super Admin, Staff = তার role)
     const [me, setMe] = useState(null);
     useEffect(() => {
@@ -302,6 +324,11 @@ const OrderForm = ({
         if (isAlreadyAdded) return false;
 
         return matchesSearch(search.product, [prod.productName, prod.sku]);
+    }).sort((a, b) => {
+        // বেশি নেওয়া product আগে, সমান হলে বেশি বার নেওয়াটা আগে
+        const x = topMap[String(a._id)];
+        const y = topMap[String(b._id)];
+        return (y?.qty || 0) - (x?.qty || 0) || (y?.times || 0) - (x?.times || 0);
     });
 
     // --------------------------------------------------
@@ -668,6 +695,11 @@ const OrderForm = ({
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                                    {topMap[String(prod._id)] && (
+                                        <span className="text-xs bg-brand-50 text-brand-700 px-2.5 py-1 rounded-lg font-semibold border border-brand-100">
+                                            নিয়েছে: {topMap[String(prod._id)].qty} Pcs
+                                        </span>
+                                    )}
                                     {prod.sellingPrice && (
                                         <span className="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg font-medium border border-emerald-100">
                                             ৳{prod.sellingPrice}
