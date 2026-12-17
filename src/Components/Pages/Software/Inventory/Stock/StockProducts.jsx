@@ -205,6 +205,166 @@ const QTY_OPTIONS = [
     { value: 'free', label: 'Free' },
 ];
 
+// Batch wise available qty (purchase return + sales + customer return hisab hoye)
+export const calcStockRows = ({ batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments }) => {
+    const purchaseMap = new Map(purchases.map((p) => [String(p._id), p]));
+    const bulkMap = new Map();
+    bulkReturns.forEach((r) =>
+        (r.stockAllocations || []).forEach((a) => {
+            const k = String(a.batchId);
+            const cur = bulkMap.get(k) || { paid: 0, free: 0 };
+            cur[a.pool === 'paid' ? 'paid' : 'free'] += Number(a.qty) || 0;
+            bulkMap.set(k, cur);
+        })
+    );
+    const sbMap = new Map();
+    salesBulkReturns.forEach((r) =>
+        (r.stockAllocations || []).forEach((a) => {
+            const k = String(a.batchId);
+            const cur = sbMap.get(k) || { paid: 0, free: 0 };
+            cur[a.pool === 'paid' ? 'paid' : 'free'] += Number(a.qty) || 0;
+            sbMap.set(k, cur);
+        })
+    );
+    const dmgMap = new Map();
+    damages.forEach((d) =>
+        (d.stockAllocations || []).forEach((a) => {
+            const k = String(a.batchId);
+            const cur = dmgMap.get(k) || { paid: 0, free: 0 };
+            cur[a.pool === 'paid' ? 'paid' : 'free'] += Number(a.qty) || 0;
+            dmgMap.set(k, cur);
+        })
+    );
+    const adjMap = new Map();
+    adjustments.forEach((r) =>
+        (r.stockAllocations || []).forEach((a) => {
+            const k = String(a.batchId);
+            const cur = adjMap.get(k) || { paid: 0, free: 0 };
+            cur[a.pool === 'paid' ? 'paid' : 'free'] += (a.direction === 'out' ? 1 : -1) * (Number(a.qty) || 0);
+            adjMap.set(k, cur);
+        })
+    );
+    const soldMap = new Map();
+    sales.forEach((s) =>
+        (s.stockAllocations || []).forEach((a) => {
+            const k = String(a.batchId);
+            const cur = soldMap.get(k) || { paid: 0, free: 0 };
+            const net = Math.max((Number(a.qty) || 0) - (Number(a.returned) || 0), 0);
+            const pool = a.pool || ((a.kind || 'main') === 'main' ? 'paid' : 'free');
+            cur[pool] += net;
+            soldMap.set(k, cur);
+        })
+    );
+
+    return batches.map((b) => {
+        const purchase = purchaseMap.get(String(b.purchaseId));
+        let retPaid = 0;
+        let retFree = 0;
+
+        (purchase?.returnHistory || []).forEach((ret) => {
+            if (b.isFreeProduct) {
+                (ret.freeItems || []).forEach((it) => {
+                    if (it.productId === b.productId) retFree += Number(it.returnTotalQty) || 0;
+                });
+            } else {
+                (ret.items || []).forEach((it) => {
+                    if (it.productId === b.productId) {
+                        retPaid += Number(it.returnTotalQty) || 0;
+                        retFree += Number(it.returnFreeTotalQty ?? it.returnFreeQty) || 0;
+                    }
+                });
+            }
+        });
+
+        const bulk = bulkMap.get(String(b._id));
+        if (bulk) {
+            retPaid += bulk.paid;
+            retFree += bulk.free;
+        }
+        const origPaid = Number(b.paidQty) || 0;
+        const origFree = Number(b.freeQty) || 0;
+        const sold0 = soldMap.get(String(b._id)) || { paid: 0, free: 0 };
+        const sb = sbMap.get(String(b._id)) || { paid: 0, free: 0 };
+        const dm = dmgMap.get(String(b._id)) || { paid: 0, free: 0 };
+        const ad = adjMap.get(String(b._id)) || { paid: 0, free: 0 };
+        const sold = { paid: sold0.paid - sb.paid + dm.paid + ad.paid, free: sold0.free - sb.free + dm.free + ad.free };
+        const curPaid = Math.max(origPaid - retPaid, 0);
+        const curFree = Math.max(origFree - retFree, 0);
+
+        let availPaid = 0;
+        let availFree = 0;
+        if (b.isFreeProduct) {
+            availFree = Math.max(curFree - (sold.paid + sold.free), 0);
+        } else {
+            availPaid = Math.max(curPaid - sold.paid, 0);
+            availFree = Math.max(curFree - sold.free, 0);
+        }
+
+        return {
+            ...b,
+            origPaidQty: origPaid,
+            origFreeQty: origFree,
+            availPaidQty: availPaid,
+            availFreeQty: availFree,
+            companyContact: (b.companyContact || purchase?.phone || purchase?.companyContact || '').toString().trim(),
+        };
+    });
+};
+
+// Live stock (page refresh chara update hobe)
+export const useLiveStock = (interval = 5000) => {
+    const [rows, setRows] = useState(null);
+
+    useEffect(() => {
+        let alive = true;
+        let busy = false;
+        const urls = ['stock-purchase', 'purchase', 'sales', 'purchase-bulk-return', 'sales-bulk-return', 'sales-damage', 'stock-adjustment'];
+
+        const load = async () => {
+            if (busy || document.hidden) return;
+            busy = true;
+            try {
+                const [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments] = await Promise.all(
+                    urls.map(async (url) => {
+                        const res = await fetch(`http://localhost:5000/${url}`, { cache: 'no-store' });
+                        if (!res.ok) throw new Error(url);
+                        const data = await res.json();
+                        return Array.isArray(data) ? data : [];
+                    })
+                );
+                if (alive) setRows(calcStockRows({ batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments }));
+            } catch (error) {
+                console.error('Error fetching live stock:', error);
+            } finally {
+                busy = false;
+            }
+        };
+
+        load();
+        const timer = setInterval(load, interval);
+        document.addEventListener('visibilitychange', load);
+        return () => {
+            alive = false;
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', load);
+        };
+    }, [interval]);
+
+    return (item) => {
+        if (!rows) return null;
+        const norm = (v) => String(v || '').trim().toLowerCase();
+        const phone = norm(item.companyContact);
+        return rows
+            .filter(
+                (b) =>
+                    norm(b.productName) === norm(item.productName) &&
+                    norm(b.company) === norm(item.company) &&
+                    (!phone || !b.companyContact || norm(b.companyContact) === phone)
+            )
+            .reduce((sum, b) => sum + (Number(b.availPaidQty) || 0) + (Number(b.availFreeQty) || 0), 0);
+    };
+};
+
 const StockProducts = () => {
     const navigate = useNavigate();
     const [batches, setBatches] = useState([]);
@@ -386,111 +546,10 @@ const StockProducts = () => {
         fetchAll();
     }, []);
 
-    // Batch wise available qty (purchase return + sales + customer return hisab hoye)
-    const stockRows = useMemo(() => {
-        const purchaseMap = new Map(purchases.map((p) => [String(p._id), p]));
-        const bulkMap = new Map();
-        bulkReturns.forEach((r) =>
-            (r.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = bulkMap.get(k) || { paid: 0, free: 0 };
-                cur[a.pool === 'paid' ? 'paid' : 'free'] += Number(a.qty) || 0;
-                bulkMap.set(k, cur);
-            })
-        );
-        const sbMap = new Map();
-        salesBulkReturns.forEach((r) =>
-            (r.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = sbMap.get(k) || { paid: 0, free: 0 };
-                cur[a.pool === 'paid' ? 'paid' : 'free'] += Number(a.qty) || 0;
-                sbMap.set(k, cur);
-            })
-        );
-        const dmgMap = new Map();
-        damages.forEach((d) =>
-            (d.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = dmgMap.get(k) || { paid: 0, free: 0 };
-                cur[a.pool === 'paid' ? 'paid' : 'free'] += Number(a.qty) || 0;
-                dmgMap.set(k, cur);
-            })
-        );
-        const adjMap = new Map();
-        adjustments.forEach((r) =>
-            (r.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = adjMap.get(k) || { paid: 0, free: 0 };
-                cur[a.pool === 'paid' ? 'paid' : 'free'] += (a.direction === 'out' ? 1 : -1) * (Number(a.qty) || 0);
-                adjMap.set(k, cur);
-            })
-        );
-        const soldMap = new Map();
-        sales.forEach((s) =>
-            (s.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = soldMap.get(k) || { paid: 0, free: 0 };
-                const net = Math.max((Number(a.qty) || 0) - (Number(a.returned) || 0), 0);
-                const pool = a.pool || ((a.kind || 'main') === 'main' ? 'paid' : 'free');
-                cur[pool] += net;
-                soldMap.set(k, cur);
-            })
-        );
-
-        return batches.map((b) => {
-            const purchase = purchaseMap.get(String(b.purchaseId));
-            let retPaid = 0;
-            let retFree = 0;
-
-            (purchase?.returnHistory || []).forEach((ret) => {
-                if (b.isFreeProduct) {
-                    (ret.freeItems || []).forEach((it) => {
-                        if (it.productId === b.productId) retFree += Number(it.returnTotalQty) || 0;
-                    });
-                } else {
-                    (ret.items || []).forEach((it) => {
-                        if (it.productId === b.productId) {
-                            retPaid += Number(it.returnTotalQty) || 0;
-                            retFree += Number(it.returnFreeTotalQty ?? it.returnFreeQty) || 0;
-                        }
-                    });
-                }
-            });
-
-            const bulk = bulkMap.get(String(b._id));
-            if (bulk) {
-                retPaid += bulk.paid;
-                retFree += bulk.free;
-            }
-            const origPaid = Number(b.paidQty) || 0;
-            const origFree = Number(b.freeQty) || 0;
-            const sold0 = soldMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const sb = sbMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const dm = dmgMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const ad = adjMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const sold = { paid: sold0.paid - sb.paid + dm.paid + ad.paid, free: sold0.free - sb.free + dm.free + ad.free };
-            const curPaid = Math.max(origPaid - retPaid, 0);
-            const curFree = Math.max(origFree - retFree, 0);
-
-            let availPaid = 0;
-            let availFree = 0;
-            if (b.isFreeProduct) {
-                availFree = Math.max(curFree - (sold.paid + sold.free), 0);
-            } else {
-                availPaid = Math.max(curPaid - sold.paid, 0);
-                availFree = Math.max(curFree - sold.free, 0);
-            }
-
-            return {
-                ...b,
-                origPaidQty: origPaid,
-                origFreeQty: origFree,
-                availPaidQty: availPaid,
-                availFreeQty: availFree,
-                companyContact: (b.companyContact || purchase?.phone || purchase?.companyContact || '').toString().trim(),
-            };
-        });
-    }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]);
+    const stockRows = useMemo(
+        () => calcStockRows({ batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments }),
+        [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]
+    );
 
     // Product name + company onujayi unique row
     const products = useMemo(() => {

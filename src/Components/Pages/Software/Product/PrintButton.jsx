@@ -234,8 +234,32 @@ const getProfile = async () => {
     }
 };
 
+/* ================= Print date (server time, Dhaka) ================= */
+const getPrintDate = async () => {
+    try {
+        const token = localStorage.getItem('clientToken');
+        const res = await fetch(`${API}/server-time`, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+        });
+        if (!res.ok) return '';
+        const { now } = await res.json();
+        if (!now) return '';
+        const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Asia/Dhaka',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+        }).formatToParts(new Date(now));
+        const get = (type) => parts.find((p) => p.type === type)?.value;
+        return `${get('day')} ${get('month')} ${get('year')}`;
+    } catch {
+        return '';
+    }
+};
+
 /* ================= Print design ================= */
-const buildHtml = (config, rows, profile) => {
+const buildHtml = (config, rows, profile, printDate) => {
     const cols = config.columns.filter((c) => !c.show || c.show(rows));
     const cls = (c) => `${c.align || 'left'}${c.nowrap ? ' nowrap' : ''}`;
     const cell = (c, text) => {
@@ -319,8 +343,8 @@ const buildHtml = (config, rows, profile) => {
   .brand img { height: 17mm; max-width: 34mm; }
   .brand span { font-size: 23px; }
   .title { font-size: 18px; }
-  .contact { font-size: 15px; max-width: 75mm; margin-left: auto; }
-  .contact b { font-size: 15px; }
+  .contact { font-size: 15px; max-width: 75mm; margin-left: auto; padding-top: 2mm; }
+  .contact b { font-size: 15px; margin-top: 1mm; }
   .header { align-items: start; }
   .title { align-self: center; }
   .data { font-size: 15px; line-height: 1.35; }
@@ -344,6 +368,7 @@ const buildHtml = (config, rows, profile) => {
         </div>
         <div class="title">${esc(config.title || '')}</div>
         <div class="contact">
+          ${printDate ? `<div>Date: ${esc(printDate)}</div>` : ''}
           ${profile.phone ? `<b>${esc(profile.phone)}</b>` : ''}
           ${profile.email ? `<div class="mail">${esc(profile.email)}</div>` : ''}
         </div>
@@ -400,8 +425,8 @@ const PrintButton = ({ page, rows = [], disabled = false, className = '' }) => {
         if (!rows.length || busy) return;
         setBusy(true);
         try {
-            const profile = await getProfile();
-            await printHtml(buildHtml(config, rows, profile));
+            const [profile, printDate] = await Promise.all([getProfile(), getPrintDate()]);
+            await printHtml(buildHtml(config, rows, profile, printDate));
         } catch (error) {
             console.error('Print error:', error);
         } finally {
@@ -515,7 +540,8 @@ export const WhatsAppButton = ({ page, rows = [], disabled = false, className = 
         if (!config || !rows.length || busy) return;
         setBusy(true);
         try {
-            const html = buildHtml(config, rows, await getProfile());
+            const [profile, printDate] = await Promise.all([getProfile(), getPrintDate()]);
+            const html = buildHtml(config, rows, profile, printDate);
             if (cache.current?.html !== html) {
                 cache.current = { html, file: await makePdfFile(config, html) };
             }

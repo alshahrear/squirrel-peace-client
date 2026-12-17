@@ -326,6 +326,7 @@ export const MainTableSection = ({ c }) => {
         handleItemChange,
         handleToggleDiscountType,
         handleRemoveItem,
+        getStock,
     } = c;
 
     if (orderItems.length === 0) {
@@ -372,10 +373,25 @@ export const MainTableSection = ({ c }) => {
                         const currentUnitLabel = item.unit || 'Pcs';
                         const hintValue = item.discountType === 'percent' ? rowEffectiveDiscount : rowDiscountPercent;
                         const orderItem = isLimitMode ? getOrderItem(item.productName, item.company) : null;
+                        const stock = getStock(item);
 
                         return (
                             <tr key={item.uniqueId} data-row={item.uniqueId} className="hover:bg-slate-50/70 transition-colors">
-                                <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>{item.productName}</td>
+                                <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>
+                                    {item.productName}
+                                    <span
+                                        className={`mt-1.5 flex w-fit max-w-full flex-wrap items-center gap-x-1 rounded-md border px-1.5 py-0.5 leading-tight ${stock === null
+                                            ? 'border-slate-200 bg-slate-50 text-slate-400'
+                                            : stock > 0
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                : 'border-rose-200 bg-rose-50 text-rose-600'}`}
+                                    >
+                                        <small className="text-[9px] md:text-[10px] font-normal">Stock:</small>
+                                        <span className="text-[9px] font-semibold tabular-nums">
+                                            {stock === null ? '...' : `${stock.toLocaleString('en-US', { maximumFractionDigits: 2 })} pcs`}
+                                        </span>
+                                    </span>
+                                </td>
                                 <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
 
                                 {/* Unit Qty */}

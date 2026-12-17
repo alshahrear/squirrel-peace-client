@@ -1014,7 +1014,7 @@ const ClientProfile = () => {
                 ) : (
                   <>
                     {/* Mobile cards */}
-                    <div className="md:hidden space-y-2">
+                    <div className="hidden space-y-2">
                       {actPageRows.map((r, i) => (
                         <div
                           key={r._id}
@@ -1050,18 +1050,18 @@ const ClientProfile = () => {
                     </div>
 
                     {/* Desktop table */}
-                    <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-                      <table className="w-full min-w-[760px] text-left border-collapse">
+                    <div className="block overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                      <table className="w-full text-left text-xs border-collapse [&_td]:!align-middle [&_td]:whitespace-nowrap [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-2 md:[&_td]:!px-2 md:[&_th]:!py-2 md:[&_td]:!py-2">
                         <thead>
                           <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
-                            <th className="py-3 px-4">Serial</th>
+                            <th className="py-3 px-4">#</th>
                             <th className="py-3 px-4">User</th>
                             <th className="py-3 px-4">IP</th>
                             <th className="py-3 px-4">Device</th>
                             <th className="py-3 px-4">Status</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                        <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                           {actPageRows.map((r, i) => (
                             <tr key={r._id} className={r.isDealer ? "bg-amber-50" : "hover:bg-slate-50"}>
                               <td className="py-3 px-4 text-slate-400 font-semibold">{actStart + i + 1}</td>

@@ -9,6 +9,7 @@ import useCan from '../../../../hooks/useCan';
 import { highlightField } from '../../../../hooks/fieldHighlight';
 import { matchesSearch, OrderAddStyle, MainTableSection, SummarySection, FreeProductSection } from './OrderAddOne';
 import { ReturnSection, DamageSection, OrderNoteSection, PaymentSection } from './OrderAddTwo';
+import { useLiveStock } from '../Inventory/Stock/StockProducts';
 
 const API = 'http://localhost:5000';
 const QTY_FIELDS = ['unitQty', 'subQty', 'pcsQty', 'freeUnitQty', 'freeSubQty', 'freePcsQty'];
@@ -320,6 +321,8 @@ const OrderAdd = () => {
         if (!ok) showToast(`আপনার ${act} করার অনুমতি নেই!`, true);
         return ok;
     };
+
+    const getStock = useLiveStock();
 
     // ---------------- Main items ----------------
     const [orderItems, setOrderItems] = useDraftState(`${draftPrefix}:items`, []);
@@ -1691,7 +1694,7 @@ const OrderAdd = () => {
         getUnitTotal, getPcsTotal, getSubTotal, getRowGross,
         getUnitCost, getSubCost, getPcsCost, getRowCost,
         // main table
-        orderItems, handleItemChange, handleToggleDiscountType, handleRemoveItem,
+        orderItems, handleItemChange, handleToggleDiscountType, handleRemoveItem, getStock,
         // summary
         subTotal, productWiseDiscount, productWiseDiscountPercent,
         overallDiscountAmount, setOverallDiscountAmount, overallDiscountType, setOverallDiscountType,
