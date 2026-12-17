@@ -30,6 +30,7 @@ import {
   FaIdCard,
   FaUserEdit,
   FaSave,
+  FaDownload,
 } from "react-icons/fa";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
 import { readLogoFile, readAvatarFile } from "../../../../hooks/logoImage";
@@ -269,6 +270,28 @@ const ClientProfile = () => {
   const [profile, setProfile] = useState(clientUser || null);
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
+
+  // ===== App install =====
+  const [installed, setInstalled] = useState(
+    () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true
+  );
+
+  useEffect(() => {
+    const onInstalled = () => setInstalled(true);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => window.removeEventListener("appinstalled", onInstalled);
+  }, []);
+
+  const handleInstall = async () => {
+    const prompt = window.installPrompt;
+    if (!prompt) {
+      toast("অ্যাপটি আগে থেকে install থাকতে পারে, অথবা browser এর menu থেকে Install app চাপুন।");
+      return;
+    }
+    prompt.prompt();
+    await prompt.userChoice;
+    window.installPrompt = null;
+  };
 
   // ===== Profile photo =====
   const [avatarSaving, setAvatarSaving] = useState(false);
@@ -654,6 +677,16 @@ const ClientProfile = () => {
           >
             <FaSignOutAlt size={12} /> Log Out
           </button>
+          {!installed && (
+            <button
+              type="button"
+              onClick={handleInstall}
+              aria-label="Install App"
+              className="lg:hidden absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-white text-brand-700 border border-brand-100 shadow-sm text-xs font-bold cursor-pointer active:scale-95 transition"
+            >
+              <FaDownload size={12} /> Install App
+            </button>
+          )}
           <div className="absolute -bottom-20 -left-12 w-56 h-56 bg-white/10 rounded-full"></div>
 
           <div className="relative flex flex-col sm:flex-row items-center gap-4 sm:gap-6 text-center sm:text-left">

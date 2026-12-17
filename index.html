@@ -12,6 +12,15 @@
   <link rel="apple-touch-icon" href="/bashaybazarlogo.png" />
   <meta name="theme-color" content="#ffffff" />
 <link rel="manifest" href="/manifest.webmanifest" />
+  <script>
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      window.installPrompt = e;
+    });
+    window.addEventListener("appinstalled", function () {
+      window.installPrompt = null;
+    });
+  </script>
 <meta name="mobile-web-app-capable" content="yes" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
