@@ -450,7 +450,7 @@ const Navbar = () => {
   // মোবাইলের উপরের status bar এ software এর theme color
   useEffect(() => {
     const probe = document.createElement("div");
-    probe.className = "bg-brand-800";
+    probe.className = "bg-brand-600";
     document.body.appendChild(probe);
     const color = getComputedStyle(probe).backgroundColor;
     probe.remove();
