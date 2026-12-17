@@ -45,7 +45,8 @@ MORE OR FEWER COLUMNS
   - no grow/nowrap -> compact column, content capped by max (default '28mm')
   - max: '20mm'    -> custom cap for a compact column
   - align          -> 'left' | 'center' | 'right'
-  - pad: 3         -> extra width in characters
+  - padLeft: 2     -> extra left space in characters
+  - padRight: 1    -> extra right space in characters
   - show: (rows)   -> hide the column when it has no data
   With many columns: keep nowrap to a minimum, use smaller max values, hide
   empty columns with show, and if it still does not fit, set
@@ -86,6 +87,25 @@ const qtyText = (q, r) => {
     return parts.length ? parts.join(' ') : '-';
 };
 
+// Pur vs Rec page e cell e ja dekhay, print eo tai
+const vsLinesText = (lines, r, remaining = false) => {
+    const nonZero = lines.filter((l) => l.tuple[3] > 0);
+    if (remaining && !nonZero.length) return 'No';
+    const shown = nonZero.length ? nonZero : lines.slice(0, 1);
+    const hideLabel = shown.length === 1 && shown[0].label === 'Main';
+    return shown
+        .map((l) => {
+            const q = qtyText(l.tuple, r);
+            const text = `${q === '-' ? '0 Pcs' : q} (${fmt(l.tuple[3])})`;
+            return hideLabel ? text : `${l.label}: ${text}`;
+        })
+        .join('\n');
+};
+const vsReceived = (r) => ['Received', 'Yes'].includes(r.purchase.receiveStatus);
+
+// "22 Bundle" ar "1 Pcs (111)" majhkhane venge jabe na
+const keepQty = (text) => text.replace(/(\d) /g, '$1\u00a0').replace(/ \(/g, '\u00a0(');
+
 /* ================= Kon page e ki print hobe ================= */
 const PRINT_PAGES = {
     purchaseProductReport: {
@@ -93,7 +113,16 @@ const PRINT_PAGES = {
         orientation: 'portrait', // 'landscape' o deya jabe
         repeatTableHead: false, // true dile 2nd page eo column er name asbe
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.purchase.purchaseDate) },
+            {
+                label: 'Date',
+                nowrap: true,
+                value: (r) => {
+                    const { purchaseDate, receiveDate } = r.purchase;
+                    const lines = [`O. ${dateOnly(purchaseDate)}`];
+                    if (receiveDate) lines.push(`R. ${dateOnly(receiveDate)}`);
+                    return lines.join('\n');
+                },
+            },
             { label: 'Product', grow: true, value: (r) => r.productName || '-' },
             { label: 'Company', grow: true, value: (r) => r.purchase.company || '-' },
             { label: 'Qty', align: 'center', value: (r) => qtyText(r.main, r) },
@@ -104,7 +133,7 @@ const PRINT_PAGES = {
                 value: (r) => (r.free[3] > 0 ? fmt(r.free[3]) : '-'),
             },
             { label: 'Pcs Qty', align: 'center', value: (r) => (r.main[3] > 0 ? fmt(r.main[3]) : '-') },
-            { label: 'Price', align: 'right', nowrap: true, value: (r) => money(r.buy) },
+            { label: 'Price', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.buy) },
             {
                 label: 'Discount',
                 align: 'right',
@@ -112,7 +141,7 @@ const PRINT_PAGES = {
                 show: (rows) => rows.some((r) => n(r.disc) > 0),
                 value: (r) => money(r.disc),
             },
-            { label: 'Total', align: 'right', nowrap: true, pad: 3, value: (r) => money(r.amount) },
+            { label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -129,6 +158,62 @@ const PRINT_PAGES = {
                 label: 'Total Price',
                 value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)),
             },
+        ],
+    },
+
+    purVsRecDateReport: {
+        title: 'Purchase & Receive Date Wise Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            {
+                label: 'Date',
+                nowrap: true,
+                value: (r) => {
+                    const { purchaseDate, receiveDate } = r.purchase;
+                    const lines = [`O. ${dateOnly(purchaseDate)}`];
+                    if (receiveDate) lines.push(`R. ${dateOnly(receiveDate)}`);
+                    return lines.join('\n');
+                },
+            },
+            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { label: 'Company', grow: true, value: (r) => r.purchase.company || '-' },
+            { label: 'Ordered', align: 'center', value: (r) => vsLinesText(r.ordered, r) },
+            {
+                label: 'Received',
+                align: 'center',
+                value: (r) => (vsReceived(r) ? vsLinesText(r.receivedLines, r) : 'Not Rec'),
+            },
+            {
+                label: 'Remaining',
+                align: 'center',
+                value: (r) => (vsReceived(r) ? vsLinesText(r.remaining, r, true) : 'Not Rec'),
+            },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Ordered', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.ordTotal), 0)) },
+            { label: 'Total Received', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.recTotal), 0)) },
+            { label: 'Total Remaining', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.remTotal), 0)) },
+        ],
+    },
+
+    purVsRecSumReport: {
+        title: 'Purchase vs Receive Summary',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { label: 'Ordered', align: 'center', value: (r) => vsLinesText(r.ordered, r) },
+            { label: 'Received', align: 'center', value: (r) => vsLinesText(r.receivedLines, r) },
+            { label: 'Remaining', align: 'center', value: (r) => vsLinesText(r.remaining, r, true) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Ordered', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.ordTotal), 0)) },
+            { label: 'Total Received', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.recTotal), 0)) },
+            { label: 'Total Remaining', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.remTotal), 0)) },
         ],
     },
 
@@ -152,9 +237,15 @@ const getProfile = async () => {
 /* ================= Print design ================= */
 const buildHtml = (config, rows, profile) => {
     const cols = config.columns.filter((c) => !c.show || c.show(rows));
-    const cls = (c) => `${c.align || 'left'}${c.nowrap ? ' nowrap' : ''}${c.grow ? ' grow' : ' fit'}`;
-    const cell = (c, text) =>
-        c.grow || c.nowrap ? esc(text) : `<div class="cap" style="max-width:${c.max || '28mm'}">${esc(text)}</div>`;
+    const cls = (c) => `${c.align || 'left'}${c.nowrap ? ' nowrap' : ''}`;
+    const cell = (c, text) => {
+        const value = c.align === 'center' ? keepQty(String(text ?? '')) : text;
+        const html = esc(value).replace(/\n/g, '<br>');
+        if (c.nowrap) return html;
+        const max = c.max || (c.align === 'center' ? '34mm' : '31mm');
+        const left = (c.align || 'left') === 'left' ? ';margin:0' : '';
+        return `<div class="cap" style="max-width:${max}${left}">${html}</div>`;
+    };
     const words = String(profile.businessName || profile.dealerName || '').trim().split(/\s+/).filter(Boolean);
     const firstLine = Math.ceil(words.length / 2);
     const nameHtml = [words.slice(0, firstLine).join(' '), words.slice(firstLine).join(' ')]
@@ -167,9 +258,12 @@ const buildHtml = (config, rows, profile) => {
         .map((s) => `<span class="sum-item">${esc(s.label)}: <b>${esc(s.value(rows))}</b></span>`)
         .join('');
 
-    const maxLen = (c) =>
-        Math.max(String(c.label).length, ...rows.map((r, i) => String(c.value(r, i) ?? '').length));
-    const sty = (c) => (c.pad ? ` style="min-width:${maxLen(c) + c.pad}ch"` : '');
+    const sty = (c) => {
+        const css = [];
+        if (c.padLeft) css.push(`padding-left:calc(4px + ${c.padLeft}ch)`);
+        if (c.padRight) css.push(`padding-right:calc(4px + ${c.padRight}ch)`);
+        return css.length ? ` style="${css.join(';')}"` : '';
+    };
     const head = cols.map((c) => `<th class="${cls(c)}"${sty(c)}>${esc(c.label)}</th>`).join('');
     const body = rows
         .map(
@@ -217,6 +311,7 @@ const buildHtml = (config, rows, profile) => {
   .data tr { break-inside: avoid; page-break-inside: avoid; }
   .left { text-align: left; } .center { text-align: center; } .right { text-align: right; }
   .nowrap { white-space: nowrap; }
+  .data .nowrap { width: 1%; }
 
   .footer { position: fixed; left: 0; right: 0; bottom: 5mm;
     text-align: center; font-size: 9px; color: #000; font-weight: 600; }
@@ -231,8 +326,7 @@ const buildHtml = (config, rows, profile) => {
   .data { font-size: 15px; line-height: 1.35; }
   .data th, .data td { padding: 6px 4px; vertical-align: middle; line-height: 1.2; }
   .footer { font-size: 12.5px; }
-  .data .fit { width: 1%; }
-  .data .cap { width: max-content; margin: 0 auto; }
+  .data .cap { margin: 0 auto; overflow-wrap: break-word; }
 </style>
 </head>
 <body>
@@ -271,7 +365,7 @@ const printHtml = async (html) => {
 
     const frame = document.createElement('iframe');
     frame.id = 'app-print-frame';
-    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0;';
     document.body.appendChild(frame);
 
     const win = frame.contentWindow;
@@ -280,10 +374,15 @@ const printHtml = async (html) => {
     doc.write(html);
     doc.close();
 
-    // logo load hoar age jeno print na hoy
+    // logo, font ar sob data ready hoar por print hobe
     await Promise.all(Array.from(doc.images).map((img) => img.decode().catch(() => { })));
+    await doc.fonts?.ready;
+    // boro data hole layout er jonno ektu beshi somoy
+    const rowCount = doc.querySelectorAll('.data tbody tr').length;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(500 + rowCount * 3, 3000)));
 
-    win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 300));
+    // print er por frame remove kora hocche na, karon mobile e data kete jete pare
+    // porer print er shomoy purono frame remove hoye jabe
     win.focus();
     win.print();
 };
@@ -327,8 +426,8 @@ const PrintButton = ({ page, rows = [], disabled = false, className = '' }) => {
 
 /* ================= WhatsApp share (same print design -> PDF) ================= */
 const makePdfFile = async (config, html) => {
-    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-        import('html2canvas'),
+    const [{ domToCanvas }, { jsPDF }] = await Promise.all([
+        import('modern-screenshot'),
         import('jspdf'),
     ]);
 
@@ -375,11 +474,15 @@ const makePdfFile = async (config, html) => {
 
         const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'l' : 'p', compress: true });
         const draw = async (from, to, atMm) => {
-            const canvas = await html2canvas(doc.body, {
-                scale: 2, useCORS: true, backgroundColor: '#fff', logging: false,
-                y: from, width, height: to - from, windowWidth: width,
+            const height = Math.ceil(to - from);
+            const canvas = await domToCanvas(doc.body, {
+                scale: 3,
+                width,
+                height,
+                backgroundColor: '#fff',
+                style: { transform: `translateY(-${from}px)`, transformOrigin: 'top left' },
             });
-            pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, atMm, pageW, (to - from) / px);
+            pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, atMm, pageW, height / px);
         };
 
         for (let i = 0; i < slices.length; i++) {
