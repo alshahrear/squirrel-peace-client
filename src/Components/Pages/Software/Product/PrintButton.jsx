@@ -1,9 +1,66 @@
 // PrintButton.jsx
-// Software er sob print page er code ei ek file e.
-// Notun page e print lagle: PRINT_PAGES e notun ekta entry, tarpor page e
-// <PrintButton page="entryName" rows={...} />
-import React, { useState } from 'react';
-import { FaPrint, FaSpinner } from 'react-icons/fa';
+/*
+================================================================================
+  CENTRAL PRINT COMPONENT - READ THIS BEFORE CHANGING ANYTHING
+  (For any AI or developer working on this file)
+================================================================================
+
+WHAT THIS FILE IS
+  This is the single print file for the whole software (40+ pages).
+  Every page prints through this component. Only the content changes per page;
+  the print design stays the same.
+
+PAPER SIZE - IMPORTANT
+  The user prints on A5 paper. The CSS intentionally says "size: A4": the A4
+  layout is scaled down to A5 when printing, and every font size, padding,
+  margin, logo size and header size here has been tested on a real A5 print
+  and approved as PERFECT.
+  - Do NOT change "size: A4" to "size: A5".
+  - Do NOT resize or "optimize" fonts, spacing or margins unless the user asks.
+  - A design made for another paper size may NOT look right on A5.
+    Always judge the result as an A5 printout.
+
+WHAT MAY CHANGE PER PAGE (inside PRINT_PAGES only)
+  - title
+  - columns (names, count, order, values)
+  - summary items
+  - orientation, repeatTableHead
+  - page-specific value helpers
+
+WHAT MUST STAY THE SAME FOR ALL PAGES
+  - Header: logo, business name, address, title, phone, email
+  - Summary style
+  - Table style: borders, cell padding, font size, font weight, alignment rules
+  - Page margins, top/bottom spacing
+  - Footer text and position
+  These live in buildHtml(). Do NOT create a separate design, CSS or print
+  function for a new page. Do NOT edit shared CSS to fix a single page, because
+  it changes every other page too.
+
+MORE OR FEWER COLUMNS
+  A page may have 4 columns or 12. The table must stay inside the printable
+  width, with nothing cut off, and keep the same look. Use the column options:
+  - grow: true     -> long text (product, company, name, address); takes free space
+  - nowrap: true   -> short values that must stay on one line (date, price, total)
+  - no grow/nowrap -> compact column, content capped by max (default '28mm')
+  - max: '20mm'    -> custom cap for a compact column
+  - align          -> 'left' | 'center' | 'right'
+  - pad: 3         -> extra width in characters
+  - show: (rows)   -> hide the column when it has no data
+  With many columns: keep nowrap to a minimum, use smaller max values, hide
+  empty columns with show, and if it still does not fit, set
+  orientation: 'landscape' for that page only.
+
+HOW TO ADD A NEW PAGE
+  1. Add a new entry in PRINT_PAGES (copy purchaseProductReport as a reference).
+  2. Check the real field names of that page's rows. Do not assume they match
+     purchaseProductReport; its columns are only for the product wise report.
+  3. In that page: <PrintButton page="entryName" rows={...} />
+  4. Do not break or change the output of existing entries.
+================================================================================
+*/
+import React, { useState, useRef } from 'react';
+import { FaPrint, FaSpinner, FaWhatsapp } from 'react-icons/fa';
 
 const API = 'http://localhost:5000';
 const FOOTER_TEXT = 'Developed By Squirrel Peace (01612002913)';
@@ -264,6 +321,138 @@ const PrintButton = ({ page, rows = [], disabled = false, className = '' }) => {
         >
             {busy ? <FaSpinner size={12} className="animate-spin" /> : <FaPrint size={12} />}
             <span className="hidden sm:inline">Print</span>
+        </button>
+    );
+};
+
+/* ================= WhatsApp share (same print design -> PDF) ================= */
+const makePdfFile = async (config, html) => {
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+    ]);
+
+    const landscape = config.orientation === 'landscape';
+    const pageW = landscape ? 297 : 210;
+    const pageH = landscape ? 210 : 297;
+    const px = 96 / 25.4;
+    const width = Math.round(pageW * px);
+
+    const frame = document.createElement('iframe');
+    frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${Math.round(pageH * px)}px;border:0;`;
+    document.body.appendChild(frame);
+
+    try {
+        const doc = frame.contentDocument;
+        doc.open();
+        doc.write(html);
+        doc.close();
+        await Promise.all(Array.from(doc.images).map((img) => img.decode().catch(() => { })));
+        await doc.fonts?.ready;
+        frame.style.height = `${doc.documentElement.scrollHeight}px`;
+        doc.querySelector('.footer').style.display = 'none';
+
+        const table = doc.querySelector('.data');
+        const headRect = table.querySelector('thead').getBoundingClientRect();
+        const bottoms = Array.from(table.querySelectorAll('tr')).map((tr) => tr.getBoundingClientRect().bottom + 1);
+        const end = table.getBoundingClientRect().bottom + 1;
+        const top = 7 * px;
+        const full = (pageH - 27) * px;
+        const headH = config.repeatTableHead ? headRect.height + 1 : 0;
+
+        const slices = [];
+        let start = top;
+        while (start < end - 1) {
+            const limit = start + full - (slices.length ? headH : 0);
+            let cut = end;
+            if (end > limit) {
+                const fits = bottoms.filter((b) => b > start + 2 && b <= limit);
+                cut = fits.length ? fits[fits.length - 1] : limit;
+            }
+            slices.push([start, cut]);
+            start = cut;
+        }
+
+        const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'l' : 'p', compress: true });
+        const draw = async (from, to, atMm) => {
+            const canvas = await html2canvas(doc.body, {
+                scale: 2, useCORS: true, backgroundColor: '#fff', logging: false,
+                y: from, width, height: to - from, windowWidth: width,
+            });
+            pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, atMm, pageW, (to - from) / px);
+        };
+
+        for (let i = 0; i < slices.length; i++) {
+            if (i > 0) pdf.addPage();
+            let at = 7;
+            if (i > 0 && headH) {
+                await draw(headRect.top, headRect.top + headH, at);
+                at += headH / px;
+            }
+            await draw(slices[i][0], slices[i][1], at);
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(9.4);
+            pdf.text(FOOTER_TEXT, pageW / 2, pageH - 11.5, { align: 'center' });
+        }
+
+        const name = `${(config.title || 'Report').replace(/[\\/:*?"<>|]+/g, '-')}.pdf`;
+        return new File([pdf.output('blob')], name, { type: 'application/pdf' });
+    } finally {
+        frame.remove();
+    }
+};
+
+export const WhatsAppButton = ({ page, rows = [], disabled = false, className = '' }) => {
+    const [busy, setBusy] = useState(false);
+    const [ready, setReady] = useState(false);
+    const cache = useRef(null);
+
+    const handleShare = async () => {
+        const config = PRINT_PAGES[page];
+        if (!config || !rows.length || busy) return;
+        setBusy(true);
+        try {
+            const html = buildHtml(config, rows, await getProfile());
+            if (cache.current?.html !== html) {
+                cache.current = { html, file: await makePdfFile(config, html) };
+            }
+            const { file } = cache.current;
+
+            if (navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ files: [file], title: config.title });
+            } else {
+                const url = URL.createObjectURL(file);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = file.name;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                alert('Ei browser theke direct PDF share hocche na. PDF ta Downloads folder e ache. WhatsApp e chat khule file ta drag kore din, ba attach (+) > Document theke pathan.');
+            }
+            setReady(false);
+        } catch (error) {
+            if (error.name === 'NotAllowedError') {
+                setReady(true); // PDF ready, browser arekta click chay
+            } else if (error.name !== 'AbortError') {
+                console.error('Share error:', error);
+                alert('PDF share kora jay nai: ' + error.message);
+            }
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <button
+            type="button"
+            onClick={handleShare}
+            disabled={disabled || busy || !rows.length}
+            title={ready ? 'PDF ready, abar click korun' : 'WhatsApp e pathan'}
+            aria-label="Share on WhatsApp"
+            className={`h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ready ? 'ring-2 ring-emerald-300' : ''} ${className}`}
+        >
+            {busy ? <FaSpinner size={13} className="animate-spin" /> : <FaWhatsapp size={15} />}
+            {ready && <span>Send</span>}
         </button>
     );
 };
