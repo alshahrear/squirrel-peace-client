@@ -40,20 +40,38 @@ const PRINT_PAGES = {
             { label: 'Product', grow: true, value: (r) => r.productName || '-' },
             { label: 'Company', grow: true, value: (r) => r.purchase.company || '-' },
             { label: 'Qty', align: 'center', value: (r) => qtyText(r.main, r) },
-            { label: 'Pcs Qty', align: 'center', value: (r) => (r.main[3] > 0 ? fmt(r.main[3]) : '-') },
             {
                 label: 'Free Qty',
                 align: 'center',
                 show: (rows) => rows.some((r) => r.free[3] > 0),
-                value: (r) => {
-                    if (!(r.free[3] > 0)) return '-';
-                    const hasUnit = r.free[0] > 0 || (r.parentMode && r.free[1] > 0);
-                    return qtyText(r.free, r) + (hasUnit ? ` (${fmt(r.free[3])})` : '');
-                },
+                value: (r) => (r.free[3] > 0 ? fmt(r.free[3]) : '-'),
             },
+            { label: 'Pcs Qty', align: 'center', value: (r) => (r.main[3] > 0 ? fmt(r.main[3]) : '-') },
             { label: 'Price', align: 'right', nowrap: true, value: (r) => money(r.buy) },
-            { label: 'Discount', align: 'right', nowrap: true, value: (r) => money(r.disc) },
-            { label: 'Total', align: 'right', nowrap: true, value: (r) => money(r.amount) },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.disc) > 0),
+                value: (r) => money(r.disc),
+            },
+            { label: 'Total', align: 'right', nowrap: true, pad: 3, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            {
+                label: 'Total Qty',
+                value: (rows) => fmt(rows.reduce((s, r) => s + n(r.totalQty), 0)),
+            },
+            {
+                label: 'Total Discount',
+                show: (rows) => rows.some((r) => n(r.disc) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.disc), 0)),
+            },
+            {
+                label: 'Total Price',
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)),
+            },
         ],
     },
 
@@ -86,12 +104,20 @@ const buildHtml = (config, rows, profile) => {
         .filter(Boolean)
         .map(esc)
         .join('<br>');
+    const addressHtml = profile.address ? `<div class="addr">${esc(profile.address)}</div>` : '';
+    const summaryHtml = (config.summary || [])
+        .filter((s) => !s.show || s.show(rows))
+        .map((s) => `<span class="sum-item">${esc(s.label)}: <b>${esc(s.value(rows))}</b></span>`)
+        .join('');
 
-    const head = cols.map((c) => `<th class="${cls(c)}">${esc(c.label)}</th>`).join('');
+    const maxLen = (c) =>
+        Math.max(String(c.label).length, ...rows.map((r, i) => String(c.value(r, i) ?? '').length));
+    const sty = (c) => (c.pad ? ` style="min-width:${maxLen(c) + c.pad}ch"` : '');
+    const head = cols.map((c) => `<th class="${cls(c)}"${sty(c)}>${esc(c.label)}</th>`).join('');
     const body = rows
         .map(
             (r, i) =>
-                `<tr>${cols.map((c) => `<td class="${cls(c)}">${cell(c, c.value(r, i))}</td>`).join('')}</tr>`
+                `<tr>${cols.map((c) => `<td class="${cls(c)}"${sty(c)}>${cell(c, c.value(r, i))}</td>`).join('')}</tr>`
         )
         .join('');
 
@@ -100,7 +126,7 @@ const buildHtml = (config, rows, profile) => {
 <head>
 <meta charset="utf-8">
 <style>
-  @page { size: A4 ${config.orientation || 'portrait'}; margin: 0; }
+  @page { size: A4 ${config.orientation || 'portrait'}; margin: 0 0 6mm 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { margin: 0; padding: 0; background: #fff; color: #000;
     font-family: Arial, "Noto Sans Bengali", "Nirmala UI", sans-serif; }
@@ -109,8 +135,8 @@ const buildHtml = (config, rows, profile) => {
   .layout > thead { display: table-header-group; }
   .layout > tfoot { display: table-footer-group; }
   .layout > thead > tr > td { height: 7mm; padding: 0; }
-  .layout > tfoot > tr > td { height: 11mm; padding: 0; }
-  .layout > tbody > tr > td { padding: 0 7mm; vertical-align: top; }
+  .layout > tfoot > tr > td { height: 14mm; padding: 0; }
+  .layout > tbody > tr > td { padding: 0 11mm; vertical-align: top; }
 
   .header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 52mm) minmax(0, 1fr);
     align-items: center; gap: 3mm;
@@ -121,6 +147,11 @@ const buildHtml = (config, rows, profile) => {
   .title { text-align: center; font-size: 13px; font-weight: 700; line-height: 1.25; color: #000; overflow-wrap: anywhere; }
   .contact { text-align: right; font-size: 10.5px; line-height: 1.35; max-width: 75mm; color: #000; font-weight: 600; }
   .contact b { display: block; font-size: 11.5px; }
+  .left-box { min-width: 0; }
+  .summary { display: flex; flex-wrap: wrap; gap: 1mm 4mm; margin-bottom: 2.5mm; font-size: 14px; font-weight: 600; color: #000; }
+  .sum-item b { font-weight: 800; }
+  .addr { margin-top: 3.5mm; font-size: 14px; line-height: 1.3; font-weight: 600; color: #000; overflow-wrap: anywhere; }
+  .mail { margin-top: 1mm; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 
   .data { width: 100%; border-collapse: collapse; font-size: 10px; line-height: 1.25; }
   .data thead { display: ${config.repeatTableHead ? 'table-header-group' : 'table-row-group'}; }
@@ -130,14 +161,16 @@ const buildHtml = (config, rows, profile) => {
   .left { text-align: left; } .center { text-align: center; } .right { text-align: right; }
   .nowrap { white-space: nowrap; }
 
-  .footer { position: fixed; left: 0; right: 0; bottom: 4mm;
+  .footer { position: fixed; left: 0; right: 0; bottom: 5mm;
     text-align: center; font-size: 9px; color: #000; font-weight: 600; }
   .header { border-bottom: none; padding-bottom: 0; margin-bottom: 3mm; }
   .brand img { height: 17mm; max-width: 34mm; }
   .brand span { font-size: 23px; }
   .title { font-size: 18px; }
-  .contact { font-size: 14px; }
+  .contact { font-size: 15px; max-width: 75mm; margin-left: auto; }
   .contact b { font-size: 15px; }
+  .header { align-items: start; }
+  .title { align-self: center; }
   .data { font-size: 15px; line-height: 1.35; }
   .data th, .data td { padding: 6px 4px; vertical-align: middle; line-height: 1.2; }
   .footer { font-size: 12.5px; }
@@ -151,16 +184,20 @@ const buildHtml = (config, rows, profile) => {
     <tfoot><tr><td></td></tr></tfoot>
     <tbody><tr><td>
       <div class="header">
-        <div class="brand">
-          ${profile.logo ? `<img src="${esc(profile.logo)}" alt="">` : ''}
-          <span>${nameHtml}</span>
+        <div class="left-box">
+          <div class="brand">
+            ${profile.logo ? `<img src="${esc(profile.logo)}" alt="">` : ''}
+            <span>${nameHtml}</span>
+          </div>
+          ${addressHtml}
         </div>
         <div class="title">${esc(config.title || '')}</div>
         <div class="contact">
           ${profile.phone ? `<b>${esc(profile.phone)}</b>` : ''}
-          ${profile.address ? esc(profile.address) : ''}
+          ${profile.email ? `<div class="mail">${esc(profile.email)}</div>` : ''}
         </div>
       </div>
+      ${summaryHtml ? `<div class="summary">${summaryHtml}</div>` : ''}
       <table class="data">
         <thead><tr>${head}</tr></thead>
         <tbody>${body}</tbody>
@@ -187,7 +224,7 @@ const printHtml = async (html) => {
     doc.close();
 
     // logo load hoar age jeno print na hoy
-    await Promise.all(Array.from(doc.images).map((img) => img.decode().catch(() => {})));
+    await Promise.all(Array.from(doc.images).map((img) => img.decode().catch(() => { })));
 
     win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 300));
     win.focus();
