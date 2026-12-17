@@ -282,12 +282,12 @@ const buildHtml = (config, rows, profile) => {
   html, body { margin: 0; padding: 0; background: #fff; color: #000;
     font-family: Arial, "Noto Sans Bengali", "Nirmala UI", sans-serif; }
 
-  .layout { width: 100%; border-collapse: collapse; }
-  .layout > thead { display: table-header-group; }
-  .layout > tfoot { display: table-footer-group; }
+  .layout { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .layout > thead { display: table-header-group; break-inside: avoid; page-break-inside: avoid; }
+  .layout > tfoot { display: table-footer-group; break-inside: avoid; page-break-inside: avoid; }
   .layout > thead > tr > td { height: 7mm; padding: 0; }
   .layout > tfoot > tr > td { height: 14mm; padding: 0; }
-  .layout > tbody > tr > td { padding: 0 11mm; vertical-align: top; }
+  .layout > tbody > tr > td { padding: 0 10mm; vertical-align: top; }
 
   .header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 52mm) minmax(0, 1fr);
     align-items: center; gap: 3mm;
@@ -308,7 +308,7 @@ const buildHtml = (config, rows, profile) => {
   .data thead { display: ${config.repeatTableHead ? 'table-header-group' : 'table-row-group'}; }
   .data th, .data td { border: 1px solid #000; padding: 2px 3px; color: #000; font-weight: 600; }
   .data th { background: #fff; font-weight: 700; text-align: center; }
-  .data tr { break-inside: avoid; page-break-inside: avoid; }
+  .data tr, .data th, .data td, .data .cap { break-inside: avoid; page-break-inside: avoid; }
   .left { text-align: left; } .center { text-align: center; } .right { text-align: right; }
   .nowrap { white-space: nowrap; }
   .data .nowrap { width: 1%; }

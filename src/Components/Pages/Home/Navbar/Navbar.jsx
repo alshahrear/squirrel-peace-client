@@ -447,6 +447,25 @@ const Navbar = () => {
     navigate("/login-client");
   };
 
+  // মোবাইলের উপরের status bar এ software এর theme color
+  useEffect(() => {
+    const probe = document.createElement("div");
+    probe.className = "bg-brand-800";
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    const hex = "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", hex);
+  }, []);
+
   const enter = !!clientUser && !onLoginPage;
   const hasSession = !!clientUser || !!localStorage.getItem("clientToken");
   const waitingBrand = hasSession && !onLoginPage && !brandReady;

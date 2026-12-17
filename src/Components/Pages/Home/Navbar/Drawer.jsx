@@ -195,11 +195,11 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
       >
         <aside
           ref={panelRef}
-          className={`absolute left-0 top-0 h-full w-[72vw] max-w-xs sm:w-80 bg-white border-r border-slate-200 shadow-xl flex flex-col transition-transform duration-200 ease-out ${drawerOpen ? "translate-x-0 pointer-events-auto" : "-translate-x-full"}`}
+          className={`absolute left-0 top-0 h-full w-[72vw] max-w-xs sm:w-80 bg-gradient-to-b from-brand-100 via-brand-50 to-white border-r border-brand-100 shadow-xl flex flex-col transition-transform duration-200 ease-out ${drawerOpen ? "translate-x-0 pointer-events-auto" : "-translate-x-full"}`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="lg:hidden relative flex items-center min-h-[56px] px-3 py-2 border-b border-slate-100 shrink-0 z-10">
+          <div className="lg:hidden relative flex items-center min-h-[56px] px-3 py-2 border-b border-brand-100 shrink-0 z-10">
             {clientUser && (
               <div className="w-full min-w-0 pr-11 [&>*]:!w-full [&>*]:!max-w-full">
                 <SearchMenu
@@ -233,9 +233,9 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
                     to={item.to}
                     style={itemDelay}
                     onClick={(e) => goTo(e, item.to)}
-                    className={`${itemAnim} flex items-center gap-3 px-3 min-h-[48px] sm:min-h-[40px] py-2 sm:py-1.5 rounded-2xl text-[15px] sm:text-[14px] font-semibold transition-all active:scale-[0.98] ${active ? "bg-brand-100 text-brand-700 shadow-sm" : "bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700"}`}
+                    className={`${itemAnim} flex items-center gap-3 px-3 min-h-[48px] sm:min-h-[40px] py-2 sm:py-1.5 rounded-2xl text-[15px] sm:text-[14px] font-semibold transition-all active:scale-[0.98] ${active ? "bg-brand-600 text-white shadow-md" : "bg-white text-slate-700 border border-brand-100 shadow-sm hover:border-brand-300 hover:text-brand-700"}`}
                   >
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50">
                       <Icon className={`text-[16px] sm:text-[14px] ${active ? "text-brand-600" : "text-slate-400"}`} />
                     </span>
                     {item.label}
@@ -249,10 +249,10 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
                 <div key={item.key} ref={(el) => (itemRefs.current[item.key] = el)} style={itemDelay} className={`scroll-mt-2 ${itemAnim}`}>
                   <button
                     onClick={() => toggleKey(item.key)}
-                    className={`w-full flex items-center justify-between px-3 min-h-[48px] sm:min-h-[40px] py-2 sm:py-1.5 rounded-2xl text-[15px] sm:text-[14px] font-semibold transition-all cursor-pointer active:scale-[0.98] ${groupActive ? "bg-brand-50 text-brand-700 shadow-sm" : "bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700"}`}
+                    className={`w-full flex items-center justify-between px-3 min-h-[48px] sm:min-h-[40px] py-2 sm:py-1.5 rounded-2xl text-[15px] sm:text-[14px] font-semibold transition-all cursor-pointer active:scale-[0.98] ${groupActive ? "bg-white text-brand-700 border border-brand-400 shadow-md" : "bg-white text-slate-700 border border-brand-100 shadow-sm hover:border-brand-300 hover:text-brand-700"}`}
                   >
                     <span className="flex items-center gap-3">
-                      <span className="inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-xl sm:rounded-lg bg-white shadow-sm">
+                      <span className="inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-xl sm:rounded-lg bg-brand-50">
                         <Icon className={`text-[16px] sm:text-[14px] ${groupActive ? "text-brand-600" : "text-slate-400"}`} />
                       </span>
                       {item.label}
@@ -262,7 +262,7 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
 
                   <div className={`grid transition-all duration-200 ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
                     <div className="overflow-hidden">
-                      <div className="ml-[22px] mt-1.5 mb-1 pl-3 border-l border-slate-200 space-y-1.5">
+                      <div className="ml-[22px] mt-1.5 mb-1 pl-3 border-l border-brand-200 space-y-1.5">
                         {item.children.map((child) => {
                           const active = isOn(child.match);
                           return (
@@ -270,7 +270,7 @@ const Drawer = ({ drawerOpen, setDrawerOpen, clientUser }) => {
                               key={child.label}
                               to={child.to}
                               onClick={(e) => goTo(e, child.to)}
-                              className={`flex items-center min-h-[44px] sm:min-h-[36px] px-3 py-2 sm:py-1.5 rounded-xl text-[14.5px] sm:text-[13.5px] font-medium transition-all active:scale-[0.98] ${active ? "bg-brand-100 text-brand-700" : "bg-slate-50 text-slate-600 hover:bg-brand-50 hover:text-brand-700"}`}
+                              className={`flex items-center min-h-[44px] sm:min-h-[36px] px-3 py-2 sm:py-1.5 rounded-xl text-[14.5px] sm:text-[13.5px] font-medium transition-all active:scale-[0.98] ${active ? "bg-brand-600 text-white shadow-md" : "bg-white text-slate-600 border border-brand-100 shadow-sm hover:border-brand-300 hover:text-brand-700"}`}
                             >
                               {child.label}
                             </NavLink>
