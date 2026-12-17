@@ -60,7 +60,7 @@ HOW TO ADD A NEW PAGE
 ================================================================================
 */
 import React, { useState, useRef } from 'react';
-import { FaPrint, FaSpinner, FaWhatsapp } from 'react-icons/fa';
+import { FaPrint, FaSpinner, FaShareAlt } from 'react-icons/fa';
 
 const API = 'http://localhost:5000';
 const FOOTER_TEXT = 'Developed By Squirrel Peace (01612002913)';
@@ -427,7 +427,7 @@ export const WhatsAppButton = ({ page, rows = [], disabled = false, className = 
                 a.download = file.name;
                 a.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
-                alert('Ei browser theke direct PDF share hocche na. PDF ta Downloads folder e ache. WhatsApp e chat khule file ta drag kore din, ba attach (+) > Document theke pathan.');
+                alert('Ei browser theke direct PDF share hocche na. PDF ta Downloads folder e ache, sekhan theke WhatsApp, Messenger ba Mail e attach kore pathan.');
             }
             setReady(false);
         } catch (error) {
@@ -447,11 +447,11 @@ export const WhatsAppButton = ({ page, rows = [], disabled = false, className = 
             type="button"
             onClick={handleShare}
             disabled={disabled || busy || !rows.length}
-            title={ready ? 'PDF ready, abar click korun' : 'WhatsApp e pathan'}
-            aria-label="Share on WhatsApp"
-            className={`h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ready ? 'ring-2 ring-emerald-300' : ''} ${className}`}
+            title={ready ? 'PDF ready, abar click korun' : 'Share'}
+            aria-label="Share"
+            className={`h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 bg-brand-50 rounded-lg hover:bg-brand-100 hover:text-brand-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${ready ? 'ring-2 ring-brand-200' : ''} ${className}`}
         >
-            {busy ? <FaSpinner size={13} className="animate-spin" /> : <FaWhatsapp size={15} />}
+            {busy ? <FaSpinner size={13} className="animate-spin" /> : <FaShareAlt size={13} />}
             {ready && <span>Send</span>}
         </button>
     );
