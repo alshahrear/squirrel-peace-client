@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FaChartLine } from 'react-icons/fa';
 import ProfitSalesWise from './ProfitSalesWise';
@@ -27,6 +27,28 @@ const MODULE_TAB = Object.fromEntries(Object.entries(TAB_MODULE).map(([t, m]) =>
 const num = (v) => Number(v) || 0;
 const r2 = (n) => Math.round(num(n) * 100) / 100;
 const fmt = (n) => num(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+const useCountUp = (target, duration = 800) => {
+    const [val, setVal] = useState(0);
+    const fromRef = useRef(0);
+    useEffect(() => {
+        const from = fromRef.current;
+        const to = Number(target) || 0;
+        const t0 = performance.now();
+        let raf;
+        const step = (now) => {
+            const p = Math.min((now - t0) / duration, 1);
+            const e = 1 - Math.pow(1 - p, 3);
+            const v = from + (to - from) * e;
+            fromRef.current = v;
+            setVal(v);
+            if (p < 1) raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(raf);
+    }, [target, duration]);
+    return val;
+};
 
 const adjustedPay = (doc, sumSub) => {
     const ov =
@@ -80,7 +102,17 @@ const TABS = [
 
 const DonutCard = ({ parts = [], profit = 0, gain = 0, loss = 0 }) => {
     const [hover, setHover] = useState(null);
+    const [ready, setReady] = useState(false);
     const items = parts.filter((p) => Math.abs(p.value) > 0);
+    const hasData = items.length > 0;
+    useEffect(() => {
+        if (!hasData) return undefined;
+        const t = setTimeout(() => setReady(true), 60);
+        return () => clearTimeout(t);
+    }, [hasData]);
+    const animProfit = useCountUp(profit);
+    const animGain = useCountUp(gain);
+    const animLoss = useCountUp(loss);
     const total = items.reduce((s, p) => s + Math.abs(p.value), 0);
     const R = 44;
     const C = 2 * Math.PI * R;
@@ -100,8 +132,8 @@ const DonutCard = ({ parts = [], profit = 0, gain = 0, loss = 0 }) => {
             <div className="flex items-center justify-between gap-2 mb-1">
                 <p className="text-xs sm:text-sm font-bold text-slate-800">Profit Analysis</p>
                 <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold">
-                    <span className="text-emerald-600">+৳{fmt(gain)}</span>
-                    <span className="text-rose-600">-৳{fmt(loss)}</span>
+                    <span className="text-emerald-600">+৳{fmt(animGain)}</span>
+                    <span className="text-rose-600">-৳{fmt(animLoss)}</span>
                 </div>
             </div>
 
@@ -118,10 +150,13 @@ const DonutCard = ({ parts = [], profit = 0, gain = 0, loss = 0 }) => {
                             fill="none"
                             stroke={s.color}
                             strokeWidth={hover === i ? 19 : 16}
-                            strokeDasharray={`${Math.max(s.len - gap, 0.5)} ${C}`}
+                            strokeDasharray={ready ? `${Math.max(s.len - gap, 0.5)} ${C}` : `0 ${C}`}
                             strokeDashoffset={-s.offset}
-                            className="transition-all duration-200 cursor-pointer"
-                            style={{ opacity: hover === null || hover === i ? 1 : 0.35 }}
+                            className="cursor-pointer"
+                            style={{
+                                opacity: hover === null || hover === i ? 1 : 0.35,
+                                transition: 'stroke-dasharray 900ms cubic-bezier(0.22, 1, 0.36, 1), stroke-dashoffset 900ms cubic-bezier(0.22, 1, 0.36, 1), stroke-width 200ms, opacity 200ms',
+                            }}
                             onMouseEnter={() => setHover(i)}
                             onMouseLeave={() => setHover(null)}
                             onClick={() => setHover(hover === i ? null : i)}
@@ -143,7 +178,7 @@ const DonutCard = ({ parts = [], profit = 0, gain = 0, loss = 0 }) => {
                         <>
                             <span className="text-[10px] font-semibold text-slate-500 leading-tight">{positive ? 'Net Profit' : 'Net Loss'}</span>
                             <span className={`text-sm sm:text-base font-extrabold leading-tight ${positive ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                {positive ? '' : '-'}৳{fmt(Math.abs(profit))}
+                                {positive ? '' : '-'}৳{fmt(Math.abs(animProfit))}
                             </span>
                         </>
                     )}
@@ -215,12 +250,15 @@ const ProfitTabAll = () => {
 
     const [netData, setNetData] = useState({ sales: [], batches: [], purchases: [], incomes: [], expenses: [], routeExpenses: [], damages: [], bulkReturns: [], salesDamages: [] });
 
+    const [netLoaded, setNetLoaded] = useState(false);
+
     const fetchNet = useCallback(async () => {
         const get = (u) => fetch(`http://localhost:5000/${u}`).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
         const [sales, batches, purchases, incomes, expenses, routeExpenses, damages, bulkReturns, salesDamages] = await Promise.all([
             get('sales'), get('stock-purchase'), get('purchase'), get('income'), get('expense'), get('routeExpense'), get('damage-return'), get('sales-bulk-return'), get('sales-damage'),
         ]);
         setNetData({ sales, batches, purchases, incomes, expenses, routeExpenses, damages, bulkReturns, salesDamages });
+        setNetLoaded(true);
     }, []);
 
     useEffect(() => {
@@ -321,6 +359,8 @@ const ProfitTabAll = () => {
 
     const isPositive = net.profit >= 0;
     const isSalesPositive = net.salesProfit >= 0;
+    const animNetProfit = useCountUp(net.profit);
+    const animSalesProfit = useCountUp(net.salesProfit);
 
     const cardBase = 'relative overflow-hidden rounded-2xl text-white px-3 py-2 sm:px-4 sm:py-2.5 min-w-0';
 
@@ -374,7 +414,7 @@ const ProfitTabAll = () => {
                                         {isPositive ? 'Net Profit' : 'Net Loss'}
                                     </p>
                                     <p className="text-base sm:text-xl xl:text-2xl font-extrabold tracking-tight leading-tight whitespace-nowrap">
-                                        {isPositive ? '' : '-'}৳ {fmt(Math.abs(net.profit))}
+                                        {isPositive ? '' : '-'}৳ {fmt(Math.abs(animNetProfit))}
                                     </p>
                                 </div>
                             </div>
@@ -389,7 +429,7 @@ const ProfitTabAll = () => {
                                         {isSalesPositive ? 'Sales Profit' : 'Sales Loss'}
                                     </p>
                                     <p className="text-base sm:text-xl xl:text-2xl font-extrabold tracking-tight leading-tight whitespace-nowrap">
-                                        {isSalesPositive ? '' : '-'}৳ {fmt(Math.abs(net.salesProfit))}
+                                        {isSalesPositive ? '' : '-'}৳ {fmt(Math.abs(animSalesProfit))}
                                     </p>
                                 </div>
                             </div>
@@ -397,7 +437,11 @@ const ProfitTabAll = () => {
                     )}
 
                     {/* Profit Analysis Chart */}
-                    {canSeeSummary && <DonutCard parts={net.parts} profit={net.profit} gain={net.x} loss={net.y} />}
+                    {canSeeSummary && (
+                        <div className={`min-w-0 [&>div]:h-full transition-all duration-700 ease-out delay-100 ${netLoaded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'}`}>
+                            <DonutCard parts={net.parts} profit={net.profit} gain={net.x} loss={net.y} />
+                        </div>
+                    )}
                 </div>
             </div>
 

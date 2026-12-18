@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaCalendarAlt, FaListUl, FaUndoAlt } from 'react-icons/fa';
-import PrintButton, { WhatsAppButton } from '../../Product/PrintButton';
+import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
 const n = (v) => Number(v) || 0;

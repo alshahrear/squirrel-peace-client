@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBook, FaBuilding, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBook, FaBuilding, FaSortAmountDown, FaSortAmountUp, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiPhone } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../Product/ProductUi';
 
@@ -197,6 +198,7 @@ const PurCompanyLedgerRepo = () => {
     const itemsPerPage = 30;
     const [selectedIds, setSelectedIds] = useState([]);
     const [reversed, setReversed] = useState(false);
+    const [showAll, setShowAll] = useState(false);
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -530,8 +532,8 @@ const PurCompanyLedgerRepo = () => {
     const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
     const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
-    const start = (safePage - 1) * itemsPerPage;
-    const current = sortedRows.slice(start, start + itemsPerPage);
+    const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (p) => {
         if (p >= 1 && p <= totalPages) setCurrentPage(p);
     };
@@ -550,6 +552,20 @@ const PurCompanyLedgerRepo = () => {
     const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.key));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
+    const hasActiveFilter =
+        [filters.startDate, filters.endDate, filters.invoiceNo, filters.type].some(Boolean) ||
+        filters.status !== 'all' ||
+        filters.accountMethod !== 'all';
+    const printSource = isSelectionMode
+        ? sortedRows.filter((r) => selectedIds.includes(r.key))
+        : showAll || hasActiveFilter
+            ? sortedRows
+            : current;
+    const printRows = printSource.map((r) => ({
+        ...r,
+        company: selectedCompany,
+        printDate: r.dateLabel || showDate(r.dateRaw),
+    }));
     const sDebit = r2(summaryRows.reduce((s, r) => s + r.debit, 0));
     const sCredit = r2(summaryRows.reduce((s, r) => s + r.credit, 0));
     const sPay = r2(summaryRows.reduce((s, r) => s + r.pay, 0));
@@ -598,7 +614,7 @@ const PurCompanyLedgerRepo = () => {
         <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                <div className="relative z-20 bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                         <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
                             <FaBook size={15} />
@@ -606,68 +622,96 @@ const PurCompanyLedgerRepo = () => {
                         <div className="min-w-0">
                             <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight whitespace-nowrap">Purchase Company Ledger</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
-                                Company select করুন — purchase, return, damage ও due payment এর প্রতিটা হিসাব আলাদা row এ
+                                Company select করে লেনদেনের হিসাব দেখুন
                             </p>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => load(true)}
-                        aria-label="Refresh"
-                        className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                        <FaSyncAlt size={12} className={refreshing || loading ? 'animate-spin' : ''} />
-                        <span className="hidden sm:inline">Refresh</span>
-                    </button>
+                    <div className="ml-auto order-last basis-full sm:order-none sm:basis-auto sm:w-80 lg:w-96">
+                        <div className="flex items-center gap-2">
+                            <div className="flex-1 min-w-0">
+                                <ComboBox
+                                    value={query}
+                                    placeholder="Select company (search by name or phone)..."
+                                    options={matchOpts(companyOptions, query)}
+                                    emptyText="No company found"
+                                    onType={handleQuery}
+                                    onPick={handleSelectCompany}
+                                    onClear={handleClearCompany}
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => load(true)}
+                                aria-label="Refresh"
+                                className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            >
+                                <FaSyncAlt size={12} className={refreshing || loading ? 'animate-spin' : ''} />
+                                <span className="hidden sm:inline">Refresh</span>
+                            </button>
+                        </div>
+                        {hasCompany && (
+                            <div className="mt-1.5 px-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500">
+                                <span className="inline-flex items-center gap-1 font-bold text-slate-700">
+                                    <FaBuilding className="text-brand-600" size={10} /> {selectedCompany}
+                                </span>
+                                {(companyInfo?.contactNumber || selectedPhone) && (
+                                    <span className="inline-flex items-center gap-1">
+                                        <FiPhone className="w-2.5 h-2.5 text-slate-400" /> {companyInfo?.contactNumber || selectedPhone}
+                                    </span>
+                                )}
+                                {companyInfo?.address && <span className="break-words max-w-full">📍 {companyInfo.address}</span>}
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* Company select + Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex flex-wrap items-center lg:items-start gap-x-4 gap-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
-                            className="order-1 h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                            className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
-                            Filter & Search
+                            <span className="hidden sm:inline">Filter & Search</span>
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
-                        <div className="order-3 basis-full lg:order-2 lg:basis-auto lg:flex-1 lg:max-w-sm lg:ml-auto">
-                            <ComboBox
-                                value={query}
-                                placeholder="Select company (search by name or phone)..."
-                                options={matchOpts(companyOptions, query)}
-                                emptyText="No company found"
-                                onType={handleQuery}
-                                onPick={handleSelectCompany}
-                                onClear={handleClearCompany}
-                            />
-                            {hasCompany && (
-                                <div className="mt-1.5 px-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500">
-                                    <span className="inline-flex items-center gap-1 font-bold text-slate-700">
-                                        <FaBuilding className="text-brand-600" size={10} /> {selectedCompany}
-                                    </span>
-                                    {(companyInfo?.contactNumber || selectedPhone) && (
-                                        <span className="inline-flex items-center gap-1">
-                                            <FiPhone className="w-2.5 h-2.5 text-slate-400" /> {companyInfo?.contactNumber || selectedPhone}
-                                        </span>
-                                    )}
-                                    {companyInfo?.address && <span className="break-words max-w-full">📍 {companyInfo.address}</span>}
-                                </div>
-                            )}
+                        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
+                            <WhatsAppButton page="purCompanyLedgerReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={() => setShowAll(true)}
+                                className={`h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${showAll ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'}`}
+                            >
+                                <FaListUl size={11} /> Show All
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowAll(false);
+                                    setCurrentPage(1);
+                                }}
+                                disabled={!showAll}
+                                title="Reset"
+                                aria-label="Reset"
+                                className="h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
+                            </button>
+                            <PrintButton page="purCompanyLedgerReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                                <FaRedo size={11} /> Clear
+                            </button>
                         </div>
-                        <button
-                            type="button"
-                            onClick={handleClearFilters}
-                            className="order-2 lg:order-3 ml-auto lg:ml-0 h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                        >
-                            <FaRedo size={11} /> Clear
-                        </button>
                     </div>
 
                     {hasCompany && (
@@ -761,19 +805,21 @@ const PurCompanyLedgerRepo = () => {
                                         Clear Selection ({selectedRows.length})
                                     </button>
                                 )}
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setReversed((v) => !v);
-                                        setCurrentPage(1);
-                                    }}
-                                    title={reversed ? 'Showing oldest first' : 'Showing newest first'}
-                                    aria-label="Reverse order"
-                                    className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
-                                >
-                                    {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
-                                    <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
-                                </button>
+                                <div className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last flex items-center gap-1 sm:gap-2`}>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setReversed((v) => !v);
+                                            setCurrentPage(1);
+                                        }}
+                                        title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                        aria-label="Reverse order"
+                                        className={`h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                                    >
+                                        {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                        <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                                    </button>
+                                </div>
                             </div>
 
                             {loading ? (
@@ -870,9 +916,11 @@ const PurCompanyLedgerRepo = () => {
                                         </table>
                                     </div>
 
-                                    <div className="px-1 py-1">
-                                        <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
-                                    </div>
+                                    {!showAll && (
+                                        <div className="px-1 py-1">
+                                            <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                                        </div>
+                                    )}
                                 </>
                             )}
                         </div>
