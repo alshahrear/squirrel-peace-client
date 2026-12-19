@@ -1,7 +1,8 @@
 // AcIncomeStatementRepo.jsx  (full file)
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaFileInvoiceDollar } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaFileInvoiceDollar } from 'react-icons/fa';
+import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, DateInput } from '../../../Software/Product/ProductUi';
 
 const API = 'http://localhost:5000';
@@ -259,14 +260,40 @@ const AcIncomeStatementRepo = () => {
     const isGrossPositive = report.grossProfit >= 0;
     const isNetPositive = report.netProfit >= 0;
 
+    const printRows = [
+        { key: 'h-sales', label: 'SALES', inner: '', outer: '' },
+        { key: 'sell', label: 'Total Sell', inner: '', outer: fmt(report.totalSell), amount: report.totalSell },
+        { key: 'h-cost', label: 'COST OF SOLD PRODUCT', inner: '', outer: '' },
+        { key: 'cost', label: 'Total Cost', inner: '', outer: fmt(report.totalCost), amount: report.totalCost },
+        {
+            key: 'gross',
+            label: isGrossPositive ? 'Gross Profit' : 'Gross Loss',
+            inner: '',
+            outer: `${isGrossPositive ? '' : '-'}${fmt(Math.abs(report.grossProfit))}`,
+            amount: report.grossProfit,
+        },
+        { key: 'h-other', label: 'OTHERS INCOME & EXPENSE', inner: '', outer: '' },
+        { key: 'income', label: '(+) Income', inner: fmt(report.incomeTotal), outer: '' },
+        ...(report.othersProfit > 0
+            ? [{ key: 'oprofit', label: '(+) Others Profit', inner: fmt(report.othersProfit), outer: '' }]
+            : []),
+        { key: 'expense', label: '(-) Expense', inner: `(${fmt(report.expenseTotal)})`, outer: '' },
+        { key: 'route', label: '(-) Route Expense', inner: `(${fmt(report.routeTotal)})`, outer: '' },
+        ...(report.othersLoss > 0
+            ? [{ key: 'oloss', label: '(-) Others Loss', inner: `(${fmt(report.othersLoss)})`, outer: '' }]
+            : []),
+        {
+            key: 'net',
+            label: isNetPositive ? 'Net Profit' : 'Net Loss',
+            inner: '',
+            outer: `${isNetPositive ? '' : '-'}${fmt(Math.abs(report.netProfit))}`,
+            amount: report.netProfit,
+            orders: report.orderCount,
+        },
+    ];
+
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
-            <style>{`
-                @media print {
-                    .no-print { display: none !important; }
-                    body { background: #fff !important; }
-                }
-            `}</style>
 
             <div className="max-w-5xl mx-auto space-y-4">
                 {/* Header */}
@@ -290,15 +317,6 @@ const AcIncomeStatementRepo = () => {
                             <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
                             <span className="hidden sm:inline">Refresh</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => window.print()}
-                            aria-label="Print"
-                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 cursor-pointer"
-                        >
-                            <FaPrint size={12} />
-                            <span className="hidden sm:inline">Print</span>
-                        </button>
                     </div>
                 </div>
 
@@ -318,13 +336,17 @@ const AcIncomeStatementRepo = () => {
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={handleClearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                        >
-                            <FaRedo size={11} /> Clear
-                        </button>
+                        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
+                            <WhatsAppButton page="acIncomeStatementReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="acIncomeStatementReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                                <FaRedo size={11} /> Clear
+                            </button>
+                        </div>
                     </div>
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>

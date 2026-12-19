@@ -82,14 +82,14 @@ const inferType = (c) =>
     (c.grow
         ? 'text'
         : /pcs qty|free qty/i.test(c.label)
-          ? 'count'
-          : c.align === 'right'
-            ? 'price'
-            : c.align === 'center'
-              ? 'qty'
-              : c.nowrap
-                ? 'date'
-                : null);
+            ? 'count'
+            : c.align === 'right'
+                ? 'price'
+                : c.align === 'center'
+                    ? 'qty'
+                    : c.nowrap
+                        ? 'date'
+                        : null);
 
 /* ================= Common helpers ================= */
 const n = (v) => Number(v) || 0;
@@ -140,6 +140,9 @@ const topQtyText = (lines, r) => {
         })
         .join('\n');
 };
+
+// Delivery chart: "1 Bundle 1 Pcs" -> "1 Bundle" niche "1 Pcs"
+const splitQtyLines = (lines, r) => topQtyText(lines, r).replace(/([A-Za-z]) (?=\d)/g, '$1\n');
 
 // "22 Bundle" ar "1 Pcs (111)" majhkhane venge jabe na
 const keepQty = (text) => text.replace(/(\d) /g, '$1\u00a0').replace(/ \(/g, '\u00a0(');
@@ -719,6 +722,861 @@ const PRINT_PAGES = {
                 label: 'Net',
                 value: (rows) =>
                     money(rows.reduce((s, r) => s + (r.isIn ? n(r.amount) : -n(r.amount)), 0)),
+            },
+        ],
+    },
+
+    acIncomeReport: {
+        title: 'Income Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
+            { label: 'Type', value: (r) => r.incomeType || 'Inside' },
+            { label: 'Category', grow: true, value: (r) => r.incomeCategory || '-' },
+            {
+                label: 'Account',
+                grow: true,
+                value: (r) => {
+                    if (r.accountType === 'Cash') return 'Cash';
+                    const name = r.accountType === 'Bank' ? r.bankName : r.accountName;
+                    return [r.accountType, name, r.accountNumber, r.accountBranch].filter(Boolean).join('\n') || '-';
+                },
+            },
+            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Cash', value: (rows) => money(rows.filter((r) => r.accountType === 'Cash').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Mobile Banking', value: (rows) => money(rows.filter((r) => r.accountType === 'Mobile Banking').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Bank', value: (rows) => money(rows.filter((r) => r.accountType === 'Bank').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Total Income', value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)) },
+        ],
+    },
+
+    acExpenseReport: {
+        title: 'Expense Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
+            { label: 'Type', value: (r) => r.expenseType || 'Inside' },
+            { label: 'Category', grow: true, value: (r) => r.expenseCategory || '-' },
+            {
+                label: 'Account',
+                grow: true,
+                value: (r) => {
+                    if (r.accountType === 'Cash') return 'Cash';
+                    const name = r.accountType === 'Bank' ? r.bankName : r.accountName;
+                    return [r.accountType, name, r.accountNumber, r.accountBranch].filter(Boolean).join('\n') || '-';
+                },
+            },
+            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Cash', value: (rows) => money(rows.filter((r) => r.accountType === 'Cash').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Mobile Banking', value: (rows) => money(rows.filter((r) => r.accountType === 'Mobile Banking').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Bank', value: (rows) => money(rows.filter((r) => r.accountType === 'Bank').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Total Expense', value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)) },
+        ],
+    },
+
+    acTransferReport: {
+        title: 'Transfer Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            {
+                label: 'From Account',
+                grow: true,
+                value: (r) => [r.transferFrom, r.fromAccount && r.fromAccount !== r.transferFrom ? r.fromAccount : ''].filter(Boolean).join('\n') || '-',
+            },
+            {
+                label: 'To Account',
+                grow: true,
+                value: (r) => [r.transferTo, r.toAccount && r.toAccount !== r.transferTo ? r.toAccount : ''].filter(Boolean).join('\n') || '-',
+            },
+            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'From Cash', value: (rows) => money(rows.filter((r) => r.transferFrom === 'Cash').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'From Mobile Banking', value: (rows) => money(rows.filter((r) => r.transferFrom === 'Mobile Banking').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'From Bank', value: (rows) => money(rows.filter((r) => r.transferFrom === 'Bank').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Total Transferred', value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)) },
+        ],
+    },
+
+    acRouteExpenseReport: {
+        title: 'Route Expense Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
+            { label: 'Type', value: (r) => r.routeExpenseType || 'Inside' },
+            { label: 'Statement', align: 'center', value: (r) => r.dailyStatementCollection || '-' },
+            {
+                label: 'Delivered By',
+                grow: true,
+                value: (r) => r.deliveredBy || '-',
+            },
+            { label: 'Route', grow: true, value: (r) => r.routeName || '-' },
+            { label: 'Category', grow: true, value: (r) => r.routeExpenseCategory || '-' },
+            {
+                label: 'Account',
+                grow: true,
+                value: (r) => {
+                    if (r.accountType === 'Cash') return 'Cash';
+                    const name = r.accountType === 'Bank' ? r.bankName : r.accountName;
+                    return [r.accountType, name, r.accountNumber, r.accountBranch].filter(Boolean).join('\n') || '-';
+                },
+            },
+            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Cash', value: (rows) => money(rows.filter((r) => r.accountType === 'Cash').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Mobile Banking', value: (rows) => money(rows.filter((r) => r.accountType === 'Mobile Banking').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Bank', value: (rows) => money(rows.filter((r) => r.accountType === 'Bank').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Total Route Expense', value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)) },
+        ],
+    },
+
+    acTopBuyCustomersReport: {
+        title: 'Top Buy Customers',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Rank', type: 'count', align: 'center', value: (r) => r.rank || '-' },
+            { label: 'Business Name', grow: true, value: (r) => r.businessName || '-' },
+            { label: 'Contact', grow: true, value: (r) => r.contactName || '-' },
+            { label: 'Numbers', nowrap: true, value: (r) => r.contactNumber || '-' },
+            { label: 'Address', grow: true, value: (r) => r.address || '-' },
+            { label: 'Route', value: (r) => r.route || '-' },
+            { label: 'Total Buy', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.buy) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Buy', value: (rows) => money(rows.reduce((s, r) => s + n(r.buy), 0)) },
+        ],
+    },
+
+    acTopSellProductReport: {
+        title: 'Top Sell Products',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Rank', type: 'count', align: 'center', value: (r) => r.rank || '-' },
+            { label: 'Product Name', grow: true, value: (r) => r.productName || '-' },
+            { label: 'SKU', nowrap: true, value: (r) => r.sku || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { label: 'Category', value: (r) => r.category || '-' },
+            { label: 'Total Sales', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.total) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Sales', value: (rows) => money(rows.reduce((s, r) => s + n(r.total), 0)) },
+        ],
+    },
+
+    acSalesWiseProfitReport: {
+        title: 'Sales Wise Profit',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
+            { label: 'Product', grow: true, value: (r) => r.product || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            {
+                label: 'Qty',
+                align: 'center',
+                value: (r) => {
+                    const showMain = r.mainQty > 0 || r.freeQty === 0;
+                    const showLabel = r.freeQty > 0;
+                    const lines = [];
+                    if (showMain) lines.push(`${showLabel ? 'Main: ' : ''}${fmt(r.mainQty)} Pcs`);
+                    if (r.freeQty > 0) lines.push(`Free: ${fmt(r.freeQty)} Pcs`);
+                    return lines.join('\n');
+                },
+            },
+            { label: 'Total Qty', align: 'center', value: (r) => `${fmt(r.qty)} Pcs` },
+            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.qty) > 0 ? fmt(r.qty) : '-') },
+            { label: 'Sale\nPrice', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.revenue) },
+            {
+                label: 'Profit',
+                align: 'right',
+                nowrap: true,
+                padLeft: 2,
+                padRight: 1,
+                value: (r) => `${r.profit >= 0 ? '+' : '-'} ${money(Math.abs(r.profit))}`,
+            },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Main Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.mainQty), 0)) },
+            {
+                label: 'Free Qty',
+                show: (rows) => rows.some((r) => n(r.freeQty) > 0),
+                value: (rows) => fmt(rows.reduce((s, r) => s + n(r.freeQty), 0)),
+            },
+            { label: 'Total Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.qty), 0)) },
+            { label: 'Sale Amount', value: (rows) => money(rows.reduce((s, r) => s + n(r.revenue), 0)) },
+            {
+                label: 'Total Profit',
+                value: (rows) => {
+                    const t = rows.reduce((s, r) => s + n(r.profit), 0);
+                    return `${t < 0 ? '-' : ''}${money(Math.abs(t))}`;
+                },
+            },
+        ],
+    },
+
+    acOverUnderRateReport: {
+        title: 'Over Rate & Under Rate',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            {
+                label: 'Date',
+                nowrap: true,
+                value: (r) => {
+                    const lines = [`O. ${dateOnly(r.orderDate)}`];
+                    if (r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
+                    return lines.join('\n');
+                },
+            },
+            {
+                label: 'Product',
+                grow: true,
+                value: (r) =>
+                    [r.product || '-', r.customer && r.customer !== 'N/A' ? r.customer : '']
+                        .filter(Boolean)
+                        .join('\n'),
+            },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            {
+                label: 'Created',
+                grow: true,
+                value: (r) => {
+                    const name = r.createdBy || r.sr || 'Super Admin';
+                    const role = r.createdByRole || (r.createdBy || r.sr ? '' : 'Super Admin');
+                    return [name, role && role !== name ? `(${role})` : ''].filter(Boolean).join('\n');
+                },
+            },
+            { label: 'Total Qty', align: 'center', value: (r) => `${fmt(r.qty)} Pcs` },
+            { label: 'Over\nRate', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.over) },
+            { label: 'Under\nRate', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.under) },
+            {
+                label: 'Profit',
+                align: 'right',
+                nowrap: true,
+                padLeft: 1,
+                padRight: 1,
+                value: (r) => (r.profit === null ? '-' : `${r.profit < 0 ? '-' : ''}${money(Math.abs(r.profit))}`),
+            },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.qty), 0)) },
+            { label: 'Total Over Rate', value: (rows) => money(rows.reduce((s, r) => s + n(r.over), 0)) },
+            { label: 'Total Under Rate', value: (rows) => money(rows.reduce((s, r) => s + n(r.under), 0)) },
+            {
+                label: 'Total Profit',
+                value: (rows) => {
+                    const t = rows.reduce((s, r) => s + n(r.profit), 0);
+                    return `${t < 0 ? '-' : ''}${money(Math.abs(t))}`;
+                },
+            },
+        ],
+    },
+
+    saleProductReport: {
+        title: 'Product Wise Sales Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            {
+                label: 'Date',
+                nowrap: true,
+                value: (r) => {
+                    const { orderDate, deliveryDate } = r.order;
+                    const lines = [`O. ${dateOnly(orderDate)}`];
+                    if (deliveryDate) lines.push(`D. ${dateOnly(deliveryDate)}`);
+                    return lines.join('\n');
+                },
+            },
+            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { label: 'Customer', grow: true, value: (r) => r.order.customer || '-' },
+            { label: 'Qty', align: 'center', value: (r) => damageQtyText(r) },
+            {
+                label: 'Total Qty',
+                align: 'center',
+                value: (r) => {
+                    const t = qtyText(r.total, r);
+                    return t === '-' ? '0 Pcs' : t;
+                },
+            },
+            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
+            { label: 'Sell\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.sellPrice) },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.disc) > 0),
+                value: (r) => money(r.disc),
+            },
+            { label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Main Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.main[3]), 0)) },
+            {
+                label: 'Free Qty',
+                show: (rows) => rows.some((r) => n(r.free[3]) > 0),
+                value: (rows) => fmt(rows.reduce((s, r) => s + n(r.free[3]), 0)),
+            },
+            { label: 'Total Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.totalQty), 0)) },
+            {
+                label: 'Total Discount',
+                show: (rows) => rows.some((r) => n(r.disc) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.disc), 0)),
+            },
+            { label: 'Total Amount', value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)) },
+        ],
+    },
+
+    salesTopSheetReport: {
+        title: 'Sales Top Sheet',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { label: 'Qty', align: 'center', value: (r) => topQtyText(r.lines, r) },
+            { label: 'Pcs Qty', align: 'center', value: (r) => (r.totalQty > 0 ? fmt(r.totalQty) : '-') },
+            { label: 'Sell Price', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.sellPrice) },
+            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.discount) > 0),
+                value: (r) => money(r.discount),
+            },
+            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.totalQty), 0)) },
+            { label: 'Subtotal', value: (rows) => money(rows.reduce((s, r) => s + n(r.subtotal), 0)) },
+            {
+                label: 'Total Discount',
+                show: (rows) => rows.some((r) => n(r.discount) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.discount), 0)),
+            },
+            { label: 'Grand Total', value: (rows) => money(rows.reduce((s, r) => s + n(r.grandTotal), 0)) },
+        ],
+    },
+
+    saleCustomerDueReport: {
+        title: 'Sales Customer Due Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { label: 'Phone', nowrap: true, value: (r) => r.phone || '-' },
+            { label: 'Address', grow: true, value: (r) => r.address || '-' },
+            { label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.debit) },
+            { label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.credit) },
+            { label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.pay) },
+            { label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.get) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Debit', value: (rows) => money(rows.reduce((s, r) => s + n(r.debit), 0)) },
+            { label: 'Total Credit', value: (rows) => money(rows.reduce((s, r) => s + n(r.credit), 0)) },
+            { label: 'Pay', value: (rows) => money(rows.reduce((s, r) => s + n(r.pay), 0)) },
+            { label: 'Get', value: (rows) => money(rows.reduce((s, r) => s + n(r.get), 0)) },
+        ],
+    },
+
+    saleCustomerReturnReport: {
+        title: 'Sales Return Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
+            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { label: 'Return Type', value: (r) => r.typeLabel || '-' },
+            { label: 'Return Qty', align: 'center', value: (r) => returnQtyText(r.lines) },
+            { label: 'Return\nAmount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Sales Return', value: (rows) => rows.filter((r) => r.kind === 'sales').length },
+            { label: 'Bulk Return', value: (rows) => rows.filter((r) => r.kind === 'bulk').length },
+            { label: 'Damage Return', value: (rows) => rows.filter((r) => r.kind === 'damage').length },
+            { label: 'Total Return Amount', value: (rows) => money(rows.reduce((s, r) => s + n(r.amount), 0)) },
+        ],
+    },
+
+    saleCustomerLedgerReport: {
+        title: 'Sales Customer Ledger',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { label: 'Type', value: (r) => r.type || '-' },
+            {
+                label: 'Account',
+                grow: true,
+                value: (r) =>
+                    r.method === 'Sales Adjustment'
+                        ? r.account
+                        : [r.method, r.account].filter((x) => x && x !== '—').join('\n') || '-',
+            },
+            { label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.debit) },
+            { label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.credit) },
+            { label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.pay) },
+            { label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.get) },
+        ],
+        summary: [
+            { label: 'Customer', value: (rows) => rows[0]?.customer || '-' },
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Debit', value: (rows) => money(rows.reduce((s, r) => s + n(r.debit), 0)) },
+            { label: 'Total Credit', value: (rows) => money(rows.reduce((s, r) => s + n(r.credit), 0)) },
+            { label: 'Pay', value: (rows) => money(rows.reduce((s, r) => s + n(r.pay), 0)) },
+            { label: 'Get', value: (rows) => money(rows.reduce((s, r) => s + n(r.get), 0)) },
+        ],
+    },
+
+    saleDeliveryWiseReport: {
+        title: 'Delivery Wise Chart',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            {
+                label: 'Date',
+                nowrap: true,
+                value: (r) => {
+                    const lines = [`O. ${dateOnly(r.orderDate)}`];
+                    if (!r.isMix && r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
+                    return lines.join('\n');
+                },
+            },
+            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { label: 'Total Qty', align: 'center', value: (r) => splitQtyLines(r.lines, r) },
+            { label: 'Total\nPcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
+            { label: 'Sell\nPrice', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.sellPrice) },
+            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.discount) > 0),
+                value: (r) => money(r.discount),
+            },
+            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 3, padRight: 1, value: (r) => money(r.grandTotal) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.totalQty), 0)) },
+            { label: 'Subtotal', value: (rows) => money(rows.reduce((s, r) => s + n(r.subtotal), 0)) },
+            {
+                label: 'Total Discount',
+                show: (rows) => rows.some((r) => n(r.discount) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.discount), 0)),
+            },
+            { label: 'Grand Total', value: (rows) => money(rows.reduce((s, r) => s + n(r.grandTotal), 0)) },
+        ],
+    },
+
+    saleTodaysOrderReport: {
+        title: 'Todays Sale',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.orderDate) },
+            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { label: 'Invoice', nowrap: true, value: (r) => r.printInvoice || '-' },
+            {
+                label: 'Delivery Address',
+                grow: true,
+                value: (r) => [r.printAddr || '-', r.route ? `(${r.route})` : ''].filter(Boolean).join('\n'),
+            },
+            {
+                label: 'Created',
+                grow: true,
+                value: (r) =>
+                    [r.createdBy || r.sr || '-', r.createdBy && r.createdByRole ? `(${r.createdByRole})` : '']
+                        .filter(Boolean)
+                        .join('\n'),
+            },
+            { label: 'Delivered', grow: true, value: (r) => r.deliveredBy || '-' },
+            {
+                label: 'Total\nAmount',
+                align: 'right',
+                nowrap: true,
+                padLeft: 2,
+                padRight: 1,
+                value: (r) => money(Math.abs(r.printTotal)),
+            },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Total Amount', value: (rows) => money(rows.reduce((s, r) => s + n(r.printTotal), 0)) },
+        ],
+    },
+
+    saleSrDsrDueReport: {
+        title: 'SR & DSR Due Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { label: 'Address', grow: true, value: (r) => r.address || '-' },
+            {
+                label: 'Collected',
+                grow: true,
+                value: (r) => (r.role === 'Admin' ? 'Super Admin' : `${r.collectorName || '-'}\n(${r.role})`),
+            },
+            {
+                label: 'Payment',
+                grow: true,
+                value: (r) => [r.method, r.account].filter(Boolean).join('\n') || '-',
+            },
+            { label: 'Status', align: 'center', value: (r) => r.status || '-' },
+            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Get', value: (rows) => money(rows.filter((r) => r.status === 'Get').reduce((s, r) => s + n(r.amount), 0)) },
+            { label: 'Pay', value: (rows) => money(rows.filter((r) => r.status === 'Pay').reduce((s, r) => s + n(r.amount), 0)) },
+        ],
+    },
+
+    saleNetDeliveryReport: {
+        title: 'Net Delivery Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.deliveryDate) },
+            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            {
+                label: 'Delivered',
+                grow: true,
+                value: (r) => [r.deliveredBy || '-', r.route ? `(${r.route})` : ''].filter(Boolean).join('\n'),
+            },
+            { label: 'Ord Qty', align: 'center', value: (r) => splitQtyLines(r.lines, r) },
+            { label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
+            {
+                label: 'Not Rec',
+                align: 'center',
+                show: (rows) => rows.some((r) => n(r.returnQty) > 0),
+                value: (r) => (n(r.returnQty) > 0 ? splitQtyLines(r.retLines, r) : '-'),
+            },
+            {
+                label: 'Not Rec\nAmt',
+                align: 'right',
+                nowrap: true,
+                padLeft: 2,
+                padRight: 1,
+                show: (rows) => rows.some((r) => n(r.returnAmount) > 0),
+                value: (r) => (n(r.returnAmount) > 0 ? money(r.returnAmount) : '-'),
+            },
+            { label: 'Net Qty', align: 'center', value: (r) => splitQtyLines(r.netLines, r) },
+            { label: 'Net\nAmt', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.netAmount) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Order Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.totalQty), 0)) },
+            { label: 'Grand Total', value: (rows) => money(rows.reduce((s, r) => s + n(r.grandTotal), 0)) },
+            {
+                label: 'Return Qty',
+                show: (rows) => rows.some((r) => n(r.returnQty) > 0),
+                value: (rows) => fmt(rows.reduce((s, r) => s + n(r.returnQty), 0)),
+            },
+            {
+                label: 'Return Amount',
+                show: (rows) => rows.some((r) => n(r.returnAmount) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.returnAmount), 0)),
+            },
+            { label: 'Net Qty', value: (rows) => fmt(rows.reduce((s, r) => s + n(r.netQty), 0)) },
+            { label: 'Net Amount', value: (rows) => money(rows.reduce((s, r) => s + n(r.netAmount), 0)) },
+        ],
+    },
+
+    purInvoiceWiseReport: {
+        title: 'All Purchase Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            {
+                label: 'Date',
+                nowrap: true,
+                value: (r) => {
+                    const lines = [`O. ${dateOnly(r.purchaseDate)}`];
+                    if (r.receiveDate) lines.push(`R. ${dateOnly(r.receiveDate)}`);
+                    return lines.join('\n');
+                },
+            },
+            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printSubTotal) },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.printDiscount) > 0),
+                value: (r) => money(r.printDiscount),
+            },
+            {
+                label: 'Extra',
+                grow: true,
+                show: (rows) => rows.some((r) => (r.printExtras || []).length > 0),
+                value: (r) => ((r.printExtras || []).length ? r.printExtras.join(',\n') : '-'),
+            },
+            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printTotal) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Subtotal', value: (rows) => money(rows.reduce((s, r) => s + n(r.printSubTotal), 0)) },
+            {
+                label: 'Total Discount',
+                show: (rows) => rows.some((r) => n(r.printDiscount) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.printDiscount), 0)),
+            },
+            { label: 'Grand Total', value: (rows) => money(rows.reduce((s, r) => s + n(r.printTotal), 0)) },
+        ],
+    },
+
+    saleCustomerWiseInvoiceReport: {
+        title: 'Customer Wise Invoice Summary',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            {
+                label: 'Route',
+                grow: true,
+                show: (rows) => rows.some((r) => r.printRoute),
+                value: (r) => r.printRoute || '-',
+            },
+            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subTotal) },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.discount) > 0),
+                value: (r) => money(r.discount),
+            },
+            {
+                label: 'Adjust\nment',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => Math.abs(n(r.adjustment)) >= 0.005),
+                value: (r) =>
+                    Math.abs(n(r.adjustment)) < 0.005 ? '-' : `${r.adjustment > 0 ? '+' : '-'} ${money(Math.abs(r.adjustment))}`,
+            },
+            {
+                label: 'Return',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.returnAmt) > 0),
+                value: (r) => (n(r.returnAmt) > 0 ? `- ${money(r.returnAmt)}` : '-'),
+            },
+            {
+                label: 'Damage',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.damageAmt) > 0),
+                value: (r) => (n(r.damageAmt) > 0 ? `- ${money(r.damageAmt)}` : '-'),
+            },
+            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grand) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Invoices', value: (rows) => rows.reduce((s, r) => s + n(r.invoiceCount), 0) },
+            { label: 'Subtotal', value: (rows) => money(rows.reduce((s, r) => s + n(r.subTotal), 0)) },
+            {
+                label: 'Discount',
+                show: (rows) => rows.some((r) => n(r.discount) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.discount), 0)),
+            },
+            {
+                label: 'Return',
+                show: (rows) => rows.some((r) => n(r.returnAmt) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.returnAmt), 0)),
+            },
+            {
+                label: 'Damage',
+                show: (rows) => rows.some((r) => n(r.damageAmt) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.damageAmt), 0)),
+            },
+            { label: 'Grand Total', value: (rows) => money(rows.reduce((s, r) => s + n(r.grand), 0)) },
+        ],
+    },
+
+    wholesalesReport: {
+        title: 'Wholesales Report',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            {
+                label: 'Date',
+                nowrap: true,
+                value: (r) => {
+                    const lines = [`O. ${dateOnly(r.orderDate)}`];
+                    if (r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
+                    return lines.join('\n');
+                },
+            },
+            { label: 'Invoice', nowrap: true, value: (r) => r.printInvoice || '-' },
+            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            {
+                label: 'Created',
+                grow: true,
+                value: (r) =>
+                    [r.createdBy || r.sr || '-', r.createdBy && r.createdByRole ? `(${r.createdByRole})` : '']
+                        .filter(Boolean)
+                        .join('\n'),
+            },
+            {
+                label: 'Delivered',
+                grow: true,
+                value: (r) =>
+                    r.directSales === true
+                        ? 'Direct Sales'
+                        : [r.deliveredBy || '-', r.route ? `(${r.route})` : ''].filter(Boolean).join('\n'),
+            },
+            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printSubTotal) },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                show: (rows) => rows.some((r) => n(r.printDiscount) > 0),
+                value: (r) => money(r.printDiscount),
+            },
+            {
+                label: 'Extra',
+                grow: true,
+                show: (rows) => rows.some((r) => (r.printExtras || []).length > 0),
+                value: (r) => ((r.printExtras || []).length ? r.printExtras.join(',\n') : '-'),
+            },
+            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printGrand) },
+        ],
+        summary: [
+            { label: 'Row', value: (rows) => rows.length },
+            { label: 'Subtotal', value: (rows) => money(rows.reduce((s, r) => s + n(r.printSubTotal), 0)) },
+            {
+                label: 'Total Discount',
+                show: (rows) => rows.some((r) => n(r.printDiscount) > 0),
+                value: (rows) => money(rows.reduce((s, r) => s + n(r.printDiscount), 0)),
+            },
+            { label: 'Grand Total', value: (rows) => money(rows.reduce((s, r) => s + n(r.printGrand), 0)) },
+        ],
+    },
+
+    acIncomeStatementReport: {
+        title: 'Income Statement',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'Particulars', grow: true, value: (r) => r.label },
+            { label: 'Details', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => r.inner || '' },
+            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => r.outer || '' },
+        ],
+        summary: [
+            { label: 'Sales Order', value: (rows) => rows.find((r) => r.key === 'net')?.orders ?? 0 },
+            { label: 'Total Sell', value: (rows) => rows.find((r) => r.key === 'sell')?.outer || '0' },
+            { label: 'Total Cost', value: (rows) => rows.find((r) => r.key === 'cost')?.outer || '0' },
+            {
+                label: 'Net',
+                value: (rows) => rows.find((r) => r.key === 'net')?.outer || '0',
+            },
+        ],
+    },
+
+    acDailyStatementReport: {
+        title: 'Daily Statement',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            {
+                label: 'Collected By',
+                grow: true,
+                value: (r) => [r.who, r.route && r.route !== 'N/A' ? `(${r.route})` : ''].filter(Boolean).join('\n'),
+            },
+            { label: 'Net\nSales', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => zeroDash(r.sales) },
+            {
+                label: 'Invoice\nGet/Pay',
+                align: 'right',
+                nowrap: true,
+                padLeft: 1,
+                padRight: 1,
+                value: (r) => (n(r.invoiceDue) === 0 ? '-' : `${r.invoiceDue < 0 ? 'P ' : 'G '}${money(Math.abs(r.invoiceDue))}`),
+            },
+            {
+                label: 'Collection\n(Inv G / Inv P)',
+                align: 'right',
+                nowrap: true,
+                padLeft: 1,
+                padRight: 1,
+                value: (r) => `${zeroDash(r.invoiceColl)} / ${zeroDash(r.invoicePayColl)}`,
+            },
+            {
+                label: 'Sales\nGet / Pay',
+                align: 'right',
+                nowrap: true,
+                padLeft: 1,
+                padRight: 1,
+                value: (r) => `${zeroDash(r.salesGetColl)} / ${zeroDash(r.salesPayColl)}`,
+            },
+            { label: 'Net\nColl.', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => zeroDash(r.collTotal) },
+            {
+                label: 'Return\nInv / Bulk / Dmg',
+                align: 'right',
+                nowrap: true,
+                padLeft: 1,
+                padRight: 1,
+                value: (r) => `${zeroDash(r.invoiceReturn)} / ${zeroDash(r.bulkReturn)} / ${zeroDash(r.damageReturn)}`,
+            },
+            { label: 'Total\nReturn', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => zeroDash(r.totalReturn) },
+            { label: 'Route\nExp.', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => zeroDash(r.routeExpense) },
+            {
+                label: 'Final\nColl.',
+                align: 'right',
+                nowrap: true,
+                padLeft: 1,
+                padRight: 1,
+                value: (r) => `${n(r.netCollection) < 0 ? '-' : ''}${money(Math.abs(r.netCollection))}`,
+            },
+        ],
+        summary: [
+            { label: 'Date', value: (rows) => rows[0]?.dateLabel || '-' },
+            { label: 'Row', value: (rows) => rows.filter((r) => !r.isTotal).length },
+            { label: 'Net Sales', value: (rows) => money(rows.find((r) => r.isTotal)?.sales || 0) },
+            { label: 'Net Collection', value: (rows) => money(rows.find((r) => r.isTotal)?.collTotal || 0) },
+            { label: 'Total Return', value: (rows) => money(rows.find((r) => r.isTotal)?.totalReturn || 0) },
+            { label: 'Route Expense', value: (rows) => money(rows.find((r) => r.isTotal)?.routeExpense || 0) },
+            {
+                label: 'Final Collection',
+                value: (rows) => {
+                    const v = n(rows.find((r) => r.isTotal)?.netCollection);
+                    return `${v < 0 ? '-' : ''}${money(Math.abs(v))}`;
+                },
             },
         ],
     },

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTruck } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTruck, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiPhone, FiBriefcase } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
@@ -182,6 +183,7 @@ const SaleNetDeliveryRepo = () => {
     const [directOnly, setDirectOnly] = useState(false);
 
     const [selectedIds, setSelectedIds] = useState([]);
+    const [showAll, setShowAll] = useState(false);
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -482,8 +484,8 @@ const SaleNetDeliveryRepo = () => {
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
-    const start = (safePage - 1) * itemsPerPage;
-    const current = filteredRows.slice(start, start + itemsPerPage);
+    const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
+    const current = showAll ? filteredRows : filteredRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -502,6 +504,8 @@ const SaleNetDeliveryRepo = () => {
     const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filteredRows : current;
+
 
     const summaryQty = summaryRows.reduce((s, r) => s + r.totalQty, 0);
     const summaryNetQty = summaryRows.reduce((s, r) => s + r.netQty, 0);
@@ -539,7 +543,7 @@ const SaleNetDeliveryRepo = () => {
 
                 {/* Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
@@ -547,19 +551,43 @@ const SaleNetDeliveryRepo = () => {
                             className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
-                            Filter & Search
+                            <span className="hidden sm:inline">Filter & Search</span>
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={handleClearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                        >
-                            <FaRedo size={11} /> Clear
-                        </button>
+                        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
+                            <WhatsAppButton page="saleNetDeliveryReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={() => setShowAll(true)}
+                                className={`h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${showAll ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'}`}
+                            >
+                                <FaListUl size={11} /> Show All
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowAll(false);
+                                    setCurrentPage(1);
+                                }}
+                                disabled={!showAll}
+                                title="Reset"
+                                aria-label="Reset"
+                                className="h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
+                            </button>
+                            <PrintButton page="saleNetDeliveryReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                                <FaRedo size={11} /> Clear
+                            </button>
+                        </div>
                     </div>
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
@@ -911,9 +939,11 @@ const SaleNetDeliveryRepo = () => {
                                 </table>
                             </div>
 
-                            <div className="px-1 py-1">
-                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
-                            </div>
+                            {!showAll && (
+                                <div className="px-1 py-1">
+                                    <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                                </div>
+                            )}
                         </>
                     )}
                 </div>

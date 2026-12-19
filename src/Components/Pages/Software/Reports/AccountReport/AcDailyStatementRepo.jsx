@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { FaPrint, FaFilter, FaRedo, FaSyncAlt, FaClipboardList, FaChevronDown } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaClipboardList, FaChevronDown } from 'react-icons/fa';
+import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiUser, FiNavigation } from 'react-icons/fi';
 import { inputCls, labelCls, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
@@ -531,6 +532,32 @@ const AcDailyStatementRepo = () => {
 
     const thBase = 'px-1 py-2 text-[8.5px] lg:text-[9.5px] font-bold uppercase tracking-tight text-slate-600 border-r border-slate-200 last:border-r-0 break-words leading-tight';
 
+    // Print: proti row ekta "block" (header + 3 ta section), sobar niche Totals block
+    const dateLabel = filters.date
+        ? new Date(`${filters.date}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        : 'All Dates';
+    const toPrint = (r, isTotal = false) => ({
+        key: isTotal ? 'total' : `${r.collectedBy}|${r.route}`,
+        isTotal,
+        who: isTotal ? 'TOTALS' : `${r.collectedBy}${r.role ? ` (${r.role})` : ''}`,
+        route: isTotal ? '' : r.route,
+        sales: r.sales,
+        invoiceDue: isTotal ? totalInvoiceDue : r.invoiceDue,
+        invoiceColl: r.invoiceColl,
+        invoicePayColl: r.invoicePayColl,
+        salesGetColl: r.salesGetColl,
+        salesPayColl: r.salesPayColl,
+        collTotal: r.collTotal,
+        invoiceReturn: r.invoiceReturn,
+        bulkReturn: r.bulkReturn,
+        damageReturn: r.damageReturn,
+        totalReturn: r.totalReturn,
+        routeExpense: r.routeExpense,
+        netCollection: r.netCollection,
+        dateLabel,
+    });
+    const printRows = rows.length ? [...rows.map((r) => toPrint(r)), toPrint(totals, true)] : [];
+
     return (
         <div className="min-h-screen p-3 sm:p-5 md:p-8">
             <div className="max-w-[1600px] mx-auto space-y-4">
@@ -555,21 +582,12 @@ const AcDailyStatementRepo = () => {
                             <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
                             <span className="hidden sm:inline">Refresh</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => window.print()}
-                            aria-label="Print"
-                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 cursor-pointer"
-                        >
-                            <FaPrint size={12} />
-                            <span className="hidden sm:inline">Print</span>
-                        </button>
                     </div>
                 </div>
 
                 {/* Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
@@ -577,19 +595,23 @@ const AcDailyStatementRepo = () => {
                             className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
-                            Filter & Search
+                            <span className="hidden sm:inline">Filter & Search</span>
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={handleClearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                        >
-                            <FaRedo size={11} /> Clear
-                        </button>
+                        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
+                            <WhatsAppButton page="acDailyStatementReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="acDailyStatementReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                                <FaRedo size={11} /> Clear
+                            </button>
+                        </div>
                     </div>
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>

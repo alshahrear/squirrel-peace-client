@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaChartLine } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaChartLine, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiPhone, FiBriefcase, FiArrowUpRight, FiArrowDownRight } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
@@ -268,6 +269,7 @@ const AcSalesWiseProfitRepo = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
     const [selectedIds, setSelectedIds] = useState([]);
+    const [showAll, setShowAll] = useState(false);
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -470,8 +472,9 @@ const AcSalesWiseProfitRepo = () => {
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
-    const start = (safePage - 1) * itemsPerPage;
-    const current = filtered.slice(start, start + itemsPerPage);
+    const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
+    const current = showAll ? filtered : filtered.slice(start, start + itemsPerPage);
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filtered : current;
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -526,7 +529,7 @@ const AcSalesWiseProfitRepo = () => {
 
                 {/* Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
@@ -534,19 +537,43 @@ const AcSalesWiseProfitRepo = () => {
                             className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
-                            Filter & Search
+                            <span className="hidden sm:inline">Filter & Search</span>
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={clearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                        >
-                            <FaRedo size={11} /> Clear
-                        </button>
+                        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
+                            <WhatsAppButton page="acSalesWiseProfitReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={() => setShowAll(true)}
+                                className={`h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${showAll ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'}`}
+                            >
+                                <FaListUl size={11} /> Show All
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowAll(false);
+                                    setCurrentPage(1);
+                                }}
+                                disabled={!showAll}
+                                title="Reset"
+                                aria-label="Reset"
+                                className="h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
+                            </button>
+                            <PrintButton page="acSalesWiseProfitReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={clearFilters}
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                                <FaRedo size={11} /> Clear
+                            </button>
+                        </div>
                     </div>
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
@@ -829,13 +856,10 @@ const AcSalesWiseProfitRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 text-right font-bold text-indigo-600 whitespace-nowrap">৳{fmt(r.revenue)}</td>
                                                     <td className="px-3 py-3 text-right whitespace-nowrap">
-                                                        <div className="flex flex-col items-end gap-1">
-                                                            <span className={`inline-flex items-center gap-1 font-bold ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                                {isProfit ? <FiArrowUpRight /> : <FiArrowDownRight />}
-                                                                {isProfit ? '+' : '-'}৳{fmt(Math.abs(r.profit))}
-                                                            </span>
-                                                            <ResultPill profit={r.profit} />
-                                                        </div>
+                                                        <span className={`inline-flex items-center gap-1 font-bold ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                            {isProfit ? <FiArrowUpRight /> : <FiArrowDownRight />}
+                                                            {isProfit ? '+' : '-'}৳{fmt(Math.abs(r.profit))}
+                                                        </span>
                                                     </td>
                                                 </tr>
                                             );
@@ -844,9 +868,11 @@ const AcSalesWiseProfitRepo = () => {
                                 </table>
                             </div>
 
-                            <div className="px-1 py-1">
-                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
-                            </div>
+                            {!showAll && (
+                                <div className="px-1 py-1">
+                                    <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                                </div>
+                            )}
                         </>
                     )}
                 </div>

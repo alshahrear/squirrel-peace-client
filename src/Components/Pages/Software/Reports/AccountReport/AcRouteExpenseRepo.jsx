@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaRoute } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaRoute, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiDollarSign, FiSmartphone, FiCreditCard, FiHash, FiMapPin, FiEye } from 'react-icons/fi';
 import Swal from 'sweetalert2';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
@@ -189,6 +190,13 @@ const noteBtn = (r, full = false) => (
 const accNameOf = (r) =>
     r.accountType === 'Bank' ? r.bankName : r.accountType === 'Mobile Banking' ? r.accountName : '';
 
+const formatDate = (ts) => {
+    if (!ts) return 'N/A';
+    const dt = new Date(ts);
+    if (isNaN(dt)) return 'N/A';
+    return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
 const AcRouteExpenseRepo = () => {
     const [routeExpenses, setRouteExpenses] = useState([]);
     const [investments, setInvestments] = useState([]);
@@ -202,6 +210,7 @@ const AcRouteExpenseRepo = () => {
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
+    const [showAll, setShowAll] = useState(false);
 
     const fetchData = useCallback(async (manual = false) => {
         try {
@@ -366,8 +375,10 @@ const AcRouteExpenseRepo = () => {
     // ---------- Pagination ----------
     const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
-    const start = (safePage - 1) * itemsPerPage;
-    const current = filtered.slice(start, start + itemsPerPage);
+    const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
+    const current = showAll ? filtered : filtered.slice(start, start + itemsPerPage);
+    const printSource = isSelectionMode ? selectedRows : activeCount > 0 ? filtered : current;
+    const printRows = printSource.map((r) => ({ ...r, printDate: formatDate(r.ts) }));
 
     // ---------- Selection ----------
     const isAllSelected = current.length > 0 && current.every((r) => selectedIds.includes(r._id));
@@ -415,7 +426,7 @@ const AcRouteExpenseRepo = () => {
 
                 {/* Filter */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
@@ -423,19 +434,43 @@ const AcRouteExpenseRepo = () => {
                             className="h-10 flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
                         >
                             <FaFilter className="text-brand-600" size={13} />
-                            Filter & Search
+                            <span className="hidden sm:inline">Filter & Search</span>
                             {activeCount > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold">{activeCount}</span>
                             )}
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={handleClearFilters}
-                            className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                        >
-                            <FaRedo size={11} /> Clear
-                        </button>
+                        <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
+                            <WhatsAppButton page="acRouteExpenseReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={() => setShowAll(true)}
+                                className={`h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap ${showAll ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'}`}
+                            >
+                                <FaListUl size={11} /> Show All
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowAll(false);
+                                    setCurrentPage(1);
+                                }}
+                                disabled={!showAll}
+                                title="Reset"
+                                aria-label="Reset"
+                                className="h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
+                            </button>
+                            <PrintButton page="acRouteExpenseReport" rows={printRows} disabled={loading} />
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="h-10 px-3 flex items-center gap-1.5 text-xs font-semibold text-slate-600 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                                <FaRedo size={11} /> Clear
+                            </button>
+                        </div>
                     </div>
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
@@ -598,7 +633,7 @@ const AcRouteExpenseRepo = () => {
                                                         <StatementPill value={r.dailyStatementCollection} />
                                                         <span className="text-[10px] text-slate-500 whitespace-nowrap">
                                                             <span className="uppercase text-slate-400 font-bold">Date: </span>
-                                                            {r.date || 'N/A'}
+                                                            {formatDate(r.ts)}
                                                         </span>
                                                     </div>
                                                     {(r.deliveredBy || r.routeName) && (
@@ -676,7 +711,6 @@ const AcRouteExpenseRepo = () => {
                                             <th className="px-3 py-3">Route</th>
                                             <th className="px-3 py-3">Category</th>
                                             <th className="px-3 py-3">Account</th>
-                                            <th className="px-3 py-3">Details</th>
                                             <th className="px-3 py-3 text-center">Note</th>
                                             <th className="px-3 py-3 text-right">Amount</th>
                                         </tr>
@@ -697,7 +731,7 @@ const AcRouteExpenseRepo = () => {
                                                         />
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs font-medium text-slate-600">{r.date || 'N/A'}</td>
+                                                    <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs font-medium text-slate-600">{formatDate(r.ts)}</td>
                                                     <td className="px-3 py-3 font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
                                                         {r.invoiceNumber || 'N/A'}
                                                     </td>
@@ -725,25 +759,21 @@ const AcRouteExpenseRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">{r.routeName || 'N/A'}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap font-bold text-slate-800">{r.routeExpenseCategory || 'N/A'}</td>
-                                                    <td className="px-3 py-3">
+                                                    <td className="px-3 py-3 whitespace-nowrap">
                                                         <div className="flex flex-col items-start gap-1">
                                                             <TypePill type={r.accountType} />
                                                             {accName && <span className="font-semibold text-slate-700 text-xs">{accName}</span>}
+                                                            {(r.accountNumber || r.accountBranch) && (
+                                                                <p className="text-[11px] text-slate-500 flex items-center gap-x-2 flex-wrap">
+                                                                    {r.accountNumber && (
+                                                                        <span className="flex items-center gap-1"><FiHash className="w-3 h-3" /> {r.accountNumber}</span>
+                                                                    )}
+                                                                    {r.accountBranch && (
+                                                                        <span className="flex items-center gap-1"><FiMapPin className="w-3 h-3" /> {r.accountBranch}</span>
+                                                                    )}
+                                                                </p>
+                                                            )}
                                                         </div>
-                                                    </td>
-                                                    <td className="px-3 py-3 whitespace-nowrap text-[11px] text-slate-500">
-                                                        {r.accountNumber || r.accountBranch ? (
-                                                            <div className="space-y-0.5">
-                                                                {r.accountNumber && (
-                                                                    <p className="flex items-center gap-1"><FiHash className="w-3 h-3" /> {r.accountNumber}</p>
-                                                                )}
-                                                                {r.accountBranch && (
-                                                                    <p className="flex items-center gap-1"><FiMapPin className="w-3 h-3" /> {r.accountBranch}</p>
-                                                                )}
-                                                            </div>
-                                                        ) : (
-                                                            <span>Cash</span>
-                                                        )}
                                                     </td>
                                                     <td className="px-3 py-3 text-center">{noteBtn(r, true)}</td>
                                                     <td className="px-3 py-3 text-right font-bold whitespace-nowrap text-rose-600">
@@ -756,9 +786,11 @@ const AcRouteExpenseRepo = () => {
                                 </table>
                             </div>
 
-                            <div className="px-1 py-1">
-                                <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
-                            </div>
+                            {!showAll && (
+                                <div className="px-1 py-1">
+                                    <Pager page={safePage} total={totalPages} onChange={handlePageChange} />
+                                </div>
+                            )}
                         </>
                     )}
                 </div>
