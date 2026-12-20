@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaStore, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaStore, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiPhone } from 'react-icons/fi';
 import { DateInput, ComboBox } from '../../../Software/Product/ProductUi';
@@ -100,6 +100,50 @@ const getCustomerName = (c) => c.businessName || c.name || '';
 const roleKey = (v) => String(v || '').toLowerCase().replace(/[\s_-]+/g, '');
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const PRINT_COL_KEYS = ['date', 'invoice', 'customer', 'created', 'delivered', 'subtotal', 'discount', 'extra', 'total', 'status'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    invoice: true,
+    customer: true,
+    created: true,
+    delivered: true,
+    subtotal: true,
+    discount: true,
+    extra: true,
+    total: true,
+    status: false,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
+
+// first row er Ord / Del lekhar upor click korle print e date ashbe / ashbe na
+const DateTag = ({ label, on, onToggle, active }) =>
+    active ? (
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block leading-tight pb-px border-b cursor-pointer select-none font-bold ${on ? 'text-brand-600 border-brand-300' : 'text-slate-400 border-transparent'}`}
+        >
+            {label}
+        </button>
+    ) : (
+        <span>{label}</span>
+    );
 
 const EMPTY_FILTERS = {
     startDate: '',
@@ -306,6 +350,31 @@ const WholesalesRepo = () => {
 
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const [dateParts, setDateParts] = useState({ ord: true, del: true });
+    const togglePrintCol = (k) => {
+        // Date column abar on korle ord + del duita-i ashbe
+        if (k === 'date' && !printCols.date) setDateParts({ ord: true, del: true });
+        setPrintCols((p) => ({ ...p, [k]: !p[k] }));
+    };
+    const toggleDatePart = (k) => {
+        const other = k === 'ord' ? 'del' : 'ord';
+        const next = { ...dateParts, [k]: !dateParts[k] };
+        // duita ekshathe off hole, Date column nijei off hoye jabe
+        if (!next.ord && !next.del) {
+            setDateParts({ ord: true, del: true });
+            setPrintCols((p) => ({ ...p, date: false }));
+            return;
+        }
+        // Date column off thakle, ord/del e click korle abar on hobe (shudhu oi ta)
+        if (!printCols.date) {
+            setDateParts({ [k]: true, [other]: false });
+            setPrintCols((p) => ({ ...p, date: true }));
+            return;
+        }
+        setDateParts(next);
+    };
 
     const [extraFilter, setExtraFilter] = useState([]);
     const [isExtraOpen, setIsExtraOpen] = useState(false);
@@ -531,10 +600,11 @@ const WholesalesRepo = () => {
     );
 
     // ---------- Pagination ----------
-    const totalPages = Math.ceil(filteredOrders.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredOrders].reverse() : filteredOrders), [filteredOrders, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filteredOrders : filteredOrders.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -550,10 +620,10 @@ const WholesalesRepo = () => {
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     // ---------- Summary ----------
-    const selectedRows = filteredOrders.filter((o) => selectedIds.includes(o._id));
+    const selectedRows = sortedRows.filter((o) => selectedIds.includes(o._id));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredOrders;
-    const printRows = (isSelectionMode ? selectedRows : activeCount > 0 ? filteredOrders : current).map((o) => ({
+    const printRows = (isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current).map((o) => ({
         ...o,
         printInvoice: o.invoiceNo || o.orderNo || '',
         printSubTotal: getSubTotal(o),
@@ -561,6 +631,10 @@ const WholesalesRepo = () => {
         printGrand: getGrandTotal(o),
         printExtras: extraTags(o).map((t) => t.label),
     }));
+
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { ...dateParts };
 
     const summarySubTotal = summaryRows.reduce((s, o) => s + getSubTotal(o), 0);
     const summaryDiscount = summaryRows.reduce((s, o) => s + getDiscount(o), 0);
@@ -625,7 +699,7 @@ const WholesalesRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="wholesalesReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="wholesalesReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -646,7 +720,7 @@ const WholesalesRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="wholesalesReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="wholesalesReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -823,6 +897,21 @@ const WholesalesRepo = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filteredOrders.length} of {orders.length}
                         </span>
+                        <div className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last flex items-center gap-1 sm:gap-2`}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setReversed((v) => !v);
+                                    setCurrentPage(1);
+                                }}
+                                title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                aria-label="Reverse order"
+                                className={`h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                            >
+                                {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                            </button>
+                        </div>
                         {isSelectionMode && (
                             <button
                                 type="button"
@@ -1011,17 +1100,17 @@ const WholesalesRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Invoice</th>
-                                            <th className="px-3 py-3">Customer</th>
-                                            <th className="px-3 py-3">Created By</th>
-                                            <th className="px-3 py-3">Delivered By</th>
+                                            <PrintTh label="Date" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                            <PrintTh label="Invoice" on={printCols.invoice} onToggle={() => togglePrintCol('invoice')} />
+                                            <PrintTh label="Customer" on={printCols.customer} onToggle={() => togglePrintCol('customer')} />
+                                            <PrintTh label="Created By" on={printCols.created} onToggle={() => togglePrintCol('created')} />
+                                            <PrintTh label="Delivered By" on={printCols.delivered} onToggle={() => togglePrintCol('delivered')} />
                                             <th className="px-3 py-3">Route</th>
-                                            <th className="px-3 py-3 text-center">Subtotal</th>
-                                            <th className="px-3 py-3 text-center">Discount</th>
-                                            <th className="px-3 py-3">Extra</th>
-                                            <th className="px-3 py-3 text-right">Grand Total</th>
-                                            <th className="px-3 py-3">Status</th>
+                                            <PrintTh label="Subtotal" align="text-center" on={printCols.subtotal} onToggle={() => togglePrintCol('subtotal')} />
+                                            <PrintTh label="Discount" align="text-center" on={printCols.discount} onToggle={() => togglePrintCol('discount')} />
+                                            <PrintTh label="Extra" on={printCols.extra} onToggle={() => togglePrintCol('extra')} />
+                                            <PrintTh label="Grand Total" align="text-right" on={printCols.total} onToggle={() => togglePrintCol('total')} />
+                                            <PrintTh label="Status" on={printCols.status} onToggle={() => togglePrintCol('status')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1045,9 +1134,11 @@ const WholesalesRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 align-top text-slate-400 hidden md:table-cell">{start + idx + 1}</td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap text-[10px] md:text-xs text-slate-600">
-                                                        <div className="font-medium">Ord: {o.orderDate || 'N/A'}</div>
+                                                        <div className="font-medium">
+                                                            <DateTag label="Ord:" on={dateParts.ord} onToggle={() => toggleDatePart('ord')} active={idx === 0} /> {o.orderDate || 'N/A'}
+                                                        </div>
                                                         <div className={`mt-0.5 ${o.deliveryDate ? '' : 'text-slate-400'}`}>
-                                                            Del: {o.deliveryDate || 'N/A'}
+                                                            <DateTag label="Del:" on={dateParts.del} onToggle={() => toggleDatePart('del')} active={idx === 0} /> {o.deliveryDate || 'N/A'}
                                                         </div>
                                                     </td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap">

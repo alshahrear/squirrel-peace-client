@@ -1,7 +1,7 @@
 // PurTopChartRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTrophy, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTrophy, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, DateInput, ComboBox, Switch } from '../../Product/ProductUi';
 
@@ -17,6 +17,33 @@ const EMPTY_FILTERS = {
     companyContact: '',
     status: '',
 };
+
+const PRINT_COL_KEYS = ['product', 'company', 'qty', 'totalPcs', 'cost', 'subtotal', 'discount', 'grand'];
+const DEFAULT_PRINT_COLS = {
+    product: true,
+    company: true,
+    qty: true,
+    totalPcs: true,
+    cost: true,
+    subtotal: true,
+    discount: true,
+    grand: true,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra, className = '', title }) => (
+    <th className={`px-3 py-3 ${align} ${className}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={title || (on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun')}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -188,6 +215,9 @@ const PurTopChartRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const togglePrintCol = (k) => setPrintCols((p) => ({ ...p, [k]: !p[k] }));
 
     const load = useCallback(async () => {
         try {
@@ -454,10 +484,11 @@ const PurTopChartRepo = () => {
     );
 
     // ===== Pagination =====
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filteredRows : filteredRows.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -472,10 +503,13 @@ const PurTopChartRepo = () => {
     const handleSelectRow = (id) =>
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
-    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filteredRows : current;
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { pcs: printCols.totalPcs };
 
     const summaryQty = summaryRows.reduce((s, r) => s + r.totalQty, 0);
     const summarySubtotal = summaryRows.reduce((s, r) => s + r.subtotal, 0);
@@ -526,7 +560,7 @@ const PurTopChartRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="purTopChartReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="purTopChartReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -547,7 +581,7 @@ const PurTopChartRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="purTopChartReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="purTopChartReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -620,7 +654,21 @@ const PurTopChartRepo = () => {
                             {filteredRows.length} of {rows.length}
                         </span>
 
-                        <label className="ml-auto flex items-center gap-2 cursor-pointer select-none">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setReversed((v) => !v);
+                                setCurrentPage(1);
+                            }}
+                            title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                            aria-label="Reverse order"
+                            className={`ml-auto h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                        >
+                            {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                            <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                        </button>
+
+                        <label className="flex items-center gap-2 cursor-pointer select-none">
                             <span className="text-[11px] sm:text-xs font-semibold text-slate-600 whitespace-nowrap">Cost wise</span>
                             <span className="inline-flex origin-right scale-75 -ml-2">
                                 <Switch checked={isCostView} onChange={toggleCostView} label="Cost price wise view" />
@@ -763,19 +811,43 @@ const PurTopChartRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Product</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Qty</th>
-                                            <th
-                                                className="px-3 py-3 text-right cursor-pointer select-none hover:text-brand-700"
-                                                onClick={toggleCostView}
-                                                title="Click to see purchase wise cost prices"
-                                            >
-                                                Cost Price {isCostView ? '●' : '○'}
+                                            <PrintTh label="Product" on={printCols.product} onToggle={() => togglePrintCol('product')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh
+                                                label="Qty"
+                                                on={printCols.qty}
+                                                onToggle={() => togglePrintCol('qty')}
+                                                extra={
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => togglePrintCol('totalPcs')}
+                                                        title={printCols.totalPcs ? 'Total Pcs print e ashbe - click kore bad din' : 'Total Pcs print e ashbe na (Qty te () e dekhabe) - click kore add korun'}
+                                                        className={`ml-1 px-1.5 py-px rounded-full text-[10px] font-bold normal-case tracking-normal cursor-pointer select-none ${printCols.totalPcs ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400'}`}
+                                                    >
+                                                        (P)
+                                                    </button>
+                                                }
+                                            />
+                                            <th className="px-3 py-3 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => togglePrintCol('cost')}
+                                                    title={printCols.cost ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+                                                    className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${printCols.cost ? 'border-brand-300' : 'border-transparent'}`}
+                                                >
+                                                    Cost Price
+                                                </button>
+                                                <span
+                                                    onClick={toggleCostView}
+                                                    title="Click to see purchase wise cost prices"
+                                                    className="ml-1 cursor-pointer select-none hover:text-brand-700"
+                                                >
+                                                    {isCostView ? '●' : '○'}
+                                                </span>
                                             </th>
-                                            <th className="px-3 py-3 text-right">Subtotal</th>
-                                            <th className="px-3 py-3 text-right">Discount</th>
-                                            <th className="px-3 py-3 text-right">Grand Total</th>
+                                            <PrintTh label="Subtotal" align="text-right" on={printCols.subtotal} onToggle={() => togglePrintCol('subtotal')} />
+                                            <PrintTh label="Discount" align="text-right" on={printCols.discount} onToggle={() => togglePrintCol('discount')} />
+                                            <PrintTh label="Grand Total" align="text-right" on={printCols.grand} onToggle={() => togglePrintCol('grand')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">

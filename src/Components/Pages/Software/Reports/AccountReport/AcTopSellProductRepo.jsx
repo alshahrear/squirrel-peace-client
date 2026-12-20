@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { FaFilter, FaRedo, FaSyncAlt, FaTrophy, FaCrown, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaTrophy, FaCrown, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiTag, FiBriefcase, FiGrid, FiPhone } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, ComboBox } from '../../../Software/Product/ProductUi';
@@ -26,6 +26,31 @@ const EMPTY_FILTERS = {
 };
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
+
+const PRINT_COL_KEYS = ['rank', 'product', 'sku', 'company', 'category', 'total'];
+const DEFAULT_PRINT_COLS = {
+    rank: true,
+    product: true,
+    sku: true,
+    company: true,
+    category: true,
+    total: true,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', className = '', extra }) => (
+    <th className={`px-3 py-3 ${align} ${className}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
 
 // নাম exact মিললে (select করার পর) সব option দেখাবে, না মিললে টাইপ অনুযায়ী filter
 const matchOpts = (list, q) => {
@@ -77,6 +102,9 @@ const AcTopSellProductRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const togglePrintCol = (k) => setPrintCols((p) => ({ ...p, [k]: !p[k] }));
 
     const [categories, setCategories] = useState([]);
     const [customers, setCustomers] = useState([]);
@@ -298,7 +326,8 @@ const AcTopSellProductRepo = () => {
         return out;
     }, [categories, products]);
 
-    const selectedRows = filtered.filter((r) => selectedIds.includes(r._id));
+    const sortedRows = useMemo(() => (reversed ? [...filtered].reverse() : filtered), [filtered, reversed]);
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r._id));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filtered;
     const grandTotal = r2(summaryRows.reduce((s, r) => s + r.total, 0));
@@ -306,11 +335,13 @@ const AcTopSellProductRepo = () => {
     const maxTotal = topProduct ? topProduct.total : 0;
 
     // ---------- Pagination ----------
-    const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filtered : filtered.slice(start, start + itemsPerPage);
-    const printSource = isSelectionMode ? selectedRows : activeCount > 0 ? filtered : current;
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
+    const printSource = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
     const rankMap = new Map(filtered.map((r, idx) => [r._id, idx + 1]));
     const printRows = printSource.map((r) => ({ ...r, rank: rankMap.get(r._id) }));
     const handlePageChange = (n) => {
@@ -377,7 +408,7 @@ const AcTopSellProductRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="acTopSellProductReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="acTopSellProductReport" rows={printRows} disabled={printDisabled} columns={printColKeys} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -398,7 +429,7 @@ const AcTopSellProductRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="acTopSellProductReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="acTopSellProductReport" rows={printRows} disabled={printDisabled} columns={printColKeys} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -503,6 +534,19 @@ const AcTopSellProductRepo = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setReversed((v) => !v);
+                                setCurrentPage(1);
+                            }}
+                            title={reversed ? 'Showing lowest first' : 'Showing top first'}
+                            aria-label="Reverse order"
+                            className={`ml-auto lg:order-last h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                        >
+                            {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                            <span className="hidden sm:inline">{reversed ? 'Lowest' : 'Top'}</span>
+                        </button>
                         <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} bg-indigo-50 text-indigo-700`}>
                                 <span className="sm:hidden">Total: </span>
@@ -544,7 +588,7 @@ const AcTopSellProductRepo = () => {
                             {/* Mobile cards */}
                             <div className="hidden space-y-1.5">
                                 {current.map((r, i) => {
-                                    const rank = start + i + 1;
+                                    const rank = rankMap.get(r._id);
                                     const isTop = rank <= 3 && r.total > 0;
                                     const pct = maxTotal > 0 ? Math.max((r.total / maxTotal) * 100, r.total > 0 ? 3 : 0) : 0;
                                     return (
@@ -617,17 +661,17 @@ const AcTopSellProductRepo = () => {
                                                     className="w-4 h-4 accent-brand-600 cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-3">Rank</th>
-                                            <th className="px-3 py-3">Product Name</th>
-                                            <th className="px-3 py-3">SKU</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Category</th>
-                                            <th className="px-3 py-3 text-right">Total Sales</th>
+                                            <PrintTh label="Rank" on={printCols.rank} onToggle={() => togglePrintCol('rank')} />
+                                            <PrintTh label="Product Name" on={printCols.product} onToggle={() => togglePrintCol('product')} />
+                                            <PrintTh label="SKU" on={printCols.sku} onToggle={() => togglePrintCol('sku')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh label="Category" on={printCols.category} onToggle={() => togglePrintCol('category')} />
+                                            <PrintTh label="Total Sales" align="text-right" on={printCols.total} onToggle={() => togglePrintCol('total')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {current.map((r, i) => {
-                                            const rank = start + i + 1;
+                                            const rank = rankMap.get(r._id);
                                             const isTop = rank <= 3 && r.total > 0;
                                             const pct = maxTotal > 0 ? Math.max((r.total / maxTotal) * 100, r.total > 0 ? 3 : 0) : 0;
                                             return (

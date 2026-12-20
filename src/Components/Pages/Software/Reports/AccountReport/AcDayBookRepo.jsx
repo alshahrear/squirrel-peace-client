@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaBook, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaTimes, FaBook, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiDollarSign, FiSmartphone, FiCreditCard, FiHash, FiMapPin, FiArrowDownLeft, FiArrowUpRight } from 'react-icons/fi';
 import { buildBatchCostMap, getBulkReturnEffect, getDamageReturnEffect } from '../../../Software/Account/AccountBalance';
@@ -203,6 +203,31 @@ const SourcePill = ({ source }) => (
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
+const PRINT_COL_KEYS = ['date', 'invoice', 'source', 'account', 'description', 'amount'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    invoice: true,
+    source: true,
+    account: true,
+    description: true,
+    amount: true,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', className = '', extra }) => (
+    <th className={`px-3 py-3 ${align} ${className}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
+
 const parseDesc = (text) => {
     let s = String(text || '');
     let invoice = '';
@@ -241,6 +266,9 @@ const AcDayBookRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const togglePrintCol = (k) => setPrintCols((p) => ({ ...p, [k]: !p[k] }));
 
     const fetchData = useCallback(async (manual = false) => {
         try {
@@ -652,7 +680,8 @@ const AcDayBookRepo = () => {
         });
     }, [rows, filters]);
 
-    const selectedRows = filtered.filter((r) => selectedIds.includes(r.id));
+    const sortedRows = useMemo(() => (reversed ? [...filtered].reverse() : filtered), [filtered, reversed]);
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.id));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filtered;
 
@@ -661,11 +690,13 @@ const AcDayBookRepo = () => {
     const net = r2(totalIn - totalOut);
 
     // ---------- Pagination ----------
-    const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filtered : filtered.slice(start, start + itemsPerPage);
-    const printSource = isSelectionMode ? selectedRows : activeCount > 0 ? filtered : current;
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
+    const printSource = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
     const printRows = printSource.map((r) => {
         const d = parseDesc(r.description);
         return { ...r, printDate: formatDate(r.ts), invoice: d.invoice, descText: d.main };
@@ -734,7 +765,7 @@ const AcDayBookRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="acDayBookReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="acDayBookReport" rows={printRows} disabled={printDisabled} columns={printColKeys} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -755,7 +786,7 @@ const AcDayBookRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="acDayBookReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="acDayBookReport" rows={printRows} disabled={printDisabled} columns={printColKeys} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -826,6 +857,19 @@ const AcDayBookRepo = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filtered.length} of {rows.length}
                         </span>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setReversed((v) => !v);
+                                setCurrentPage(1);
+                            }}
+                            title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                            aria-label="Reverse order"
+                            className={`ml-auto lg:order-last h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                        >
+                            {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                            <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                        </button>
                         <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap lg:flex-nowrap items-center gap-1 sm:gap-2 min-w-0">
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
@@ -928,12 +972,12 @@ const AcDayBookRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 w-[4%] hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3 w-[10%]">Date</th>
-                                            <th className="px-3 py-3 w-[17%]">Source</th>
-                                            <th className="px-3 py-3 w-[13%]">Invoice</th>
-                                            <th className="px-3 py-3 w-[13%]">Account</th>
-                                            <th className="px-3 py-3 w-[29%]">Description</th>
-                                            <th className="px-3 py-3 w-[10%] text-right">Amount</th>
+                                            <PrintTh label="Date" className="w-[10%]" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                            <PrintTh label="Source" className="w-[17%]" on={printCols.source} onToggle={() => togglePrintCol('source')} />
+                                            <PrintTh label="Invoice" className="w-[13%]" on={printCols.invoice} onToggle={() => togglePrintCol('invoice')} />
+                                            <PrintTh label="Account" className="w-[13%]" on={printCols.account} onToggle={() => togglePrintCol('account')} />
+                                            <PrintTh label="Description" className="w-[29%]" on={printCols.description} onToggle={() => togglePrintCol('description')} />
+                                            <PrintTh label="Amount" align="text-right" className="w-[10%]" on={printCols.amount} onToggle={() => togglePrintCol('amount')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">

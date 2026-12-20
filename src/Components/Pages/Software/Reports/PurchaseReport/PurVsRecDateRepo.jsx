@@ -1,7 +1,7 @@
 // PurVsRecDateRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaCalendarAlt, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaCalendarAlt, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
@@ -19,6 +19,74 @@ const EMPTY_FILTERS = {
     status: '',
     remaining: '',
 };
+
+const PRINT_COL_KEYS = ['date', 'product', 'company', 'status', 'ordered', 'received', 'remaining'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    product: true,
+    company: true,
+    status: false,
+    ordered: true,
+    received: true,
+    remaining: true,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
+
+// (P) button: ekshathe shudhu ekta column er Pcs alada column e ashbe
+const PcsBtn = ({ on, onClick }) => (
+    <button
+        type="button"
+        onClick={onClick}
+        title={on ? 'Pcs alada column e print hobe - click kore bad din' : 'Pcs print e alada column e ashbe na (Qty te () e dekhabe) - click kore add korun'}
+        className={`ml-1 px-1.5 py-px rounded-full text-[10px] font-bold normal-case tracking-normal cursor-pointer select-none ${on ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400'}`}
+    >
+        (P)
+    </button>
+);
+
+// Ordered / Received / Remaining: column (underline) ba (P), ekshathe shudhu ekta on thakbe
+const GroupTh = ({ label, mode, onQty, onPcs }) => (
+    <th className="px-3 py-3">
+        <button
+            type="button"
+            onClick={onQty}
+            title={mode === 'qty' ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${mode === 'qty' ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        <PcsBtn on={mode === 'pcs'} onClick={onPcs} />
+    </th>
+);
+
+// first row er Ord / Rec lekhar upor click korle print e date ashbe / ashbe na
+const DateTag = ({ label, on, onToggle, active }) =>
+    active ? (
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block leading-tight pb-px border-b cursor-pointer select-none font-bold ${on ? 'text-brand-600 border-brand-300' : 'text-slate-400 border-transparent'}`}
+        >
+            {label}
+        </button>
+    ) : (
+        <span>{label}</span>
+    );
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -242,6 +310,34 @@ const PurVsRecDateRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const [dateParts, setDateParts] = useState({ ord: true, rec: true });
+    // proti group: 'qty' (column, default) | 'pcs' (shudhu Pcs column) | '' (off)
+    const [grp, setGrp] = useState({ ord: 'qty', rec: 'qty', rem: 'qty' });
+    const toggleGrp = (k, mode) => setGrp((g) => ({ ...g, [k]: g[k] === mode ? '' : mode }));
+    const togglePrintCol = (k) => {
+        // Date column abar on korle ord + rec duita-i ashbe
+        if (k === 'date' && !printCols.date) setDateParts({ ord: true, rec: true });
+        setPrintCols((p) => ({ ...p, [k]: !p[k] }));
+    };
+    const toggleDatePart = (k) => {
+        const other = k === 'ord' ? 'rec' : 'ord';
+        const next = { ...dateParts, [k]: !dateParts[k] };
+        // duita ekshathe off hole, Date column nijei off hoye jabe
+        if (!next.ord && !next.rec) {
+            setDateParts({ ord: true, rec: true });
+            setPrintCols((p) => ({ ...p, date: false }));
+            return;
+        }
+        // Date column off thakle, ord/rec e click korle abar on hobe (shudhu oi ta)
+        if (!printCols.date) {
+            setDateParts({ [k]: true, [other]: false });
+            setPrintCols((p) => ({ ...p, date: true }));
+            return;
+        }
+        setDateParts(next);
+    };
 
     const load = useCallback(async () => {
         try {
@@ -486,10 +582,11 @@ const PurVsRecDateRepo = () => {
     }, [rows, filters, phoneOf]);
 
     // ===== Pagination =====
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filteredRows : filteredRows.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -504,10 +601,19 @@ const PurVsRecDateRepo = () => {
     const handleSelectRow = (id) =>
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
-    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filteredRows : current;
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const grpKeys = (mode, qtyKey, pcsKey) => (mode === 'qty' ? [qtyKey] : mode === 'pcs' ? [pcsKey] : []);
+    const printColKeys = PRINT_COL_KEYS.flatMap((k) => {
+        if (k === 'ordered') return grpKeys(grp.ord, 'ordered', 'ordPcs');
+        if (k === 'received') return grpKeys(grp.rec, 'received', 'recPcs');
+        if (k === 'remaining') return grpKeys(grp.rem, 'remaining', 'remPcs');
+        return printCols[k] ? [k] : [];
+    });
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { ...dateParts };
 
     const summaryOrdered = summaryRows.reduce((s, r) => s + r.ordTotal, 0);
     const summaryReceived = summaryRows.reduce((s, r) => s + r.recTotal, 0);
@@ -565,7 +671,7 @@ const PurVsRecDateRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="purVsRecDateReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="purVsRecDateReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -586,7 +692,7 @@ const PurVsRecDateRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="purVsRecDateReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="purVsRecDateReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -701,6 +807,21 @@ const PurVsRecDateRepo = () => {
                                 <span className="hidden sm:inline">Total Remaining: </span>
                                 {fmt(summaryRemaining)}
                             </span>
+                        </div>
+                        <div className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last flex items-center gap-1 sm:gap-2`}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setReversed((v) => !v);
+                                    setCurrentPage(1);
+                                }}
+                                title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                aria-label="Reverse order"
+                                className={`h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                            >
+                                {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                            </button>
                         </div>
                         {isSelectionMode && (
                             <button
@@ -838,13 +959,13 @@ const PurVsRecDateRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Product</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Status</th>
-                                            <th className="px-3 py-3">Ordered</th>
-                                            <th className="px-3 py-3">Received</th>
-                                            <th className="px-3 py-3">Remaining</th>
+                                            <PrintTh label="Date" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                            <PrintTh label="Product" on={printCols.product} onToggle={() => togglePrintCol('product')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh label="Status" on={printCols.status} onToggle={() => togglePrintCol('status')} />
+                                            <GroupTh label="Ordered" mode={grp.ord} onQty={() => toggleGrp('ord', 'qty')} onPcs={() => toggleGrp('ord', 'pcs')} />
+                                            <GroupTh label="Received" mode={grp.rec} onQty={() => toggleGrp('rec', 'qty')} onPcs={() => toggleGrp('rec', 'pcs')} />
+                                            <GroupTh label="Remaining" mode={grp.rem} onQty={() => toggleGrp('rem', 'qty')} onPcs={() => toggleGrp('rem', 'pcs')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -867,12 +988,18 @@ const PurVsRecDateRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-400 align-top hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs text-slate-600 align-top">
-                                                        <div className="font-medium">Ord: {item.purchaseDate || 'N/A'}</div>
+                                                        <div className="font-medium">
+                                                            <DateTag label="Ord:" on={dateParts.ord} onToggle={() => toggleDatePart('ord')} active={i === 0} /> {item.purchaseDate || 'N/A'}
+                                                        </div>
                                                         <div className="mt-0.5">
                                                             {item.receiveDate ? (
-                                                                <span>Rec: {item.receiveDate}</span>
+                                                                <span>
+                                                                    <DateTag label="Rec:" on={dateParts.rec} onToggle={() => toggleDatePart('rec')} active={i === 0} /> {item.receiveDate}
+                                                                </span>
                                                             ) : (
-                                                                <span className="text-slate-400">Rec: N/A</span>
+                                                                <span className="text-slate-400">
+                                                                    <DateTag label="Rec:" on={dateParts.rec} onToggle={() => toggleDatePart('rec')} active={i === 0} /> N/A
+                                                                </span>
                                                             )}
                                                         </div>
                                                     </td>

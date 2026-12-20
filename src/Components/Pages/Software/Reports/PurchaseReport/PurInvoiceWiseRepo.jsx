@@ -1,7 +1,7 @@
 // PurInvoiceWiseRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaFileInvoice, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaFileInvoice, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 import { Pill } from '../../Purchase/PurchaseUi';
@@ -16,6 +16,48 @@ const EMPTY_FILTERS = {
 };
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+const PRINT_COL_KEYS = ['date', 'invoice', 'company', 'subtotal', 'discount', 'extra', 'total', 'status'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    invoice: true,
+    company: true,
+    subtotal: true,
+    discount: true,
+    extra: true,
+    total: true,
+    status: false,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
+
+// first row er Ord / Rec lekhar upor click korle print e date ashbe / ashbe na
+const DateTag = ({ label, on, onToggle, active }) =>
+    active ? (
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block leading-tight pb-px border-b cursor-pointer select-none font-bold ${on ? 'text-brand-600 border-brand-300' : 'text-slate-400 border-transparent'}`}
+        >
+            {label}
+        </button>
+    ) : (
+        <span>{label}</span>
+    );
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -254,6 +296,31 @@ const PurInvoiceWiseRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const [dateParts, setDateParts] = useState({ ord: true, rec: true });
+    const togglePrintCol = (k) => {
+        // Date column abar on korle ord + rec duita-i ashbe
+        if (k === 'date' && !printCols.date) setDateParts({ ord: true, rec: true });
+        setPrintCols((p) => ({ ...p, [k]: !p[k] }));
+    };
+    const toggleDatePart = (k) => {
+        const other = k === 'ord' ? 'rec' : 'ord';
+        const next = { ...dateParts, [k]: !dateParts[k] };
+        // duita ekshathe off hole, Date column nijei off hoye jabe
+        if (!next.ord && !next.rec) {
+            setDateParts({ ord: true, rec: true });
+            setPrintCols((p) => ({ ...p, date: false }));
+            return;
+        }
+        // Date column off thakle, ord/rec e click korle abar on hobe (shudhu oi ta)
+        if (!printCols.date) {
+            setDateParts({ [k]: true, [other]: false });
+            setPrintCols((p) => ({ ...p, date: true }));
+            return;
+        }
+        setDateParts(next);
+    };
 
     const [extraFilter, setExtraFilter] = useState([]);
     const [isExtraOpen, setIsExtraOpen] = useState(false);
@@ -380,10 +447,11 @@ const PurInvoiceWiseRepo = () => {
     }, [purchases, filters, extraFilter]);
 
     // ===== Pagination =====
-    const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filtered].reverse() : filtered), [filtered, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filtered : filtered.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
@@ -398,10 +466,10 @@ const PurInvoiceWiseRepo = () => {
     const handleSelectRow = (id) =>
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    const selectedRows = filtered.filter((i) => selectedIds.includes(i._id));
+    const selectedRows = sortedRows.filter((i) => selectedIds.includes(i._id));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filtered;
-    const printRows = (isSelectionMode ? selectedRows : activeCount > 0 ? filtered : current).map((item) => ({
+    const printRows = (isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current).map((item) => ({
         ...item,
         printPhone: phoneOf(item),
         printSubTotal: getSubTotal(item),
@@ -409,6 +477,10 @@ const PurInvoiceWiseRepo = () => {
         printTotal: getTotal(item),
         printExtras: getItemExtras(item),
     }));
+
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { ...dateParts };
 
     const summaryTotal = summaryRows.reduce((s, i) => s + getTotal(i), 0);
     const summaryDiscount = summaryRows.reduce((s, i) => s + getTotalDiscount(i), 0);
@@ -467,7 +539,7 @@ const PurInvoiceWiseRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="purInvoiceWiseReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="purInvoiceWiseReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -488,7 +560,7 @@ const PurInvoiceWiseRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="purInvoiceWiseReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="purInvoiceWiseReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -612,6 +684,21 @@ const PurInvoiceWiseRepo = () => {
                                 ৳{fmt(summaryTotal)}
                             </span>
                         </div>
+                        <div className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last flex items-center gap-1 sm:gap-2`}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setReversed((v) => !v);
+                                    setCurrentPage(1);
+                                }}
+                                title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                aria-label="Reverse order"
+                                className={`h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                            >
+                                {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                            </button>
+                        </div>
                         {isSelectionMode && (
                             <button
                                 type="button"
@@ -722,14 +809,14 @@ const PurInvoiceWiseRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Invoice</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3 text-right">Subtotal</th>
-                                            <th className="px-3 py-3 text-right">Discount</th>
-                                            <th className="px-3 py-3 text-center">Extra</th>
-                                            <th className="px-3 py-3 text-right">Grand Total</th>
-                                            <th className="px-3 py-3">Status</th>
+                                            <PrintTh label="Date" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                            <PrintTh label="Invoice" on={printCols.invoice} onToggle={() => togglePrintCol('invoice')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh label="Subtotal" align="text-right" on={printCols.subtotal} onToggle={() => togglePrintCol('subtotal')} />
+                                            <PrintTh label="Discount" align="text-right" on={printCols.discount} onToggle={() => togglePrintCol('discount')} />
+                                            <PrintTh label="Extra" align="text-center" on={printCols.extra} onToggle={() => togglePrintCol('extra')} />
+                                            <PrintTh label="Grand Total" align="text-right" on={printCols.total} onToggle={() => togglePrintCol('total')} />
+                                            <PrintTh label="Status" on={printCols.status} onToggle={() => togglePrintCol('status')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -750,12 +837,18 @@ const PurInvoiceWiseRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-[10px] md:text-xs text-slate-600">
-                                                        <div className="font-medium">Ord: {item.purchaseDate || 'N/A'}</div>
+                                                        <div className="font-medium">
+                                                            <DateTag label="Ord:" on={dateParts.ord} onToggle={() => toggleDatePart('ord')} active={i === 0} /> {item.purchaseDate || 'N/A'}
+                                                        </div>
                                                         <div className="mt-0.5">
                                                             {item.receiveDate ? (
-                                                                <span>Rec: {item.receiveDate}</span>
+                                                                <span>
+                                                                    <DateTag label="Rec:" on={dateParts.rec} onToggle={() => toggleDatePart('rec')} active={i === 0} /> {item.receiveDate}
+                                                                </span>
                                                             ) : (
-                                                                <span className="text-slate-400">Rec: N/A</span>
+                                                                <span className="text-slate-400">
+                                                                    <DateTag label="Rec:" on={dateParts.rec} onToggle={() => toggleDatePart('rec')} active={i === 0} /> N/A
+                                                                </span>
                                                             )}
                                                         </div>
                                                     </td>

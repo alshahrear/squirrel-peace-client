@@ -1,7 +1,7 @@
 // PurProductWiseRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxes, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxes, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
@@ -18,6 +18,50 @@ const EMPTY_FILTERS = {
     companyContact: '',
     status: '',
 };
+
+const PRINT_COL_KEYS = ['date', 'product', 'company', 'qty', 'totalQty', 'totalPcs', 'cost', 'discount', 'total', 'status'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    product: true,
+    company: true,
+    qty: true,
+    totalQty: true,
+    totalPcs: true,
+    cost: true,
+    discount: true,
+    total: true,
+    status: false,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
+
+// first row er Ord / Rec lekhar upor click korle print e date ashbe / ashbe na
+const DateTag = ({ label, on, onToggle, active }) =>
+    active ? (
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block leading-tight pb-px border-b cursor-pointer select-none font-bold ${on ? 'text-brand-600 border-brand-300' : 'text-slate-400 border-transparent'}`}
+        >
+            {label}
+        </button>
+    ) : (
+        <span>{label}</span>
+    );
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -179,6 +223,31 @@ const PurProductWiseRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const [dateParts, setDateParts] = useState({ ord: true, rec: true });
+    const togglePrintCol = (k) => {
+        // Date column abar on korle ord + rec duita-i ashbe
+        if (k === 'date' && !printCols.date) setDateParts({ ord: true, rec: true });
+        setPrintCols((p) => ({ ...p, [k]: !p[k] }));
+    };
+    const toggleDatePart = (k) => {
+        const other = k === 'ord' ? 'rec' : 'ord';
+        const next = { ...dateParts, [k]: !dateParts[k] };
+        // duita ekshathe off hole, Date column nijei off hoye jabe
+        if (!next.ord && !next.rec) {
+            setDateParts({ ord: true, rec: true });
+            setPrintCols((p) => ({ ...p, date: false }));
+            return;
+        }
+        // Date column off thakle, ord/rec e click korle abar on hobe (shudhu oi ta)
+        if (!printCols.date) {
+            setDateParts({ [k]: true, [other]: false });
+            setPrintCols((p) => ({ ...p, date: true }));
+            return;
+        }
+        setDateParts(next);
+    };
 
     const load = useCallback(async () => {
         try {
@@ -405,10 +474,11 @@ const PurProductWiseRepo = () => {
     }, [rows, filters, phoneOf]);
 
     // ===== Pagination =====
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filteredRows : filteredRows.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -423,10 +493,13 @@ const PurProductWiseRepo = () => {
     const handleSelectRow = (id) =>
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
-    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filteredRows : current;
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { ...dateParts, pcs: printCols.totalPcs };
 
     const summaryMain = summaryRows.reduce((s, r) => s + r.main[3], 0);
     const summaryFree = summaryRows.reduce((s, r) => s + r.free[3], 0);
@@ -488,7 +561,7 @@ const PurProductWiseRepo = () => {
                             </button>
                         </div>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="purchaseProductReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="purchaseProductReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -509,7 +582,7 @@ const PurProductWiseRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="purchaseProductReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="purchaseProductReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -626,6 +699,21 @@ const PurProductWiseRepo = () => {
                                 ৳{fmt(summaryTotal)}
                             </span>
                         </div>
+                        <div className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last flex items-center gap-1 sm:gap-2`}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setReversed((v) => !v);
+                                    setCurrentPage(1);
+                                }}
+                                title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                aria-label="Reverse order"
+                                className={`h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                            >
+                                {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                            </button>
+                        </div>
                         {isSelectionMode && (
                             <button
                                 type="button"
@@ -741,15 +829,30 @@ const PurProductWiseRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Product</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3 text-center">Qty</th>
-                                            <th className="px-3 py-3 text-center">Total Qty</th>
-                                            <th className="px-3 py-3 text-right">Cost Price</th>
-                                            <th className="px-3 py-3 text-right">Discount</th>
-                                            <th className="px-3 py-3 text-right">Total</th>
-                                            <th className="px-3 py-3">Status</th>
+                                            <PrintTh label="Date" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                            <PrintTh label="Product" on={printCols.product} onToggle={() => togglePrintCol('product')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh label="Qty" align="text-center" on={printCols.qty} onToggle={() => togglePrintCol('qty')} />
+                                            <PrintTh
+                                                label="Total Qty"
+                                                align="text-center"
+                                                on={printCols.totalQty}
+                                                onToggle={() => togglePrintCol('totalQty')}
+                                                extra={
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => togglePrintCol('totalPcs')}
+                                                        title={printCols.totalPcs ? 'Total Pcs print e ashbe - click kore bad din' : 'Total Pcs print e ashbe na (Qty te () e dekhabe) - click kore add korun'}
+                                                        className={`ml-1 px-1.5 py-px rounded-full text-[10px] font-bold normal-case tracking-normal cursor-pointer select-none ${printCols.totalPcs ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400'}`}
+                                                    >
+                                                        (P)
+                                                    </button>
+                                                }
+                                            />
+                                            <PrintTh label="Cost Price" align="text-right" on={printCols.cost} onToggle={() => togglePrintCol('cost')} />
+                                            <PrintTh label="Discount" align="text-right" on={printCols.discount} onToggle={() => togglePrintCol('discount')} />
+                                            <PrintTh label="Total" align="text-right" on={printCols.total} onToggle={() => togglePrintCol('total')} />
+                                            <PrintTh label="Status" on={printCols.status} onToggle={() => togglePrintCol('status')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -771,12 +874,18 @@ const PurProductWiseRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 text-slate-400 hidden md:table-cell">{start + i + 1}</td>
                                                     <td className="px-3 py-3 whitespace-nowrap text-xs text-slate-600">
-                                                        <div className="font-medium">Ord: {item.purchaseDate || 'N/A'}</div>
+                                                        <div className="font-medium">
+                                                            <DateTag label="Ord:" on={dateParts.ord} onToggle={() => toggleDatePart('ord')} active={i === 0} /> {item.purchaseDate || 'N/A'}
+                                                        </div>
                                                         <div className="mt-0.5">
                                                             {item.receiveDate ? (
-                                                                <span>Rec: {item.receiveDate}</span>
+                                                                <span>
+                                                                    <DateTag label="Rec:" on={dateParts.rec} onToggle={() => toggleDatePart('rec')} active={i === 0} /> {item.receiveDate}
+                                                                </span>
                                                             ) : (
-                                                                <span className="text-slate-400">Rec: N/A</span>
+                                                                <span className="text-slate-400">
+                                                                    <DateTag label="Rec:" on={dateParts.rec} onToggle={() => toggleDatePart('rec')} active={i === 0} /> N/A
+                                                                </span>
                                                             )}
                                                         </div>
                                                     </td>

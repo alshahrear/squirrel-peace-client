@@ -1,7 +1,7 @@
 // PurCompanyReturnRepo.jsx
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUndoAlt, FaListUl } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUndoAlt, FaListUl, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
@@ -16,6 +16,32 @@ const EMPTY_FILTERS = {
     companyContact: '',
     type: '',
 };
+
+const PRINT_COL_KEYS = ['date', 'invoice', 'company', 'type', 'qty', 'retPcs', 'amount'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    invoice: true,
+    company: true,
+    type: true,
+    qty: true,
+    retPcs: true,
+    amount: true,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -204,6 +230,9 @@ const PurCompanyReturnRepo = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const togglePrintCol = (k) => setPrintCols((p) => ({ ...p, [k]: !p[k] }));
 
     const load = useCallback(async () => {
         try {
@@ -467,10 +496,11 @@ const PurCompanyReturnRepo = () => {
     }, [rows, filters]);
 
     // ---------- Pagination ----------
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filteredRows : filteredRows.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -485,10 +515,13 @@ const PurCompanyReturnRepo = () => {
     const handleSelectRow = (id) =>
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
-    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filteredRows : current;
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { pcs: printCols.retPcs };
 
     const summaryAmount = summaryRows.reduce((s, r) => s + r.amount, 0);
     const summaryPurchaseRet = summaryRows.filter((r) => r.kind === 'purchase').length;
@@ -561,7 +594,7 @@ const PurCompanyReturnRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="purCompanyReturnReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="purCompanyReturnReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -582,7 +615,7 @@ const PurCompanyReturnRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="purCompanyReturnReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="purCompanyReturnReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -672,6 +705,21 @@ const PurCompanyReturnRepo = () => {
                                 <span className="hidden sm:inline">Total Return Amount: </span>
                                 ৳{fmt(summaryAmount)}
                             </span>
+                        </div>
+                        <div className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last flex items-center gap-1 sm:gap-2`}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setReversed((v) => !v);
+                                    setCurrentPage(1);
+                                }}
+                                title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                aria-label="Reverse order"
+                                className={`h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                            >
+                                {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                            </button>
                         </div>
                         {isSelectionMode && (
                             <button
@@ -771,12 +819,26 @@ const PurCompanyReturnRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Invoice</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Return Type</th>
-                                            <th className="px-3 py-3">Return Qty</th>
-                                            <th className="px-3 py-3 text-right">Return Amount</th>
+                                            <PrintTh label="Date" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                            <PrintTh label="Invoice" on={printCols.invoice} onToggle={() => togglePrintCol('invoice')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh label="Return Type" on={printCols.type} onToggle={() => togglePrintCol('type')} />
+                                            <PrintTh
+                                                label="Return Qty"
+                                                on={printCols.qty}
+                                                onToggle={() => togglePrintCol('qty')}
+                                                extra={
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => togglePrintCol('retPcs')}
+                                                        title={printCols.retPcs ? 'Ret Pcs print e ashbe - click kore bad din' : 'Ret Pcs print e ashbe na (Qty te () e dekhabe) - click kore add korun'}
+                                                        className={`ml-1 px-1.5 py-px rounded-full text-[10px] font-bold normal-case tracking-normal cursor-pointer select-none ${printCols.retPcs ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400'}`}
+                                                    >
+                                                        (P)
+                                                    </button>
+                                                }
+                                            />
+                                            <PrintTh label="Return Amount" align="text-right" on={printCols.amount} onToggle={() => togglePrintCol('amount')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">

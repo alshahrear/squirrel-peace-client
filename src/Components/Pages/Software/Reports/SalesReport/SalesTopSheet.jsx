@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaClipboardList, FaListUl, FaUndoAlt } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaClipboardList, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import { FiPhone, FiBriefcase } from 'react-icons/fi';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, DateInput, ComboBox, Switch } from '../../../Software/Product/ProductUi';
@@ -11,6 +11,33 @@ const n = (v) => Number(v) || 0;
 const round2 = (v) => Math.round(n(v) * 100) / 100;
 const fmt = (v) => n(v).toLocaleString('en-BD', { maximumFractionDigits: 2 });
 const has = (val, q) => String(val || '').toLowerCase().includes(String(q || '').toLowerCase());
+
+const PRINT_COL_KEYS = ['product', 'company', 'qty', 'totalPcs', 'sell', 'subtotal', 'discount', 'grand'];
+const DEFAULT_PRINT_COLS = {
+    product: true,
+    company: true,
+    qty: true,
+    totalPcs: true,
+    sell: true,
+    subtotal: true,
+    discount: true,
+    grand: true,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -204,6 +231,9 @@ const SalesTopSheet = () => {
 
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const togglePrintCol = (k) => setPrintCols((p) => ({ ...p, [k]: !p[k] }));
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -552,10 +582,11 @@ const SalesTopSheet = () => {
     );
 
     // ---------- Pagination ----------
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filteredRows : filteredRows.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -571,10 +602,13 @@ const SalesTopSheet = () => {
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     // ---------- Summary ----------
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
-    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filteredRows : current;
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { pcs: printCols.totalPcs };
 
     const summaryQty = summaryRows.reduce((s, r) => s + r.totalQty, 0);
     const summarySubtotal = summaryRows.reduce((s, r) => s + r.subtotal, 0);
@@ -627,7 +661,7 @@ const SalesTopSheet = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="salesTopSheetReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="salesTopSheetReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -648,7 +682,7 @@ const SalesTopSheet = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="salesTopSheetReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="salesTopSheetReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -816,7 +850,20 @@ const SalesTopSheet = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filteredRows.length} of {rows.length}
                         </span>
-                        <label className="ml-auto lg:order-last flex items-center gap-2 cursor-pointer select-none">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setReversed((v) => !v);
+                                setCurrentPage(1);
+                            }}
+                            title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                            aria-label="Reverse order"
+                            className={`ml-auto lg:order-last h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                        >
+                            {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                            <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                        </button>
+                        <label className="lg:order-last flex items-center gap-2 cursor-pointer select-none">
                             <span className="text-[11px] sm:text-xs font-semibold text-slate-600 whitespace-nowrap">Price wise</span>
                             <span className="inline-flex origin-right scale-75 -ml-2">
                                 <Switch checked={isPriceView} onChange={togglePriceView} label="Sell price wise view" />
@@ -940,19 +987,44 @@ const SalesTopSheet = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Product</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3 text-center">Total Qty</th>
-                                            <th
-                                                onClick={togglePriceView}
-                                                className="px-3 py-3 text-center cursor-pointer select-none hover:text-brand-700"
-                                                title="Click to see sell price wise rows"
-                                            >
-                                                Sell Price {isPriceView ? '●' : '○'}
+                                            <PrintTh label="Product" on={printCols.product} onToggle={() => togglePrintCol('product')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh
+                                                label="Total Qty"
+                                                align="text-center"
+                                                on={printCols.qty}
+                                                onToggle={() => togglePrintCol('qty')}
+                                                extra={
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => togglePrintCol('totalPcs')}
+                                                        title={printCols.totalPcs ? 'Total Pcs print e ashbe - click kore bad din' : 'Total Pcs print e ashbe na (Qty te () e dekhabe) - click kore add korun'}
+                                                        className={`ml-1 px-1.5 py-px rounded-full text-[10px] font-bold normal-case tracking-normal cursor-pointer select-none ${printCols.totalPcs ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400'}`}
+                                                    >
+                                                        (P)
+                                                    </button>
+                                                }
+                                            />
+                                            <th className="px-3 py-3 text-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => togglePrintCol('sell')}
+                                                    title={printCols.sell ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+                                                    className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${printCols.sell ? 'border-brand-300' : 'border-transparent'}`}
+                                                >
+                                                    Sell Price
+                                                </button>
+                                                <span
+                                                    onClick={togglePriceView}
+                                                    title="Click to see sell price wise rows"
+                                                    className="ml-1 cursor-pointer select-none hover:text-brand-700"
+                                                >
+                                                    {isPriceView ? '●' : '○'}
+                                                </span>
                                             </th>
-                                            <th className="px-3 py-3 text-center">Subtotal</th>
-                                            <th className="px-3 py-3 text-center">Discount</th>
-                                            <th className="px-3 py-3 text-right">Grand Total</th>
+                                            <PrintTh label="Subtotal" align="text-center" on={printCols.subtotal} onToggle={() => togglePrintCol('subtotal')} />
+                                            <PrintTh label="Discount" align="text-center" on={printCols.discount} onToggle={() => togglePrintCol('discount')} />
+                                            <PrintTh label="Grand Total" align="text-right" on={printCols.grand} onToggle={() => togglePrintCol('grand')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">

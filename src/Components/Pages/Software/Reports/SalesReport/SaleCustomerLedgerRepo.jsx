@@ -115,6 +115,33 @@ const ACCOUNT_TONE = {
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
+const PRINT_COL_KEYS = ['date', 'invoice', 'type', 'account', 'debit', 'credit', 'pay', 'get'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    invoice: true,
+    type: true,
+    account: true,
+    debit: true,
+    credit: true,
+    pay: true,
+    get: true,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
+
 const matchOpts = (list, q) => {
     const s = String(q || '').toLowerCase();
     const exact = !!s && list.some((o) => o.title.toLowerCase() === s);
@@ -200,6 +227,8 @@ const SaleCustomerLedgerRepo = () => {
     const [selectedIds, setSelectedIds] = useState([]);
     const [reversed, setReversed] = useState(false);
     const [showAll, setShowAll] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const togglePrintCol = (k) => setPrintCols((p) => ({ ...p, [k]: !p[k] }));
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -565,6 +594,8 @@ const SaleCustomerLedgerRepo = () => {
         customer: selectedCustomer,
         printDate: r.dateLabel || showDate(r.dateRaw),
     }));
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
     const sDebit = r2(summaryRows.reduce((s, r) => s + r.debit, 0));
     const sCredit = r2(summaryRows.reduce((s, r) => s + r.credit, 0));
     const sPay = r2(summaryRows.reduce((s, r) => s + r.pay, 0));
@@ -681,7 +712,7 @@ const SaleCustomerLedgerRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="saleCustomerLedgerReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="saleCustomerLedgerReport" rows={printRows} disabled={printDisabled} columns={printColKeys} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -702,7 +733,7 @@ const SaleCustomerLedgerRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="saleCustomerLedgerReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="saleCustomerLedgerReport" rows={printRows} disabled={printDisabled} columns={printColKeys} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -842,14 +873,14 @@ const SaleCustomerLedgerRepo = () => {
                                                         />
                                                     </th>
                                                     <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                                    <th className="px-3 py-3">Date</th>
-                                                    <th className="px-3 py-3">Invoice</th>
-                                                    <th className="px-3 py-3">Type</th>
-                                                    <th className="px-3 py-3">Account</th>
-                                                    <th className="px-3 py-3 text-right">Debit</th>
-                                                    <th className="px-3 py-3 text-right">Credit</th>
-                                                    <th className="px-3 py-3 text-right">Pay</th>
-                                                    <th className="px-3 py-3 text-right">Get</th>
+                                                    <PrintTh label="Date" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                                    <PrintTh label="Invoice" on={printCols.invoice} onToggle={() => togglePrintCol('invoice')} />
+                                                    <PrintTh label="Type" on={printCols.type} onToggle={() => togglePrintCol('type')} />
+                                                    <PrintTh label="Account" on={printCols.account} onToggle={() => togglePrintCol('account')} />
+                                                    <PrintTh label="Debit" align="text-right" on={printCols.debit} onToggle={() => togglePrintCol('debit')} />
+                                                    <PrintTh label="Credit" align="text-right" on={printCols.credit} onToggle={() => togglePrintCol('credit')} />
+                                                    <PrintTh label="Pay" align="text-right" on={printCols.pay} onToggle={() => togglePrintCol('pay')} />
+                                                    <PrintTh label="Get" align="text-right" on={printCols.get} onToggle={() => togglePrintCol('get')} />
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 text-slate-700">

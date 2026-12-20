@@ -113,7 +113,7 @@ const qtyText = (q, r) => {
 };
 
 // Pur vs Rec page e cell e ja dekhay, print eo tai
-const vsLinesText = (lines, r, remaining = false) => {
+const vsLinesText = (lines, r, remaining = false, withTotal = true) => {
     const nonZero = lines.filter((l) => l.tuple[3] > 0);
     if (remaining && !nonZero.length) return 'No';
     const shown = nonZero.length ? nonZero : lines.slice(0, 1);
@@ -121,7 +121,7 @@ const vsLinesText = (lines, r, remaining = false) => {
     return shown
         .map((l) => {
             const q = qtyText(l.tuple, r);
-            const text = `${q === '-' ? '0 Pcs' : q} (${fmt(l.tuple[3])})`;
+            const text = withTotal ? `${q === '-' ? '0 Pcs' : q} (${fmt(l.tuple[3])})` : q === '-' ? '0 Pcs' : q;
             return hideLabel ? text : `${l.label}: ${text}`;
         })
         .join('\n');
@@ -129,20 +129,21 @@ const vsLinesText = (lines, r, remaining = false) => {
 const vsReceived = (r) => ['Received', 'Yes'].includes(r.purchase.receiveStatus);
 
 // Top Chart page: Qty cell e shudhu Unit/Sub/Pcs dekhabe, () er moddhe pcs thakbe na
-const topQtyText = (lines, r) => {
+const topQtyText = (lines, r, withTotal = false) => {
     const shown = lines.filter((l) => l.tuple[3] > 0);
     if (!shown.length) return '-';
     const hideLabel = shown.length === 1 && shown[0].label === 'Main';
     return shown
         .map((l) => {
             const q = qtyText(l.tuple, r);
-            return hideLabel ? q : `${l.label}: ${q}`;
+            const base = withTotal ? `${q === '-' ? '0 Pcs' : q} (${fmt(l.tuple[3])})` : q;
+            return hideLabel ? base : `${l.label}: ${base}`;
         })
         .join('\n');
 };
 
 // Delivery chart: "1 Bundle 1 Pcs" -> "1 Bundle" niche "1 Pcs"
-const splitQtyLines = (lines, r) => topQtyText(lines, r).replace(/([A-Za-z]) (?=\d)/g, '$1\n');
+const splitQtyLines = (lines, r, withTotal = false) => topQtyText(lines, r, withTotal).replace(/([A-Za-z]) (?=\d)/g, '$1\n');
 
 // "22 Bundle" ar "1 Pcs (111)" majhkhane venge jabe na
 const keepQty = (text) => text.replace(/(\d) /g, '$1\u00a0').replace(/ \(/g, '\u00a0(');
@@ -151,13 +152,14 @@ const keepQty = (text) => text.replace(/(\d) /g, '$1\u00a0').replace(/ \(/g, '\u
 const zeroDash = (v) => (n(v) !== 0 ? money(v) : '-');
 
 // Return page: Main / Free / Others Free line gulo text e
-const returnQtyText = (lines) => {
+const returnQtyText = (lines, withTotal = true) => {
     if (!lines || !lines.length) return '-';
     const hideLabel = lines.every((l) => l.label === 'Main');
     return lines
         .map((l) => {
             const q = qtyText([l.u, l.s, l.p], { unit: l.unit, subUnit: l.subUnit, parentMode: l.parentMode });
-            const text = `${q === '-' ? '0 Pcs' : q} (${fmt(l.t)})`;
+            const base = q === '-' ? '0 Pcs' : q;
+            const text = withTotal ? `${base} (${fmt(l.t)})` : base;
             return hideLabel ? text : `${l.label}: ${text}`;
         })
         .join('\n');
@@ -188,23 +190,24 @@ const stockQtyText = (total, info, withTotal = true) => {
     return withTotal ? `${text} (${fmt(t)})` : text;
 };
 
-const stockMainFreeText = (r) => {
+const stockMainFreeText = (r, withTotal = true) => {
     const lines = [];
     const showMain = r.main > 0 || r.free === 0;
     const showLabel = r.free > 0;
-    if (showMain) lines.push(`${showLabel ? 'Main: ' : ''}${stockQtyText(r.main, r.info)}`);
-    if (r.free > 0) lines.push(`Free: ${stockQtyText(r.free, r.info)}`);
+    if (showMain) lines.push(`${showLabel ? 'Main: ' : ''}${stockQtyText(r.main, r.info, withTotal)}`);
+    if (r.free > 0) lines.push(`Free: ${stockQtyText(r.free, r.info, withTotal)}`);
     return lines.join('\n');
 };
 
 // Daily Damage page: Main / Free line gulo text e "2 Box 5 Pcs (45)"
-const damageQtyText = (r) => {
+const damageQtyText = (r, withTotal = true) => {
     const lines = [];
     const showMain = r.main[3] > 0 || r.free[3] === 0;
     const showLabel = r.free[3] > 0;
     const one = (q) => {
         const t = qtyText(q, r);
-        return `${t === '-' ? '0 Pcs' : t} (${fmt(q[3])})`;
+        const base = t === '-' ? '0 Pcs' : t;
+        return withTotal ? `${base} (${fmt(q[3])})` : base;
     };
     if (showMain) lines.push(`${showLabel ? 'Main: ' : ''}${one(r.main)}`);
     if (r.free[3] > 0) lines.push(`Free: ${one(r.free)}`);
@@ -219,34 +222,46 @@ const PRINT_PAGES = {
         repeatTableHead: false, // true dile 2nd page eo column er name asbe
         columns: [
             {
+                key: 'date',
                 label: 'Date',
                 nowrap: true,
-                value: (r) => {
+                value: (r, i, o = {}) => {
                     const { purchaseDate, receiveDate } = r.purchase;
-                    const lines = [`O. ${dateOnly(purchaseDate)}`];
-                    if (receiveDate) lines.push(`R. ${dateOnly(receiveDate)}`);
-                    return lines.join('\n');
+                    const lines = [];
+                    if (o.ord !== false) lines.push(`O. ${dateOnly(purchaseDate)}`);
+                    if (o.rec !== false && receiveDate) lines.push(`R. ${dateOnly(receiveDate)}`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.purchase.company || '-' },
-            { label: 'Qty', align: 'center', value: (r) => qtyText(r.main, r) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.purchase.company || '-' },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => damageQtyText(r, o.pcs === false) },
             {
-                label: 'Free Qty',
+                key: 'totalQty',
+                label: 'Total Qty',
                 align: 'center',
-                show: (rows) => rows.some((r) => r.free[3] > 0),
-                value: (r) => (r.free[3] > 0 ? fmt(r.free[3]) : '-'),
+                value: (r) => {
+                    const t = qtyText(r.total, r);
+                    return t === '-' ? '0 Pcs' : t;
+                },
             },
-            { label: 'Pcs Qty', align: 'center', value: (r) => (r.main[3] > 0 ? fmt(r.main[3]) : '-') },
-            { label: 'Price', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.buy) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
+            { key: 'cost', label: 'Cost\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.buy) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
                 show: (rows) => rows.some((r) => n(r.disc) > 0),
                 value: (r) => money(r.disc),
             },
-            { label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'total', label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            {
+                key: 'status',
+                label: 'Status',
+                align: 'center',
+                value: (r) => (['Received', 'Yes'].includes(r.purchase.receiveStatus) ? 'Rec' : 'New Ord'),
+            },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -272,27 +287,63 @@ const PRINT_PAGES = {
         repeatTableHead: false,
         columns: [
             {
+                key: 'date',
                 label: 'Date',
                 nowrap: true,
-                value: (r) => {
+                value: (r, i, o = {}) => {
                     const { purchaseDate, receiveDate } = r.purchase;
-                    const lines = [`O. ${dateOnly(purchaseDate)}`];
-                    if (receiveDate) lines.push(`R. ${dateOnly(receiveDate)}`);
-                    return lines.join('\n');
+                    const lines = [];
+                    if (o.ord !== false) lines.push(`O. ${dateOnly(purchaseDate)}`);
+                    if (o.rec !== false && receiveDate) lines.push(`R. ${dateOnly(receiveDate)}`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.purchase.company || '-' },
-            { label: 'Ordered', align: 'center', value: (r) => vsLinesText(r.ordered, r) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.purchase.company || '-' },
             {
-                label: 'Received',
+                key: 'status',
+                label: 'Status',
                 align: 'center',
-                value: (r) => (vsReceived(r) ? vsLinesText(r.receivedLines, r) : 'Not Rec'),
+                value: (r) => (vsReceived(r) ? 'Rec' : 'New Ord'),
             },
             {
+                key: 'ordered',
+                label: 'Ordered',
+                align: 'center',
+                value: (r, i, o = {}) => vsLinesText(r.ordered, r, false, !o.pcsOrd),
+            },
+            {
+                key: 'ordPcs',
+                label: 'Ord Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (n(r.ordTotal) > 0 ? fmt(r.ordTotal) : '-'),
+            },
+            {
+                key: 'received',
+                label: 'Received',
+                align: 'center',
+                value: (r, i, o = {}) => (vsReceived(r) ? vsLinesText(r.receivedLines, r, false, !o.pcsRec) : 'Not Rec'),
+            },
+            {
+                key: 'recPcs',
+                label: 'Rec Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (vsReceived(r) && n(r.recTotal) > 0 ? fmt(r.recTotal) : '-'),
+            },
+            {
+                key: 'remaining',
                 label: 'Remaining',
                 align: 'center',
-                value: (r) => (vsReceived(r) ? vsLinesText(r.remaining, r, true) : 'Not Rec'),
+                value: (r, i, o = {}) => (vsReceived(r) ? vsLinesText(r.remaining, r, true, !o.pcsRem) : 'Not Rec'),
+            },
+            {
+                key: 'remPcs',
+                label: 'Rem Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (vsReceived(r) && n(r.remTotal) > 0 ? fmt(r.remTotal) : '-'),
             },
         ],
         summary: [
@@ -308,11 +359,32 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Ordered', align: 'center', value: (r) => vsLinesText(r.ordered, r) },
-            { label: 'Received', align: 'center', value: (r) => vsLinesText(r.receivedLines, r) },
-            { label: 'Remaining', align: 'center', value: (r) => vsLinesText(r.remaining, r, true) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'ordered', label: 'Ordered', align: 'center', value: (r) => vsLinesText(r.ordered, r, false, false) },
+            {
+                key: 'ordPcs',
+                label: 'Ord Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (n(r.ordTotal) > 0 ? fmt(r.ordTotal) : '-'),
+            },
+            { key: 'received', label: 'Received', align: 'center', value: (r) => vsLinesText(r.receivedLines, r, false, false) },
+            {
+                key: 'recPcs',
+                label: 'Rec Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (n(r.recTotal) > 0 ? fmt(r.recTotal) : '-'),
+            },
+            { key: 'remaining', label: 'Remaining', align: 'center', value: (r) => vsLinesText(r.remaining, r, true, false) },
+            {
+                key: 'remPcs',
+                label: 'Rem Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (n(r.remTotal) > 0 ? fmt(r.remTotal) : '-'),
+            },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -327,20 +399,21 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Qty', align: 'center', value: (r) => topQtyText(r.lines, r) },
-            { label: 'Pcs Qty', align: 'center', value: (r) => (r.totalQty > 0 ? fmt(r.totalQty) : '-') },
-            { label: 'Cost Price', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.buyPrice) },
-            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => topQtyText(r.lines, r, o.pcs === false) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (r.totalQty > 0 ? fmt(r.totalQty) : '-') },
+            { key: 'cost', label: 'Cost Price', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.buyPrice) },
+            { key: 'subtotal', label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
                 show: (rows) => rows.some((r) => n(r.discount) > 0),
                 value: (r) => money(r.discount),
             },
-            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
+            { key: 'grand', label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -360,13 +433,13 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Phone', nowrap: true, value: (r) => r.phone || '-' },
-            { label: 'Address', grow: true, value: (r) => r.address || '-' },
-            { label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.debit) },
-            { label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.credit) },
-            { label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.pay) },
-            { label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.get) },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'phone', label: 'Phone', nowrap: true, value: (r) => r.phone || '-' },
+            { key: 'address', label: 'Address', grow: true, value: (r) => r.address || '-' },
+            { key: 'debit', label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.debit) },
+            { key: 'credit', label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.credit) },
+            { key: 'pay', label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.pay) },
+            { key: 'get', label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.get) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -382,12 +455,27 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Return Type', value: (r) => r.typeLabel || '-' },
-            { label: 'Return Qty', align: 'center', value: (r) => returnQtyText(r.lines) },
-            { label: 'Return\nAmount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'type', label: 'Return Type', value: (r) => r.typeLabel || '-' },
+            {
+                key: 'qty',
+                label: 'Return Qty',
+                align: 'center',
+                value: (r, i, o = {}) => returnQtyText(r.lines, o.pcs === false),
+            },
+            {
+                key: 'retPcs',
+                label: 'Ret Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => {
+                    const t = (r.lines || []).reduce((s, l) => s + n(l.t), 0);
+                    return t > 0 ? fmt(t) : '-';
+                },
+            },
+            { key: 'amount', label: 'Return\nAmount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -403,10 +491,11 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
-            { label: 'Type', value: (r) => r.type || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { key: 'type', label: 'Type', value: (r) => r.type || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) =>
@@ -414,10 +503,10 @@ const PRINT_PAGES = {
                         ? r.account
                         : [r.method, r.account].filter((x) => x && x !== '—').join('\n') || '-',
             },
-            { label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.debit) },
-            { label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.credit) },
-            { label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.pay) },
-            { label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.get) },
+            { key: 'debit', label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.debit) },
+            { key: 'credit', label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.credit) },
+            { key: 'pay', label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.pay) },
+            { key: 'get', label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.get) },
         ],
         summary: [
             { label: 'Company', value: (rows) => rows[0]?.company || '-' },
@@ -434,12 +523,13 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Qty', align: 'center', value: (r) => stockMainFreeText(r) },
-            { label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '-') },
-            { label: 'Stock Value', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.value) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => stockMainFreeText(r, o.pcs === false) },
+            { key: 'totalQty', label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '-') },
+            { key: 'value', label: 'Stock Value', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.value) },
+            { key: 'status', label: 'Status', align: 'center', value: (r) => (n(r.total) > 0 ? 'In Stock' : 'Out of Stock') },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -459,21 +549,25 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
             {
+                key: 'info',
                 label: 'Info',
                 grow: true,
                 max: '38mm',
-                value: (r) => {
-                    const lines = [`Com - ${r.company || '-'} |`, `Cus - ${r.customer || '-'} |`];
-                    if (r.route) lines.push(`Rou - ${r.route} |`);
-                    return lines.join('\n');
+                value: (r, i, o = {}) => {
+                    const lines = [];
+                    if (o.company !== false) lines.push(`Com - ${r.company || '-'} |`);
+                    if (o.customer !== false) lines.push(`Cus - ${r.customer || '-'} |`);
+                    if (o.route !== false && r.route) lines.push(`Rou - ${r.route} |`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
-            { label: 'Sell\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.sellPrice) },
-            { label: 'Qty', align: 'center', value: (r) => damageQtyText(r) },
+            { key: 'sell', label: 'Sell\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.sellPrice) },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => damageQtyText(r, o.pcs === false) },
             {
+                key: 'totalQty',
                 label: 'Total Qty',
                 align: 'center',
                 value: (r) => {
@@ -481,8 +575,8 @@ const PRINT_PAGES = {
                     return t === '-' ? '0 Pcs' : t;
                 },
             },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
-            { label: 'Sell\nTotal', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
+            { key: 'amount', label: 'Sell\nTotal', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -502,12 +596,12 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Qty', align: 'center', value: (r) => stockMainFreeText(r) },
-            { label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '-') },
-            { label: 'Sell\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => stockMainFreeText(r, o.pcs === false) },
+            { key: 'totalQty', label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '-') },
+            { key: 'amount', label: 'Sell\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -527,12 +621,13 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Cost\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.costPrice) },
-            { label: 'Qty', align: 'center', value: (r) => damageQtyText(r) },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'cost', label: 'Cost\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.costPrice) },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => damageQtyText(r, o.pcs === false) },
             {
+                key: 'totalQty',
                 label: 'Total Qty',
                 align: 'center',
                 value: (r) => {
@@ -540,8 +635,8 @@ const PRINT_PAGES = {
                     return t === '-' ? '0 Pcs' : t;
                 },
             },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
-            { label: 'Cost\nTotal', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
+            { key: 'amount', label: 'Cost\nTotal', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -561,12 +656,12 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Qty', align: 'center', value: (r) => stockMainFreeText(r) },
-            { label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '-') },
-            { label: 'Cost\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => stockMainFreeText(r, o.pcs === false) },
+            { key: 'totalQty', label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '-') },
+            { key: 'amount', label: 'Cost\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -586,19 +681,20 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Qty', align: 'center', value: (r) => stockMainFreeText(r) },
-            { label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '0') },
-            { label: 'Alert\nQty', type: 'count', align: 'center', value: (r) => fmt(r.alertQty) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => stockMainFreeText(r, o.pcs === false) },
+            { key: 'totalQty', label: 'Total Qty', align: 'center', value: (r) => stockQtyText(r.total, r.info, false) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.total) > 0 ? fmt(r.total) : '0') },
+            { key: 'alertQty', label: 'Alert\nQty', type: 'count', align: 'center', value: (r) => fmt(r.alertQty) },
             {
+                key: 'status',
                 label: 'Status',
                 align: 'center',
                 fontSize: '12px',
                 value: (r) => ({ out: 'Out of Stock', low: 'Low Stock', level: 'At Alert Level' })[r.status] || '-',
             },
-            { label: 'Stock\nValue', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.value) },
+            { key: 'value', label: 'Stock\nValue', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.value) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -623,16 +719,17 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
-            { label: 'Source', value: (r) => r.source || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
+            { key: 'source', label: 'Source', value: (r) => r.source || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) => [r.accType, r.accName, r.accNumber].filter(Boolean).join('\n') || '-',
             },
-            { label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -651,12 +748,12 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
-            { label: 'Source', value: (r) => r.source || '-' },
-            { label: 'Account', grow: true, value: (r) => r.accName || 'Cash' },
-            { label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
+            { key: 'source', label: 'Source', value: (r) => r.source || '-' },
+            { key: 'account', label: 'Account', grow: true, value: (r) => r.accName || 'Cash' },
+            { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -675,16 +772,17 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
-            { label: 'Source', value: (r) => r.source || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
+            { key: 'source', label: 'Source', value: (r) => r.source || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) => [r.accName, r.accNumber].filter(Boolean).join('\n') || '-',
             },
-            { label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -703,16 +801,17 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
-            { label: 'Source', value: (r) => r.source || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoice || '-' },
+            { key: 'source', label: 'Source', value: (r) => r.source || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) => [r.accName, r.accNumber, r.accBranch].filter(Boolean).join('\n') || '-',
             },
-            { label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -731,11 +830,12 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
-            { label: 'Type', value: (r) => r.incomeType || 'Inside' },
-            { label: 'Category', grow: true, value: (r) => r.incomeCategory || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
+            { key: 'type', label: 'Type', value: (r) => r.incomeType || 'Inside' },
+            { key: 'category', label: 'Category', grow: true, value: (r) => r.incomeCategory || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) => {
@@ -744,7 +844,7 @@ const PRINT_PAGES = {
                     return [r.accountType, name, r.accountNumber, r.accountBranch].filter(Boolean).join('\n') || '-';
                 },
             },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -760,11 +860,12 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
-            { label: 'Type', value: (r) => r.expenseType || 'Inside' },
-            { label: 'Category', grow: true, value: (r) => r.expenseCategory || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
+            { key: 'type', label: 'Type', value: (r) => r.expenseType || 'Inside' },
+            { key: 'category', label: 'Category', grow: true, value: (r) => r.expenseCategory || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) => {
@@ -773,7 +874,7 @@ const PRINT_PAGES = {
                     return [r.accountType, name, r.accountNumber, r.accountBranch].filter(Boolean).join('\n') || '-';
                 },
             },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -789,18 +890,20 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
             {
+                key: 'from',
                 label: 'From Account',
                 grow: true,
                 value: (r) => [r.transferFrom, r.fromAccount && r.fromAccount !== r.transferFrom ? r.fromAccount : ''].filter(Boolean).join('\n') || '-',
             },
             {
+                key: 'to',
                 label: 'To Account',
                 grow: true,
                 value: (r) => [r.transferTo, r.toAccount && r.toAccount !== r.transferTo ? r.toAccount : ''].filter(Boolean).join('\n') || '-',
             },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -816,18 +919,20 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
-            { label: 'Type', value: (r) => r.routeExpenseType || 'Inside' },
-            { label: 'Statement', align: 'center', value: (r) => r.dailyStatementCollection || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNumber || '-' },
+            { key: 'type', label: 'Type', value: (r) => r.routeExpenseType || 'Inside' },
+            { key: 'statement', label: 'Statement', align: 'center', value: (r) => r.dailyStatementCollection || '-' },
             {
+                key: 'delivered',
                 label: 'Delivered By',
                 grow: true,
                 value: (r) => r.deliveredBy || '-',
             },
-            { label: 'Route', grow: true, value: (r) => r.routeName || '-' },
-            { label: 'Category', grow: true, value: (r) => r.routeExpenseCategory || '-' },
+            { key: 'route', label: 'Route', grow: true, value: (r) => r.routeName || '-' },
+            { key: 'category', label: 'Category', grow: true, value: (r) => r.routeExpenseCategory || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) => {
@@ -836,7 +941,7 @@ const PRINT_PAGES = {
                     return [r.accountType, name, r.accountNumber, r.accountBranch].filter(Boolean).join('\n') || '-';
                 },
             },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -852,13 +957,13 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Rank', type: 'count', align: 'center', value: (r) => r.rank || '-' },
-            { label: 'Business Name', grow: true, value: (r) => r.businessName || '-' },
-            { label: 'Contact', grow: true, value: (r) => r.contactName || '-' },
-            { label: 'Numbers', nowrap: true, value: (r) => r.contactNumber || '-' },
-            { label: 'Address', grow: true, value: (r) => r.address || '-' },
-            { label: 'Route', value: (r) => r.route || '-' },
-            { label: 'Total Buy', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.buy) },
+            { key: 'rank', label: 'Rank', type: 'count', align: 'center', value: (r) => r.rank || '-' },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.businessName || '-' },
+            { key: 'contact', label: 'Contact', grow: true, value: (r) => r.contactName || '-' },
+            { key: 'numbers', label: 'Numbers', nowrap: true, value: (r) => r.contactNumber || '-' },
+            { key: 'address', label: 'Address', grow: true, value: (r) => r.address || '-' },
+            { key: 'route', label: 'Route', value: (r) => r.route || '-' },
+            { key: 'buy', label: 'Total Buy', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.buy) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -871,12 +976,12 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Rank', type: 'count', align: 'center', value: (r) => r.rank || '-' },
-            { label: 'Product Name', grow: true, value: (r) => r.productName || '-' },
-            { label: 'SKU', nowrap: true, value: (r) => r.sku || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Category', value: (r) => r.category || '-' },
-            { label: 'Total Sales', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.total) },
+            { key: 'rank', label: 'Rank', type: 'count', align: 'center', value: (r) => r.rank || '-' },
+            { key: 'product', label: 'Product Name', grow: true, value: (r) => r.productName || '-' },
+            { key: 'sku', label: 'SKU', nowrap: true, value: (r) => r.sku || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'category', label: 'Category', value: (r) => r.category || '-' },
+            { key: 'total', label: 'Total Sales', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.total) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -889,25 +994,28 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
-            { label: 'Product', grow: true, value: (r) => r.product || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.product || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
             {
+                key: 'qty',
                 label: 'Qty',
                 align: 'center',
-                value: (r) => {
+                value: (r, i, o = {}) => {
+                    const withTotal = o.pcs === false;
                     const showMain = r.mainQty > 0 || r.freeQty === 0;
                     const showLabel = r.freeQty > 0;
                     const lines = [];
-                    if (showMain) lines.push(`${showLabel ? 'Main: ' : ''}${fmt(r.mainQty)} Pcs`);
-                    if (r.freeQty > 0) lines.push(`Free: ${fmt(r.freeQty)} Pcs`);
+                    if (showMain) lines.push(`${showLabel ? 'Main: ' : ''}${fmt(r.mainQty)} Pcs${withTotal ? ` (${fmt(r.mainQty)})` : ''}`);
+                    if (r.freeQty > 0) lines.push(`Free: ${fmt(r.freeQty)} Pcs${withTotal ? ` (${fmt(r.freeQty)})` : ''}`);
                     return lines.join('\n');
                 },
             },
-            { label: 'Total Qty', align: 'center', value: (r) => `${fmt(r.qty)} Pcs` },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.qty) > 0 ? fmt(r.qty) : '-') },
-            { label: 'Sale\nPrice', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.revenue) },
+            { key: 'totalQty', label: 'Total Qty', align: 'center', value: (r) => `${fmt(r.qty)} Pcs` },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.qty) > 0 ? fmt(r.qty) : '-') },
+            { key: 'sale', label: 'Sale\nPrice', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.revenue) },
             {
+                key: 'profit',
                 label: 'Profit',
                 align: 'right',
                 nowrap: true,
@@ -942,15 +1050,18 @@ const PRINT_PAGES = {
         repeatTableHead: false,
         columns: [
             {
+                key: 'date',
                 label: 'Date',
                 nowrap: true,
-                value: (r) => {
-                    const lines = [`O. ${dateOnly(r.orderDate)}`];
-                    if (r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
-                    return lines.join('\n');
+                value: (r, i, o = {}) => {
+                    const lines = [];
+                    if (o.ord !== false) lines.push(`O. ${dateOnly(r.orderDate)}`);
+                    if (o.del !== false && r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
             {
+                key: 'product',
                 label: 'Product',
                 grow: true,
                 value: (r) =>
@@ -958,8 +1069,9 @@ const PRINT_PAGES = {
                         .filter(Boolean)
                         .join('\n'),
             },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
             {
+                key: 'created',
                 label: 'Created',
                 grow: true,
                 value: (r) => {
@@ -968,10 +1080,27 @@ const PRINT_PAGES = {
                     return [name, role && role !== name ? `(${role})` : ''].filter(Boolean).join('\n');
                 },
             },
-            { label: 'Total Qty', align: 'center', value: (r) => `${fmt(r.qty)} Pcs` },
-            { label: 'Over\nRate', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.over) },
-            { label: 'Under\nRate', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.under) },
+            { key: 'status', label: 'Status', align: 'center', value: (r) => (r.status === 'Delivered' ? 'Del' : 'New Ord') },
             {
+                key: 'qty',
+                label: 'Qty',
+                align: 'center',
+                value: (r, i, o = {}) => {
+                    const withTotal = o.pcs === false;
+                    const showMain = r.mainQty > 0 || r.freeQty === 0;
+                    const showLabel = r.freeQty > 0;
+                    const lines = [];
+                    if (showMain) lines.push(`${showLabel ? 'Main: ' : ''}${fmt(r.mainQty)} Pcs${withTotal ? ` (${fmt(r.mainQty)})` : ''}`);
+                    if (r.freeQty > 0) lines.push(`Free: ${fmt(r.freeQty)} Pcs${withTotal ? ` (${fmt(r.freeQty)})` : ''}`);
+                    return lines.join('\n');
+                },
+            },
+            { key: 'totalQty', label: 'Total Qty', align: 'center', value: (r) => `${fmt(r.qty)} Pcs` },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.qty) > 0 ? fmt(r.qty) : '-') },
+            { key: 'over', label: 'Over\nRate', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.over) },
+            { key: 'under', label: 'Under\nRate', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.under) },
+            {
+                key: 'profit',
                 label: 'Profit',
                 align: 'right',
                 nowrap: true,
@@ -1001,20 +1130,23 @@ const PRINT_PAGES = {
         repeatTableHead: false,
         columns: [
             {
+                key: 'date',
                 label: 'Date',
                 nowrap: true,
-                value: (r) => {
+                value: (r, i, o = {}) => {
                     const { orderDate, deliveryDate } = r.order;
-                    const lines = [`O. ${dateOnly(orderDate)}`];
-                    if (deliveryDate) lines.push(`D. ${dateOnly(deliveryDate)}`);
-                    return lines.join('\n');
+                    const lines = [];
+                    if (o.ord !== false) lines.push(`O. ${dateOnly(orderDate)}`);
+                    if (o.del !== false && deliveryDate) lines.push(`D. ${dateOnly(deliveryDate)}`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Customer', grow: true, value: (r) => r.order.customer || '-' },
-            { label: 'Qty', align: 'center', value: (r) => damageQtyText(r) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.order.customer || '-' },
+            { key: 'qty', label: 'Qty', align: 'center', value: (r, i, o = {}) => damageQtyText(r, o.pcs === false) },
             {
+                key: 'totalQty',
                 label: 'Total Qty',
                 align: 'center',
                 value: (r) => {
@@ -1022,16 +1154,23 @@ const PRINT_PAGES = {
                     return t === '-' ? '0 Pcs' : t;
                 },
             },
-            { label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
-            { label: 'Sell\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.sellPrice) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
+            { key: 'sell', label: 'Sell\n(Pcs)', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.sellPrice) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
                 show: (rows) => rows.some((r) => n(r.disc) > 0),
                 value: (r) => money(r.disc),
             },
-            { label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'total', label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            {
+                key: 'status',
+                label: 'Status',
+                align: 'center',
+                value: (r) => (r.order.status === 'Delivered' ? 'Del' : 'New Ord'),
+            },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1056,20 +1195,21 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Qty', align: 'center', value: (r) => topQtyText(r.lines, r) },
-            { label: 'Pcs Qty', align: 'center', value: (r) => (r.totalQty > 0 ? fmt(r.totalQty) : '-') },
-            { label: 'Sell Price', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.sellPrice) },
-            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'qty', label: 'Total Qty', align: 'center', value: (r, i, o = {}) => topQtyText(r.lines, r, o.pcs === false) },
+            { key: 'totalPcs', label: 'Total Pcs', type: 'count', align: 'center', value: (r) => (r.totalQty > 0 ? fmt(r.totalQty) : '-') },
+            { key: 'sell', label: 'Sell Price', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.sellPrice) },
+            { key: 'subtotal', label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
                 show: (rows) => rows.some((r) => n(r.discount) > 0),
                 value: (r) => money(r.discount),
             },
-            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
+            { key: 'grand', label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1089,13 +1229,13 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
-            { label: 'Phone', nowrap: true, value: (r) => r.phone || '-' },
-            { label: 'Address', grow: true, value: (r) => r.address || '-' },
-            { label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.debit) },
-            { label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.credit) },
-            { label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.pay) },
-            { label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.get) },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { key: 'phone', label: 'Phone', nowrap: true, value: (r) => r.phone || '-' },
+            { key: 'address', label: 'Address', grow: true, value: (r) => r.address || '-' },
+            { key: 'debit', label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.debit) },
+            { key: 'credit', label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.credit) },
+            { key: 'pay', label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.pay) },
+            { key: 'get', label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.get) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1111,12 +1251,27 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
-            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
-            { label: 'Return Type', value: (r) => r.typeLabel || '-' },
-            { label: 'Return Qty', align: 'center', value: (r) => returnQtyText(r.lines) },
-            { label: 'Return\nAmount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => dateOnly(r.date) },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { key: 'type', label: 'Return Type', value: (r) => r.typeLabel || '-' },
+            {
+                key: 'qty',
+                label: 'Return Qty',
+                align: 'center',
+                value: (r, i, o = {}) => returnQtyText(r.lines, o.pcs === false),
+            },
+            {
+                key: 'retPcs',
+                label: 'Ret Pcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => {
+                    const t = (r.lines || []).reduce((s, l) => s + n(l.t), 0);
+                    return t > 0 ? fmt(t) : '-';
+                },
+            },
+            { key: 'amount', label: 'Return\nAmount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1132,10 +1287,11 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
-            { label: 'Type', value: (r) => r.type || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { key: 'type', label: 'Type', value: (r) => r.type || '-' },
             {
+                key: 'account',
                 label: 'Account',
                 grow: true,
                 value: (r) =>
@@ -1143,10 +1299,10 @@ const PRINT_PAGES = {
                         ? r.account
                         : [r.method, r.account].filter((x) => x && x !== '—').join('\n') || '-',
             },
-            { label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.debit) },
-            { label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.credit) },
-            { label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.pay) },
-            { label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.get) },
+            { key: 'debit', label: 'Debit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.debit) },
+            { key: 'credit', label: 'Credit', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.credit) },
+            { key: 'pay', label: 'Pay', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.pay) },
+            { key: 'get', label: 'Get', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => zeroDash(r.get) },
         ],
         summary: [
             { label: 'Customer', value: (rows) => rows[0]?.customer || '-' },
@@ -1164,28 +1320,31 @@ const PRINT_PAGES = {
         repeatTableHead: false,
         columns: [
             {
+                key: 'date',
                 label: 'Date',
                 nowrap: true,
-                value: (r) => {
-                    const lines = [`O. ${dateOnly(r.orderDate)}`];
-                    if (!r.isMix && r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
-                    return lines.join('\n');
+                value: (r, i, o = {}) => {
+                    const lines = [];
+                    if (o.ord !== false) lines.push(`O. ${dateOnly(r.orderDate)}`);
+                    if (o.del !== false && !r.isMix && r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Total Qty', align: 'center', value: (r) => splitQtyLines(r.lines, r) },
-            { label: 'Total\nPcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
-            { label: 'Sell\nPrice', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.sellPrice) },
-            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'qty', label: 'Total Qty', align: 'center', value: (r, i, o = {}) => splitQtyLines(r.lines, r, o.pcs === false) },
+            { key: 'totalPcs', label: 'Total\nPcs', type: 'count', align: 'center', value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-') },
+            { key: 'sell', label: 'Sell\nPrice', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.sellPrice) },
+            { key: 'subtotal', label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subtotal) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
                 show: (rows) => rows.some((r) => n(r.discount) > 0),
                 value: (r) => money(r.discount),
             },
-            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 3, padRight: 1, value: (r) => money(r.grandTotal) },
+            { key: 'grand', label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 3, padRight: 1, value: (r) => money(r.grandTotal) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1205,15 +1364,17 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.orderDate) },
-            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
-            { label: 'Invoice', nowrap: true, value: (r) => r.printInvoice || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => dateOnly(r.orderDate) },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.printInvoice || '-' },
             {
+                key: 'address',
                 label: 'Delivery Address',
                 grow: true,
                 value: (r) => [r.printAddr || '-', r.route ? `(${r.route})` : ''].filter(Boolean).join('\n'),
             },
             {
+                key: 'created',
                 label: 'Created',
                 grow: true,
                 value: (r) =>
@@ -1221,8 +1382,9 @@ const PRINT_PAGES = {
                         .filter(Boolean)
                         .join('\n'),
             },
-            { label: 'Delivered', grow: true, value: (r) => r.deliveredBy || '-' },
+            { key: 'delivered', label: 'Delivered', grow: true, value: (r) => r.deliveredBy || '-' },
             {
+                key: 'total',
                 label: 'Total\nAmount',
                 align: 'right',
                 nowrap: true,
@@ -1230,6 +1392,7 @@ const PRINT_PAGES = {
                 padRight: 1,
                 value: (r) => money(Math.abs(r.printTotal)),
             },
+            { key: 'status', label: 'Status', align: 'center', value: () => 'New Ord' },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1242,21 +1405,23 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
-            { label: 'Address', grow: true, value: (r) => r.address || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { key: 'address', label: 'Address', grow: true, value: (r) => r.address || '-' },
             {
+                key: 'collected',
                 label: 'Collected',
                 grow: true,
                 value: (r) => (r.role === 'Admin' ? 'Super Admin' : `${r.collectorName || '-'}\n(${r.role})`),
             },
             {
+                key: 'payment',
                 label: 'Payment',
                 grow: true,
                 value: (r) => [r.method, r.account].filter(Boolean).join('\n') || '-',
             },
-            { label: 'Status', align: 'center', value: (r) => r.status || '-' },
-            { label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
+            { key: 'status', label: 'Status', align: 'center', value: (r) => r.status || '-' },
+            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.amount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1270,23 +1435,41 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => dateOnly(r.deliveryDate) },
-            { label: 'Product', grow: true, value: (r) => r.productName || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => dateOnly(r.deliveryDate) },
+            { key: 'product', label: 'Product', grow: true, value: (r) => r.productName || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
             {
+                key: 'delivered',
                 label: 'Delivered',
                 grow: true,
                 value: (r) => [r.deliveredBy || '-', r.route ? `(${r.route})` : ''].filter(Boolean).join('\n'),
             },
-            { label: 'Ord Qty', align: 'center', value: (r) => splitQtyLines(r.lines, r) },
-            { label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
+            { key: 'ordQty', label: 'Ord Qty', align: 'center', value: (r) => splitQtyLines(r.lines, r) },
             {
+                key: 'ordPcs',
+                label: 'Ord\nPcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (n(r.totalQty) > 0 ? fmt(r.totalQty) : '-'),
+            },
+            { key: 'total', label: 'Total', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grandTotal) },
+            {
+                key: 'notRec',
                 label: 'Not Rec',
                 align: 'center',
                 show: (rows) => rows.some((r) => n(r.returnQty) > 0),
                 value: (r) => (n(r.returnQty) > 0 ? splitQtyLines(r.retLines, r) : '-'),
             },
             {
+                key: 'notRecPcs',
+                label: 'Not Rec\nPcs',
+                type: 'count',
+                align: 'center',
+                show: (rows) => rows.some((r) => n(r.returnQty) > 0),
+                value: (r) => (n(r.returnQty) > 0 ? fmt(r.returnQty) : '-'),
+            },
+            {
+                key: 'notRecAmt',
                 label: 'Not Rec\nAmt',
                 align: 'right',
                 nowrap: true,
@@ -1295,8 +1478,15 @@ const PRINT_PAGES = {
                 show: (rows) => rows.some((r) => n(r.returnAmount) > 0),
                 value: (r) => (n(r.returnAmount) > 0 ? money(r.returnAmount) : '-'),
             },
-            { label: 'Net Qty', align: 'center', value: (r) => splitQtyLines(r.netLines, r) },
-            { label: 'Net\nAmt', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.netAmount) },
+            { key: 'netQty', label: 'Net Qty', align: 'center', value: (r) => splitQtyLines(r.netLines, r) },
+            {
+                key: 'netPcs',
+                label: 'Net\nPcs',
+                type: 'count',
+                align: 'center',
+                value: (r) => (n(r.netQty) > 0 ? fmt(r.netQty) : '-'),
+            },
+            { key: 'netAmt', label: 'Net\nAmt', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.netAmount) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1323,18 +1513,21 @@ const PRINT_PAGES = {
         repeatTableHead: false,
         columns: [
             {
+                key: 'date',
                 label: 'Date',
                 nowrap: true,
-                value: (r) => {
-                    const lines = [`O. ${dateOnly(r.purchaseDate)}`];
-                    if (r.receiveDate) lines.push(`R. ${dateOnly(r.receiveDate)}`);
-                    return lines.join('\n');
+                value: (r, i, o = {}) => {
+                    const lines = [];
+                    if (o.ord !== false) lines.push(`O. ${dateOnly(r.purchaseDate)}`);
+                    if (o.rec !== false && r.receiveDate) lines.push(`R. ${dateOnly(r.receiveDate)}`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
-            { label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
-            { label: 'Company', grow: true, value: (r) => r.company || '-' },
-            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printSubTotal) },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.invoiceNo || '-' },
+            { key: 'company', label: 'Company', grow: true, value: (r) => r.company || '-' },
+            { key: 'subtotal', label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printSubTotal) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
@@ -1342,12 +1535,19 @@ const PRINT_PAGES = {
                 value: (r) => money(r.printDiscount),
             },
             {
+                key: 'extra',
                 label: 'Extra',
                 grow: true,
                 show: (rows) => rows.some((r) => (r.printExtras || []).length > 0),
                 value: (r) => ((r.printExtras || []).length ? r.printExtras.join(',\n') : '-'),
             },
-            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printTotal) },
+            { key: 'total', label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printTotal) },
+            {
+                key: 'status',
+                label: 'Status',
+                align: 'center',
+                value: (r) => (['Received', 'Yes'].includes(r.receiveStatus) ? 'Rec' : 'New Ord'),
+            },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1366,16 +1566,18 @@ const PRINT_PAGES = {
         orientation: 'portrait',
         repeatTableHead: false,
         columns: [
-            { label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
-            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { key: 'date', label: 'Date', nowrap: true, value: (r) => r.printDate || '-' },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.customer || '-' },
             {
+                key: 'route',
                 label: 'Route',
                 grow: true,
                 show: (rows) => rows.some((r) => r.printRoute),
                 value: (r) => r.printRoute || '-',
             },
-            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subTotal) },
+            { key: 'subtotal', label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.subTotal) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
@@ -1383,6 +1585,7 @@ const PRINT_PAGES = {
                 value: (r) => money(r.discount),
             },
             {
+                key: 'adjustment',
                 label: 'Adjust\nment',
                 align: 'right',
                 nowrap: true,
@@ -1391,6 +1594,7 @@ const PRINT_PAGES = {
                     Math.abs(n(r.adjustment)) < 0.005 ? '-' : `${r.adjustment > 0 ? '+' : '-'} ${money(Math.abs(r.adjustment))}`,
             },
             {
+                key: 'return',
                 label: 'Return',
                 align: 'right',
                 nowrap: true,
@@ -1398,13 +1602,14 @@ const PRINT_PAGES = {
                 value: (r) => (n(r.returnAmt) > 0 ? `- ${money(r.returnAmt)}` : '-'),
             },
             {
+                key: 'damage',
                 label: 'Damage',
                 align: 'right',
                 nowrap: true,
                 show: (rows) => rows.some((r) => n(r.damageAmt) > 0),
                 value: (r) => (n(r.damageAmt) > 0 ? `- ${money(r.damageAmt)}` : '-'),
             },
-            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grand) },
+            { key: 'total', label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.grand) },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1435,17 +1640,20 @@ const PRINT_PAGES = {
         repeatTableHead: false,
         columns: [
             {
+                key: 'date',
                 label: 'Date',
                 nowrap: true,
-                value: (r) => {
-                    const lines = [`O. ${dateOnly(r.orderDate)}`];
-                    if (r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
-                    return lines.join('\n');
+                value: (r, i, o = {}) => {
+                    const lines = [];
+                    if (o.ord !== false) lines.push(`O. ${dateOnly(r.orderDate)}`);
+                    if (o.del !== false && r.deliveryDate) lines.push(`D. ${dateOnly(r.deliveryDate)}`);
+                    return lines.length ? lines.join('\n') : '-';
                 },
             },
-            { label: 'Invoice', nowrap: true, value: (r) => r.printInvoice || '-' },
-            { label: 'Customer', grow: true, value: (r) => r.customer || '-' },
+            { key: 'invoice', label: 'Invoice', nowrap: true, value: (r) => r.printInvoice || '-' },
+            { key: 'customer', label: 'Customer', grow: true, value: (r) => r.customer || '-' },
             {
+                key: 'created',
                 label: 'Created',
                 grow: true,
                 value: (r) =>
@@ -1454,6 +1662,7 @@ const PRINT_PAGES = {
                         .join('\n'),
             },
             {
+                key: 'delivered',
                 label: 'Delivered',
                 grow: true,
                 value: (r) =>
@@ -1461,8 +1670,9 @@ const PRINT_PAGES = {
                         ? 'Direct Sales'
                         : [r.deliveredBy || '-', r.route ? `(${r.route})` : ''].filter(Boolean).join('\n'),
             },
-            { label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printSubTotal) },
+            { key: 'subtotal', label: 'Subtotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printSubTotal) },
             {
+                key: 'discount',
                 label: 'Discount',
                 align: 'right',
                 nowrap: true,
@@ -1470,12 +1680,19 @@ const PRINT_PAGES = {
                 value: (r) => money(r.printDiscount),
             },
             {
+                key: 'extra',
                 label: 'Extra',
                 grow: true,
                 show: (rows) => rows.some((r) => (r.printExtras || []).length > 0),
                 value: (r) => ((r.printExtras || []).length ? r.printExtras.join(',\n') : '-'),
             },
-            { label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printGrand) },
+            { key: 'total', label: 'Grand\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => money(r.printGrand) },
+            {
+                key: 'status',
+                label: 'Status',
+                align: 'center',
+                value: (r) => (r.status === 'Delivered' ? 'Del' : 'New Ord'),
+            },
         ],
         summary: [
             { label: 'Row', value: (rows) => rows.length },
@@ -1623,8 +1840,9 @@ const getPrintDate = async () => {
 };
 
 /* ================= Print design ================= */
-const buildHtml = (config, rows, profile, printDate) => {
+const buildHtml = (config, rows, profile, printDate, columns, opts = {}) => {
     const cols = config.columns
+        .filter((c) => !columns || !c.key || columns.includes(c.key))
         .filter((c) => !c.show || c.show(rows))
         .map((c) => {
             const t = COL_TYPES[inferType(c)];
@@ -1665,7 +1883,7 @@ const buildHtml = (config, rows, profile, printDate) => {
     const body = rows
         .map(
             (r, i) =>
-                `<tr>${cols.map((c) => `<td class="${cls(c)}"${sty(c)}>${cell(c, c.value(r, i))}</td>`).join('')}</tr>`
+                `<tr>${cols.map((c) => `<td class="${cls(c)}"${sty(c)}>${cell(c, c.value(r, i, opts))}</td>`).join('')}</tr>`
         )
         .join('');
 
@@ -1809,7 +2027,7 @@ const printHtml = async (html) => {
 };
 
 /* ================= Button ================= */
-const PrintButton = ({ page, rows = [], disabled = false, className = '' }) => {
+const PrintButton = ({ page, rows = [], disabled = false, className = '', columns, options }) => {
     const [busy, setBusy] = useState(false);
 
     const handlePrint = async () => {
@@ -1822,7 +2040,7 @@ const PrintButton = ({ page, rows = [], disabled = false, className = '' }) => {
         setBusy(true);
         try {
             const [profile, printDate] = await Promise.all([getProfile(), getPrintDate()]);
-            await printHtml(buildHtml(config, rows, profile, printDate));
+            await printHtml(buildHtml(config, rows, profile, printDate, columns, options));
         } catch (error) {
             console.error('Print error:', error);
         } finally {
@@ -1928,7 +2146,7 @@ const makePdfFile = async (config, html, printDate) => {
     }
 };
 
-export const WhatsAppButton = ({ page, rows = [], disabled = false, className = '' }) => {
+export const WhatsAppButton = ({ page, rows = [], disabled = false, className = '', columns, options }) => {
     const [busy, setBusy] = useState(false);
     const [ready, setReady] = useState(false);
     const cache = useRef(null);
@@ -1939,7 +2157,7 @@ export const WhatsAppButton = ({ page, rows = [], disabled = false, className = 
         setBusy(true);
         try {
             const [profile, printDate] = await Promise.all([getProfile(), getPrintDate()]);
-            const html = buildHtml(config, rows, profile, printDate);
+            const html = buildHtml(config, rows, profile, printDate, columns, options);
             if (cache.current?.html !== html) {
                 cache.current = { html, file: await makePdfFile(config, html, printDate) };
             }

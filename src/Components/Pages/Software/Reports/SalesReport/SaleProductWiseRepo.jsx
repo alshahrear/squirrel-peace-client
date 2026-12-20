@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxOpen } from 'react-icons/fa';
+import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxOpen, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import { FiPhone, FiBriefcase } from 'react-icons/fi';
 import { FaListUl, FaUndoAlt } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
@@ -13,6 +13,51 @@ const round2 = (v) => Math.round(n(v) * 100) / 100;
 const getStatus = (o) => (o.status === 'Delivered' ? 'Delivered' : 'New Order');
 const fmt = (v) => n(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const has = (val, q) => String(val || '').toLowerCase().includes(String(q || '').toLowerCase());
+
+const PRINT_COL_KEYS = ['date', 'product', 'company', 'customer', 'qty', 'totalQty', 'totalPcs', 'sell', 'discount', 'total', 'status'];
+const DEFAULT_PRINT_COLS = {
+    date: true,
+    product: true,
+    company: true,
+    customer: true,
+    qty: true,
+    totalQty: true,
+    totalPcs: true,
+    sell: true,
+    discount: true,
+    total: true,
+    status: false,
+};
+
+// column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
+const PrintTh = ({ on, onToggle, label, align = '', extra }) => (
+    <th className={`px-3 py-3 ${align}`}>
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block uppercase tracking-wide cursor-pointer select-none leading-tight pb-px border-b ${on ? 'border-brand-300' : 'border-transparent'}`}
+        >
+            {label}
+        </button>
+        {extra}
+    </th>
+);
+
+// first row er Ord / Del lekhar upor click korle print e date ashbe / ashbe na
+const DateTag = ({ label, on, onToggle, active }) =>
+    active ? (
+        <button
+            type="button"
+            onClick={onToggle}
+            title={on ? 'Print e ashbe - click kore bad din' : 'Print e ashbe na - click kore add korun'}
+            className={`inline-block leading-tight pb-px border-b cursor-pointer select-none font-bold ${on ? 'text-brand-600 border-brand-300' : 'text-slate-400 border-transparent'}`}
+        >
+            {label}
+        </button>
+    ) : (
+        <span>{label}</span>
+    );
 
 const parseToLocalDate = (dateStr) => {
     if (!dateStr) return null;
@@ -211,6 +256,31 @@ const SaleProductWiseRepo = () => {
 
     const [selectedIds, setSelectedIds] = useState([]);
     const [showAll, setShowAll] = useState(false);
+    const [reversed, setReversed] = useState(false);
+    const [printCols, setPrintCols] = useState(DEFAULT_PRINT_COLS);
+    const [dateParts, setDateParts] = useState({ ord: true, del: true });
+    const togglePrintCol = (k) => {
+        // Date column abar on korle ord + del duita-i ashbe
+        if (k === 'date' && !printCols.date) setDateParts({ ord: true, del: true });
+        setPrintCols((p) => ({ ...p, [k]: !p[k] }));
+    };
+    const toggleDatePart = (k) => {
+        const other = k === 'ord' ? 'del' : 'ord';
+        const next = { ...dateParts, [k]: !dateParts[k] };
+        // duita ekshathe off hole, Date column nijei off hoye jabe
+        if (!next.ord && !next.del) {
+            setDateParts({ ord: true, del: true });
+            setPrintCols((p) => ({ ...p, date: false }));
+            return;
+        }
+        // Date column off thakle, ord/del e click korle abar on hobe (shudhu oi ta)
+        if (!printCols.date) {
+            setDateParts({ [k]: true, [other]: false });
+            setPrintCols((p) => ({ ...p, date: true }));
+            return;
+        }
+        setDateParts(next);
+    };
 
     const load = useCallback(async (manual = false) => {
         try {
@@ -530,10 +600,11 @@ const SaleProductWiseRepo = () => {
     );
 
     // ---------- Pagination ----------
-    const totalPages = Math.ceil(filteredRows.length / itemsPerPage) || 1;
+    const sortedRows = useMemo(() => (reversed ? [...filteredRows].reverse() : filteredRows), [filteredRows, reversed]);
+    const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
     const safePage = Math.min(currentPage, totalPages);
     const start = showAll ? 0 : (safePage - 1) * itemsPerPage;
-    const current = showAll ? filteredRows : filteredRows.slice(start, start + itemsPerPage);
+    const current = showAll ? sortedRows : sortedRows.slice(start, start + itemsPerPage);
     const handlePageChange = (num) => {
         if (num >= 1 && num <= totalPages) setCurrentPage(num);
     };
@@ -549,10 +620,13 @@ const SaleProductWiseRepo = () => {
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     // ---------- Summary ----------
-    const selectedRows = filteredRows.filter((r) => selectedIds.includes(r.rowId));
+    const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.rowId));
     const isSelectionMode = selectedRows.length > 0;
     const summaryRows = isSelectionMode ? selectedRows : filteredRows;
-    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? filteredRows : current;
+    const printRows = isSelectionMode ? selectedRows : activeCount > 0 ? sortedRows : current;
+    const printColKeys = PRINT_COL_KEYS.filter((k) => printCols[k]);
+    const printDisabled = loading || printColKeys.length === 0;
+    const printOptions = { ...dateParts, pcs: printCols.totalPcs };
 
     const summaryMain = summaryRows.reduce((s, r) => s + r.main[3], 0);
     const summaryFree = summaryRows.reduce((s, r) => s + r.free[3], 0);
@@ -606,7 +680,7 @@ const SaleProductWiseRepo = () => {
                             <span className="text-xs font-medium text-brand-600">{showFilters ? 'Hide' : 'Show'}</span>
                         </button>
                         <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
-                            <WhatsAppButton page="saleProductReport" rows={printRows} disabled={loading} />
+                            <WhatsAppButton page="saleProductReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={() => setShowAll(true)}
@@ -627,7 +701,7 @@ const SaleProductWiseRepo = () => {
                             >
                                 <FaUndoAlt size={10} /> <span className="hidden sm:inline">Reset</span>
                             </button>
-                            <PrintButton page="saleProductReport" rows={printRows} disabled={loading} />
+                            <PrintButton page="saleProductReport" rows={printRows} disabled={printDisabled} columns={printColKeys} options={printOptions} />
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -828,6 +902,21 @@ const SaleProductWiseRepo = () => {
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
                             {filteredRows.length} of {rows.length}
                         </span>
+                        <div className={`${isSelectionMode ? '' : 'ml-auto'} lg:order-last flex items-center gap-1 sm:gap-2`}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setReversed((v) => !v);
+                                    setCurrentPage(1);
+                                }}
+                                title={reversed ? 'Showing oldest first' : 'Showing newest first'}
+                                aria-label="Reverse order"
+                                className={`h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${reversed ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                            >
+                                {reversed ? <FaSortAmountUp size={12} /> : <FaSortAmountDown size={12} />}
+                                <span className="hidden sm:inline">{reversed ? 'Oldest' : 'Newest'}</span>
+                            </button>
+                        </div>
                         {isSelectionMode && (
                             <button
                                 type="button"
@@ -995,18 +1084,40 @@ const SaleProductWiseRepo = () => {
                                                 />
                                             </th>
                                             <th className="px-3 py-3 hidden md:table-cell">#</th>
-                                            <th className="px-3 py-3">Date</th>
-                                            <th className="px-3 py-3">Product</th>
-                                            <th className="px-3 py-3">Company</th>
-                                            <th className="px-3 py-3">Customer</th>
-                                            <th className="px-3 py-3 text-center">Qty</th>
-                                            <th className="px-3 py-3 text-center">Total Qty</th>
-                                            <th className="px-3 py-3 text-center whitespace-nowrap">
-                                                Sell Price <span className="text-[9px] font-semibold normal-case text-slate-400">(Pcs)</span>
-                                            </th>
-                                            <th className="px-3 py-3 text-center">Discount</th>
-                                            <th className="px-3 py-3 text-right">Total</th>
-                                            <th className="px-3 py-3">Status</th>
+                                            <PrintTh label="Date" on={printCols.date} onToggle={() => togglePrintCol('date')} />
+                                            <PrintTh label="Product" on={printCols.product} onToggle={() => togglePrintCol('product')} />
+                                            <PrintTh label="Company" on={printCols.company} onToggle={() => togglePrintCol('company')} />
+                                            <PrintTh label="Customer" on={printCols.customer} onToggle={() => togglePrintCol('customer')} />
+                                            <PrintTh label="Qty" align="text-center" on={printCols.qty} onToggle={() => togglePrintCol('qty')} />
+                                            <PrintTh
+                                                label="Total Qty"
+                                                align="text-center"
+                                                on={printCols.totalQty}
+                                                onToggle={() => togglePrintCol('totalQty')}
+                                                extra={
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => togglePrintCol('totalPcs')}
+                                                        title={printCols.totalPcs ? 'Total Pcs print e ashbe - click kore bad din' : 'Total Pcs print e ashbe na (Qty te () e dekhabe) - click kore add korun'}
+                                                        className={`ml-1 px-1.5 py-px rounded-full text-[10px] font-bold normal-case tracking-normal cursor-pointer select-none ${printCols.totalPcs ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400'}`}
+                                                    >
+                                                        (P)
+                                                    </button>
+                                                }
+                                            />
+                                            <PrintTh
+                                                label={
+                                                    <>
+                                                        Sell Price <span className="text-[9px] font-semibold normal-case text-slate-400">(Pcs)</span>
+                                                    </>
+                                                }
+                                                align="text-center"
+                                                on={printCols.sell}
+                                                onToggle={() => togglePrintCol('sell')}
+                                            />
+                                            <PrintTh label="Discount" align="text-center" on={printCols.discount} onToggle={() => togglePrintCol('discount')} />
+                                            <PrintTh label="Total" align="text-right" on={printCols.total} onToggle={() => togglePrintCol('total')} />
+                                            <PrintTh label="Status" on={printCols.status} onToggle={() => togglePrintCol('status')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1029,12 +1140,18 @@ const SaleProductWiseRepo = () => {
                                                     </td>
                                                     <td className="px-3 py-3 align-top text-slate-400 hidden md:table-cell">{start + current.indexOf(r) + 1}</td>
                                                     <td className="px-3 py-3 align-top whitespace-nowrap text-[10px] md:text-xs text-slate-600">
-                                                        <div className="font-medium">Ord: {o.orderDate || 'N/A'}</div>
+                                                        <div className="font-medium">
+                                                            <DateTag label="Ord:" on={dateParts.ord} onToggle={() => toggleDatePart('ord')} active={current[0] === r} /> {o.orderDate || 'N/A'}
+                                                        </div>
                                                         <div className="mt-0.5">
                                                             {o.deliveryDate ? (
-                                                                <span>Del: {o.deliveryDate}</span>
+                                                                <span>
+                                                                    <DateTag label="Del:" on={dateParts.del} onToggle={() => toggleDatePart('del')} active={current[0] === r} /> {o.deliveryDate}
+                                                                </span>
                                                             ) : (
-                                                                <span className="text-slate-400">Del: N/A</span>
+                                                                <span className="text-slate-400">
+                                                                    <DateTag label="Del:" on={dateParts.del} onToggle={() => toggleDatePart('del')} active={current[0] === r} /> N/A
+                                                                </span>
                                                             )}
                                                         </div>
                                                     </td>
