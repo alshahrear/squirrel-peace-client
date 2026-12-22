@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaStore, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
-import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
+import PrintButton, { WhatsAppButton, printInvoices } from '../Print/PrintButton';
+import { FaPrint, FaSpinner } from 'react-icons/fa';
+// SalesDetails er path apnar folder onujayi thik kore nin
+import SalesDetails from '../../Sales/SalesDetails';
 import { FiPhone } from 'react-icons/fi';
 import { DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 import { inputCls, labelCls, Pager, Pill } from '../../../Software/Purchase/PurchaseUi';
@@ -329,6 +332,28 @@ const DirectBadge = () => (
     </span>
 );
 
+// Print cholar somoy ekoi data bar bar fetch na kore ekbar e ane
+const cacheFetch = () => {
+    const original = window.fetch;
+    const cache = new Map();
+    window.fetch = (url, options) => {
+        if (typeof url !== 'string' || (options?.method && options.method !== 'GET')) return original(url, options);
+        if (!cache.has(url)) {
+            cache.set(
+                url,
+                original(url, options).then(async (res) => {
+                    const data = await res.json();
+                    return { ok: res.ok, status: res.status, json: async () => data };
+                })
+            );
+        }
+        return cache.get(url);
+    };
+    return () => {
+        window.fetch = original;
+    };
+};
+
 const WholesalesRepo = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -636,6 +661,36 @@ const WholesalesRepo = () => {
     const printDisabled = loading || printColKeys.length === 0;
     const printOptions = { ...dateParts };
 
+    // ---------- Invoice Print ----------
+    const [withPrevDue, setWithPrevDue] = useState(true);
+    const [job, setJob] = useState(null);
+    const invoiceList = useRef([]);
+    const restoreFetch = useRef(null);
+
+    const startInvoicePrint = () => {
+        if (job || !printRows.length) return;
+        invoiceList.current = new Array(printRows.length);
+        restoreFetch.current = cacheFetch();
+        setJob({ orders: printRows, done: 0 });
+    };
+
+    const handleInvoiceData = (index, data) => {
+        if (invoiceList.current[index] !== undefined) return;
+        invoiceList.current[index] = data;
+        setJob((j) => j && { ...j, done: j.done + 1 });
+    };
+
+    useEffect(() => {
+        if (!job || job.done < job.orders.length) return;
+        restoreFetch.current?.();
+        printInvoices('salesInvoice', invoiceList.current.filter(Boolean))
+            .catch((error) => console.error('Invoice print error:', error))
+            .finally(() => setJob(null));
+    }, [job]);
+
+    useEffect(() => () => restoreFetch.current?.(), []);
+
+
     const summarySubTotal = summaryRows.reduce((s, o) => s + getSubTotal(o), 0);
     const summaryDiscount = summaryRows.reduce((s, o) => s + getDiscount(o), 0);
     const summaryGrand = summaryRows.reduce((s, o) => s + getGrandTotal(o), 0);
@@ -659,7 +714,7 @@ const WholesalesRepo = () => {
         <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                         <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                             <FaStore size={15} />
@@ -671,15 +726,48 @@ const WholesalesRepo = () => {
                             </p>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => load(true)}
-                        aria-label="Refresh"
-                        className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                        <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
-                        <span className="hidden sm:inline">Refresh</span>
-                    </button>
+                    <div className="ml-auto shrink-0 flex items-center gap-1.5 sm:gap-2">
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={withPrevDue}
+                            onClick={() => setWithPrevDue((v) => !v)}
+                            disabled={!!job}
+                            className="h-9 sm:h-10 px-2 sm:px-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[11px] sm:text-sm font-semibold text-slate-700 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        >
+                            Previous Due
+                            <span className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${withPrevDue ? 'bg-brand-500' : 'bg-slate-300'}`}>
+                                <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${withPrevDue ? 'translate-x-4' : ''}`} />
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={startInvoicePrint}
+                            disabled={loading || !!job || !printRows.length}
+                            className="h-9 sm:h-10 px-2.5 sm:px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 text-[11px] sm:text-sm font-semibold text-white whitespace-nowrap hover:bg-brand-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {job ? <FaSpinner size={12} className="animate-spin" /> : <FaPrint size={12} />}
+                            {job ? `${job.done}/${job.orders.length}` : 'Invoice Print'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => load(true)}
+                            aria-label="Refresh"
+                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                            <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                        {job &&
+                            job.orders.map((o, i) => (
+                                <SalesDetails
+                                    key={o._id}
+                                    printOrder={o}
+                                    withPrevDue={withPrevDue}
+                                    onPrintData={(data) => handleInvoiceData(i, data)}
+                                />
+                            ))}
+                    </div>
                 </div>
 
                 {/* Filter */}

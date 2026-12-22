@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { FileText, PackageX, User, Truck, AlertTriangle, Undo2, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
+import { FileText, PackageX, AlertTriangle, Undo2, Phone, MapPin, Calendar, Building2, ArrowLeft } from 'lucide-react';
 // NOTE: PurchasePrintUi er path tomar folder structure onujayi thik kore nio
 import {
     PrintPage,
-    ActionBar,
     Toggle,
     TableBox,
     headCls,
@@ -15,12 +14,8 @@ import {
     ItemCard,
     Qty,
 } from '../Purchase/PurchasePrintUi';
-
-const BUSINESS = {
-    name: 'ইসরাইল এন্টারপ্রাইজ',
-    address: 'শাহজী পাড়া, বড় বাজার, মেহেরপুর',
-    phone: '01997074920',
-};
+import PrintButton from '../Reports/Print/PrintButton';
+import { fetchCustomerBalance, calcCustomerBalance } from '../Contact/Customer/CustomerAccountAc';
 
 const th = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
 const td = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
@@ -68,82 +63,6 @@ const compNode = (it) => (
         {it.company}
         {it.companyContact && <div className="text-[11px] text-slate-400">{it.companyContact}</div>}
     </>
-);
-
-// ---------- small UI pieces ----------
-const Tag = ({ children }) => (
-    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">
-        {children}
-    </span>
-);
-
-const InfoBox = ({ icon, iconCls, label, value }) => (
-    <div className="min-w-0 bg-white p-2 sm:p-4 rounded-lg sm:rounded-xl border border-slate-200 flex items-center gap-2 sm:gap-3 print:border-none print:p-0">
-        <div className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 print:hidden ${iconCls}`}>{icon}</div>
-        <div className="min-w-0">
-            <p className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wide">{label}</p>
-            <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">{value || 'N/A'}</p>
-        </div>
-    </div>
-);
-
-const PartyBlock = ({ order }) => (
-    <div className="p-3 sm:p-5 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
-            <div className="flex items-center gap-2.5 sm:gap-3">
-                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0 print:hidden">
-                    <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
-                </div>
-                <div className="min-w-0">
-                    <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">{BUSINESS.name}</h1>
-                    <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
-                        <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px print:hidden" /> {BUSINESS.address}
-                    </p>
-                </div>
-            </div>
-            <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
-                <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> {BUSINESS.phone}</p>
-                <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> jakoberjak2017@gmail.com</p>
-            </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
-            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
-                <Tag>Bill From</Tag>
-                <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{BUSINESS.name}</p>
-                <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">{BUSINESS.phone}</p>
-                <p className="text-[10px] sm:text-xs text-slate-600 break-words">{BUSINESS.address}</p>
-            </div>
-            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
-                <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
-                    <div className="min-w-0">
-                        <Tag>Bill To</Tag>
-                        <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{order.customer}</p>
-                        <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">{order.phone}</p>
-                        <p className="text-[10px] sm:text-xs text-slate-500 break-words">{order.shippingAddress || order.address || 'N/A'}</p>
-                        {order.route && (
-                            <span className="inline-block mt-1 text-[9px] sm:text-[10px] font-semibold bg-teal-50 text-teal-700 px-1.5 sm:px-2 py-0.5 rounded-md border border-teal-100">
-                                Route: {order.route}
-                            </span>
-                        )}
-                    </div>
-                    <div className="sm:text-right space-y-1">
-                        <p className="text-[10px] sm:text-xs text-slate-500 flex items-center sm:justify-end gap-1">
-                            <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0" /> Order Date: {order.orderDate}
-                        </p>
-                        <p className="text-[10px] sm:text-xs font-semibold text-slate-700 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
-                            Inv: <span className="text-brand-700">{order.orderNo || order.invoiceNo}</span>
-                        </p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-2 sm:mt-3">
-            <InfoBox icon={<User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-600" />} iconCls="bg-brand-50" label="SR" value={order.sr} />
-            <InfoBox icon={<Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600" />} iconCls="bg-emerald-50" label="Delivery Man" value={order.deliveredBy} />
-        </div>
-    </div>
 );
 
 const PriceCell = ({ total, price, unit, subTotal, subPrice, subUnit, parentMode }) => (
@@ -301,26 +220,27 @@ const SellItemTable = ({ items, tone, divide, hover }) => (
     </TableBox>
 );
 
-const SalesDetails = () => {
-    const { id } = useParams();
+// Onno page theke invoice print er somoy data pathanor jonno
+const SendPrintData = ({ data, onSend }) => {
+    useEffect(() => {
+        onSend(data);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+};
+
+const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => {
+    const { id: routeId } = useParams();
+    const givenOrder = printOrder || mergedOrder;
+    const printId = printOrder?._id;
+    const id = givenOrder?._id || routeId;
     const location = useLocation();
     const navigate = useNavigate();
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!givenOrder);
     const [notFound, setNotFound] = useState(false);
-    const [users, setUsers] = useState([]);
-    useEffect(() => {
-        fetch('http://localhost:5000/user')
-            .then((r) => r.json())
-            .then((d) => setUsers(Array.isArray(d) ? d : []))
-            .catch(() => { });
-    }, []);
-    const withPh = (name, uid) => {
-        const ph = users.find((u) => String(u._id) === String(uid))?.phone;
-        return name && ph ? `${name} (${ph})` : name;
-    };
-    const [rawOrder, setSelectedOrder] = useState(null);
+    const [rawOrder, setSelectedOrder] = useState(givenOrder || null);
     const [showOrder, setShowOrder] = useState(false);
-    const [showRemainingToggle, setShowRemaining] = useState(!location.state?.fromReport); // report থেকে এলে default OFF, নাহলে ON
+    const [showRemainingToggle, setShowRemaining] = useState(!givenOrder && !location.state?.fromReport); // report থেকে এলে default OFF, নাহলে ON
 
     // Order r Delivery er moddhe parthokko thakle tobei toggle dekhabe
     const hasOrderSnapshot = (() => {
@@ -534,6 +454,7 @@ const SalesDetails = () => {
     };
 
     useEffect(() => {
+        if (givenOrder) return;
         setLoading(true);
         setNotFound(false);
         fetch(`http://localhost:5000/sales/${id}`)
@@ -563,7 +484,61 @@ const SalesDetails = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [loading, selectedOrder, location.state, location.search]);
 
-    const handlePrint = () => window.print();
+    const [showPrev, setShowPrev] = useState(false);
+    const [customerNet, setCustomerNet] = useState(null); // + hole Get, - hole Pay
+    const [toastMsg, setToastMsg] = useState('');
+    useEffect(() => {
+        setShowPrev(false);
+        setCustomerNet(null);
+    }, [id]);
+    useEffect(() => {
+        if (!toastMsg) return;
+        const t = setTimeout(() => setToastMsg(''), 2500);
+        return () => clearTimeout(t);
+    }, [toastMsg]);
+    const togglePrev = async () => {
+        if (showPrev) {
+            setShowPrev(false);
+            return;
+        }
+        if (!rawOrder?.customer) return;
+        const b = await fetchCustomerBalance(rawOrder.customer, null, rawOrder.phone || '');
+        if (!b.net) {
+            setToastMsg('This customer has no Pay or Get balance.');
+            return;
+        }
+        setCustomerNet(-b.net);
+        setShowPrev(true);
+    };
+
+    const [printReady, setPrintReady] = useState(false);
+    useEffect(() => {
+        if (!printId || !rawOrder) return;
+        let cancelled = false;
+        const loadPrev = async () => {
+            if (withPrevDue && rawOrder.customer) {
+                try {
+                    const b = await fetchCustomerBalance(rawOrder.customer, null, rawOrder.phone || '');
+                    if (!cancelled && b.net) {
+                        setCustomerNet(-b.net);
+                        setShowPrev(true);
+                    }
+                } catch (error) {
+                    console.error('Error fetching customer balance:', error);
+                }
+            }
+            if (!cancelled) setPrintReady(true);
+        };
+        loadPrev();
+        return () => {
+            cancelled = true;
+        };
+    }, [printId, rawOrder, withPrevDue]);
+
+    if (printId) {
+        if (notFound) return <SendPrintData data={null} onSend={onPrintData} />;
+        if (loading || !printReady) return null;
+    }
 
     if (loading) {
         return (
@@ -646,13 +621,213 @@ const SalesDetails = () => {
         };
     };
 
+    // ---------- Print data ----------
+    const num = (v) => Number(v) || 0;
+    const amt = (v) => num(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+    const mainPrintRows = (selectedOrder.items || []).map((item) => {
+        const r = rowCalc(item);
+        const lines = [];
+        if (num(r.qTotal) > 0 || num(r.fTotal) <= 0) {
+            const text = qtyText(r.qUnit, r.qSub, r.qPcs, item.unit, item.subUnit, item.parentMode);
+            lines.push(num(r.fTotal) > 0 ? `Main: ${text}` : text);
+        }
+        if (num(r.fTotal) > 0) {
+            lines.push(`Free: ${qtyText(r.fUnit, r.fSub, r.fPcs, item.unit, item.subUnit, item.parentMode)}`);
+        }
+        // je quantity te dhora hoyeche shudhu shei rate dekhabe
+        const rates = [
+            [r.qUnit, item.sellPriceUnit, item.unit || 'Unit'],
+            item.parentMode && [r.qSub, item.sellPriceSub, item.subUnit || 'Sub'],
+            [r.qPcs, item.sellPricePcs, 'pcs'],
+        ]
+            .filter((x) => x && num(x[0]) > 0 && num(x[1]) > 0)
+            .map(([, price, label]) => `(${amt(price)}/${label})`);
+        const gross = num(r.unitTotal) + num(r.subUnitTotal) + num(r.pcsTotal);
+        return {
+            product: item.productName,
+            company: item.company || '-',
+            qty: lines.join('\n'),
+            totalPcs: getCombinedQty(item).total,
+            price: rates.length ? [amt(gross), ...rates].join('\n') : '-',
+            discount: r.discAmt > 0 ? `${amt(r.discAmt)}\n(${amt(r.discPct)}%)` : '-',
+            discAmt: r.discAmt,
+            total: amt(r.rowSubtotal),
+        };
+    });
+
+    const freePrintRows = (selectedOrder.freeItems || []).map((item) => {
+        const fr = getFreeItemRemaining(item);
+        return {
+            product: `${item.productName}\n(Others Free)`,
+            company: item.company || '-',
+            qty: qtyText(
+                showRemaining ? fr.remUnit : item.unitQty,
+                showRemaining ? fr.remSub : item.subQty,
+                showRemaining ? fr.remPcs : item.pcsQty,
+                item.unit, item.subUnit, item.parentMode
+            ),
+            totalPcs: showRemaining ? fr.remTotal : num(item.totalQty),
+            price: '-',
+            discount: '-',
+            total: '-',
+        };
+    });
+
+    const overallShown = totals
+        ? num(totals.overallAmt)
+        : num(selectedOrder.overallDiscountValue ??
+            (selectedOrder.overallDiscountType === 'percent'
+                ? ((baseSubTotal - shownPwd) * num(selectedOrder.overallDiscount)) / 100
+                : selectedOrder.overallDiscount));
+    const adj = selectedOrder.adjustment;
+
+    const addPrev = showPrev && customerNet !== null;
+    const paidAmt = num(selectedOrder.paidAmount);
+    const isDelivered = rawOrder.status === 'Delivered';
+    // Invoice e age theke jog kora Previous Get (+) / Pay (-)
+    const prevSigned = num(rawOrder.previousBalanceAmount) *
+        (rawOrder.previousBalanceType === 'Due' ? 1 : rawOrder.previousBalanceType === 'Get' ? -1 : 0);
+    // shudhu ei invoice er hisab: + hole Get, - hole Pay
+    const ownNet = -calcCustomerBalance({ sales: rawOrder.sourceOrders || [rawOrder] }, rawOrder.customer).net;
+    const curBalance = Math.round((ownNet + (isDelivered ? prevSigned : 0)) * 100) / 100;
+    // ei invoice bade baki Previous Get / Pay (delivery na hole invoice er previous double hobe na)
+    const prevBal = customerNet === null
+        ? 0
+        : Math.round((customerNet - curBalance - (isDelivered ? 0 : prevSigned)) * 100) / 100;
+    const totalBill = Math.round((shownPayable + (addPrev ? prevBal : 0)) * 100) / 100;
+    const netBal = Math.round((totalBill - (shownPayable < 0 ? -paidAmt : paidAmt)) * 100) / 100;
+    const totalLabel = totalBill < 0 ? 'Total Pay:' : 'Total Bill:';
+    const netLabel = netBal < 0 ? 'Pay Amount:' : 'Due Amount:';
+
+    // invoice e age theke jog kora previous + toggle er previous, ekshathe
+    const storedPrev = num(selectedOrder.previousBalanceAmount) *
+        (selectedOrder.previousBalanceType === 'Due' ? 1 : selectedOrder.previousBalanceType === 'Get' ? -1 : 0);
+    const prevShown = Math.round((storedPrev + (addPrev ? prevBal : 0)) * 100) / 100;
+
+    const otherLines = [
+        num(shownPwd) > 0 && ['Product Wise Discount:', `(${amt(shownPwdPct)}%) - ${amt(shownPwd)}`],
+        num(selectedOrder.overallDiscount) > 0 && ['Overall Discount:', `- ${amt(overallShown)}`],
+        num(adj?.amount) > 0 && [`${adj.text || 'Adjustment'}:`, `${adj.type === '-' ? '-' : '+'} ${amt(adj.amount)}`],
+        num(selectedOrder.damageAdjustmentAmount) > 0 && ['Damage Products Amount:', `- ${amt(selectedOrder.damageAdjustmentAmount)}`],
+        num(selectedOrder.returnAdjustmentAmount) > 0 && ['Return Products Amount:', `- ${amt(selectedOrder.returnAdjustmentAmount)}`],
+    ].filter(Boolean);
+
+    const printTotals = [
+        ['Subtotal:', amt(shownGrand)],
+        ...otherLines,
+        prevShown === 0 && otherLines.length === 0 && ['Others:', '- 0'],
+        prevShown !== 0 && [
+            prevShown > 0 ? 'Previous Due:' : 'Previous Get:',
+            `${prevShown > 0 ? '+' : '-'} ${amt(Math.abs(prevShown))}`,
+        ],
+        [totalLabel, amt(Math.abs(totalBill))],
+        paidAmt > 0 && [shownPayable < 0 ? 'Paid Amount:' : 'Payment Amount:', amt(paidAmt)],
+        paidAmt > 0 && [netLabel, amt(Math.abs(netBal))],
+    ].filter(Boolean);
+
+    const printInfo = {
+        customer: selectedOrder.customer,
+        phone: selectedOrder.phone,
+        address: selectedOrder.address || selectedOrder.shippingAddress,
+        orderDate: selectedOrder.orderDate || 'N/A',
+        invoiceNo: selectedOrder.isMerged ? '' : selectedOrder.orderNo || selectedOrder.invoiceNo,
+        orderBy: selectedOrder.isMerged ? '' : selectedOrder.createdBy || 'N/A',
+        route: selectedOrder.route,
+    };
+
+    if (printId) {
+        return (
+            <SendPrintData
+                data={{ rows: [...mainPrintRows, ...freePrintRows], options: { info: printInfo, totals: printTotals } }}
+                onSend={onPrintData}
+            />
+        );
+    }
+
     return (
         <PrintPage>
-            <ActionBar backLabel="Back to Wholesale" onBack={() => navigate('/wholesale')} onPrint={handlePrint} printLabel="Print Invoice" />
+            <div className="mb-3 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 print:hidden">
+                <button
+                    type="button"
+                    onClick={() => navigate(mergedOrder ? -1 : '/wholesale')}
+                    className="shrink-0 inline-flex items-center gap-1 sm:gap-2 h-10 px-2.5 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Back{!mergedOrder && <span className="hidden sm:inline"> to Wholesale</span>}</span>
+                </button>
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showPrev}
+                    onClick={togglePrev}
+                    className="ml-auto min-w-0 inline-flex items-center gap-1.5 sm:gap-2 h-10 px-2 sm:px-3 rounded-xl border border-slate-200 bg-white cursor-pointer"
+                >
+                    <span className="truncate text-[11px] sm:text-sm font-semibold text-slate-700">Previous Pay / Get</span>
+                    <span className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${showPrev ? 'bg-brand-500' : 'bg-slate-300'}`}>
+                        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${showPrev ? 'translate-x-4' : ''}`} />
+                    </span>
+                </button>
+                <div className="shrink-0">
+                    <PrintButton
+                        page="salesInvoice"
+                        disabled={showPrev && customerNet === null}
+                        rows={[...mainPrintRows, ...freePrintRows]}
+                        options={{ info: printInfo, totals: printTotals }}
+                    />
+                </div>
+                {toastMsg && (
+                    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[200] w-max max-w-[90vw] text-center px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-lg">
+                        {toastMsg}
+                    </div>
+                )}
+            </div>
 
             <div className="flex flex-col gap-4 print:gap-0">
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden print:border-none print:rounded-none">
-                    <PartyBlock order={{ ...selectedOrder, sr: withPh(selectedOrder.sr, selectedOrder.srId), deliveredBy: withPh(selectedOrder.deliveredBy, selectedOrder.deliveredById) }} />
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 print:border-slate-300 print:p-3 print:mb-3">
+                    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-2 uppercase">Bill To</span>
+                    <div className="grid grid-cols-2 gap-3 sm:gap-6">
+                        <div className="min-w-0 space-y-1 text-[10px] sm:text-xs text-slate-600">
+                            <p className="flex items-start gap-1.5 text-xs sm:text-base font-bold text-slate-800">
+                                <Building2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 mt-0.5 text-brand-500 shrink-0 print:hidden" />
+                                <span className="break-words min-w-0">{selectedOrder.customer}</span>
+                            </p>
+                            {selectedOrder.phone && (
+                                <p className="flex items-center gap-1.5">
+                                    <Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0 print:hidden" />
+                                    {selectedOrder.phone}
+                                </p>
+                            )}
+                            {(selectedOrder.address || selectedOrder.shippingAddress) && (
+                                <p className="flex items-start gap-1.5">
+                                    <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5 text-brand-500 shrink-0 print:hidden" />
+                                    <span className="break-words min-w-0">{selectedOrder.address || selectedOrder.shippingAddress}</span>
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="min-w-0 space-y-1 text-right text-[10px] sm:text-xs text-slate-600">
+                            <p className="flex items-center justify-end gap-1.5">
+                                <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0 print:hidden" />
+                                <span><b className="font-bold text-slate-800">Order:</b> {selectedOrder.orderDate || 'N/A'}</span>
+                            </p>
+                            {!selectedOrder.isMerged && (
+                                <>
+                                    <p className="break-words">
+                                        <b className="font-bold text-slate-800">Bill:</b> <span className="font-semibold text-brand-700">{selectedOrder.orderNo || selectedOrder.invoiceNo}</span>
+                                    </p>
+                                    <p className="break-words">
+                                        <b className="font-bold text-slate-800">Order By:</b> {selectedOrder.createdBy || 'N/A'}
+                                    </p>
+                                </>
+                            )}
+                            {selectedOrder.route && (
+                                <p className="break-words">
+                                    <b className="font-bold text-slate-800">Route:</b> {selectedOrder.route}
+                                </p>
+                            )}
+                        </div>
+                    </div>
                 </div>
 
                 {/* Toggles */}
@@ -969,14 +1144,30 @@ const SalesDetails = () => {
                             <span>{shownPayable < 0 ? 'Payable Amount:' : 'Receivable Amount:'}</span>
                             <span className="font-semibold text-slate-800 tabular-nums">{money(Math.abs(shownPayable))}</span>
                         </div>
-                        <div className="flex justify-between py-1 text-slate-600">
-                            <span>{shownPayable < 0 ? 'Paid Amount:' : 'Received Amount:'}</span>
-                            <span className="font-semibold text-slate-800 tabular-nums">{money(selectedOrder.paidAmount)}</span>
+                        {addPrev && prevBal !== 0 && (
+                            <div className="flex justify-between py-1 text-slate-600">
+                                <span>{prevBal > 0 ? 'Previous Get:' : 'Previous Pay:'}</span>
+                                <span className={`font-semibold tabular-nums ${prevBal > 0 ? 'text-sky-600' : 'text-rose-600'}`}>
+                                    {prevBal > 0 ? '+ ' : '- '}{money(Math.abs(prevBal))}
+                                </span>
+                            </div>
+                        )}
+                        <div className="flex justify-between py-1.5 border-t border-slate-400 text-sm font-bold text-slate-800">
+                            <span>{totalLabel}</span>
+                            <span className="tabular-nums">{money(Math.abs(totalBill))}</span>
                         </div>
-                        <div className="flex justify-between py-1 text-slate-600">
-                            <span>{bal.balanceLabel}</span>
-                            <span className={`font-semibold tabular-nums ${bal.balanceClass}`}>{money(bal.balance)}</span>
-                        </div>
+                        {paidAmt > 0 && (
+                            <>
+                                <div className="flex justify-between py-1 text-slate-600">
+                                    <span>{shownPayable < 0 ? 'Paid Amount:' : 'Received Amount:'}</span>
+                                    <span className="font-semibold text-slate-800 tabular-nums">{money(paidAmt)}</span>
+                                </div>
+                                <div className="flex justify-between py-1 border-t border-slate-200 text-slate-600">
+                                    <span>{netLabel}</span>
+                                    <span className={`font-semibold tabular-nums ${netBal < 0 ? 'text-rose-600' : 'text-sky-600'}`}>{money(Math.abs(netBal))}</span>
+                                </div>
+                            </>
+                        )}
 
                         {selectedOrder.receiveStatus && (
                             <div className="flex justify-between py-1 text-slate-500 text-xs">

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaUsers, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
+import InvoicePrintButton, { mergeOrders } from '../Print/InvoicePrintButton';
 import { FiPhone } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
@@ -529,7 +530,7 @@ const SaleCustomerWiseInvoiceRepo = () => {
         <div className="min-h-screen p-2 sm:p-3 md:p-4">
             <div className="max-w-[1600px] mx-auto space-y-4">
                 {/* Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                         <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                             <FaUsers size={15} />
@@ -541,15 +542,23 @@ const SaleCustomerWiseInvoiceRepo = () => {
                             </p>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => load(true)}
-                        aria-label="Refresh"
-                        className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                        <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
-                        <span className="hidden sm:inline">Refresh</span>
-                    </button>
+                    <div className="ml-auto shrink-0 flex items-center gap-1.5 sm:gap-2">
+                        <InvoicePrintButton
+                            disabled={loading || !printRows.length}
+                            getInvoices={() =>
+                                printRows.map((r) => mergeOrders(orders.filter((o) => r.orderIds.includes(o._id))))
+                            }
+                        />
+                        <button
+                            type="button"
+                            onClick={() => load(true)}
+                            aria-label="Refresh"
+                            className="h-9 w-9 sm:h-10 sm:w-auto sm:px-4 shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                            <FaSyncAlt size={12} className={refreshing ? 'animate-spin' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                    </div>
                 </div>
 
                 {/* Filter */}

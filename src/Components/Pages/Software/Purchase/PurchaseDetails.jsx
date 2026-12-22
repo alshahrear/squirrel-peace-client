@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { FileText, PackageX, Phone, Mail, MapPin, Calendar, Building2 } from 'lucide-react';
-import { PrintPage, ActionBar, Toggle, TableBox, headCls, SectionHeading, LoadingState, NotFoundState, CardList, ItemCard, Qty, ReturnItemCards } from './PurchasePrintUi';
+import { FileText, PackageX, Phone, MapPin, Calendar, Building2, Hash, ArrowLeft } from 'lucide-react';
+import { PrintPage, Toggle, TableBox, headCls, SectionHeading, LoadingState, NotFoundState, CardList, ItemCard, Qty, ReturnItemCards } from './PurchasePrintUi';
+import PrintButton from '../Reports/Print/PrintButton';
+import { fetchCompanyBalance, calcCompanyBalance } from '../Contact/Company/CompanyAccountAc';
 
 // 0 হলে সেই অংশ দেখাবে না: "2 Bundle", "2 Bundle 5 Pcs"
 const qtyText = (u, s, p, unit, subUnit, parentMode) => {
@@ -296,6 +298,56 @@ const PurchaseDetails = () => {
             });
     }, [id]);
 
+    // Company list থেকে Business Number আনা
+    const [businessNumber, setBusinessNumber] = useState('');
+    const [showPrev, setShowPrev] = useState(false);
+    const [companyNet, setCompanyNet] = useState(null); // Company Account er current balance: + hole Pay, - hole Get
+    const [toastMsg, setToastMsg] = useState('');
+    useEffect(() => {
+        setShowPrev(false);
+        setCompanyNet(null);
+    }, [id]);
+    useEffect(() => {
+        if (!toastMsg) return;
+        const t = setTimeout(() => setToastMsg(''), 2500);
+        return () => clearTimeout(t);
+    }, [toastMsg]);
+    const togglePrev = async () => {
+        if (showPrev) {
+            setShowPrev(false);
+            return;
+        }
+        if (!rawInvoice?.company) return;
+        const b = await fetchCompanyBalance(rawInvoice.company, null, rawInvoice.phone || '');
+        if (!b.net) {
+            setToastMsg('This company has no Pay or Get balance.');
+            return;
+        }
+        setCompanyNet(b.net);
+        setShowPrev(true);
+    };
+    useEffect(() => {
+        setBusinessNumber('');
+        if (!rawInvoice?.company) return;
+        let cancelled = false;
+        const norm = (v) => String(v || '').trim().toLowerCase();
+        fetch('http://localhost:5000/company')
+            .then((res) => res.json())
+            .then((list) => {
+                if (cancelled) return;
+                const found = (Array.isArray(list) ? list : []).find(
+                    (c) =>
+                        norm(c.businessName) === norm(rawInvoice.company) &&
+                        (!rawInvoice.phone || norm(c.contactNumber) === norm(rawInvoice.phone))
+                );
+                setBusinessNumber(String(found?.businessNumber || '').trim());
+            })
+            .catch((error) => console.error('Error fetching company:', error));
+        return () => {
+            cancelled = true;
+        };
+    }, [rawInvoice]);
+
     // Return বাদ দিয়ে Grand Total / Discount / Payable / Due হিসাব
     // Bulk Return page theke View click korle Return section e scroll korbe
     useEffect(() => {
@@ -398,10 +450,6 @@ const PurchaseDetails = () => {
         };
     };
 
-    const handlePrint = () => {
-        window.print();
-    };
-
     if (loading) {
         return (
             <PrintPage>
@@ -441,56 +489,210 @@ const PurchaseDetails = () => {
     };
     const td = 'py-2 px-2 whitespace-nowrap print:whitespace-normal';
 
+    // ---------- Print data ----------
+    const num = (v) => Number(v) || 0;
+    const amt = (v) => num(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const tk = (v) => amt(v);
+
+    const mainPrintRows = displayItems.map((item) => {
+        const r = getRemainingInfo(item);
+        const main = showRemaining ? r.remQty : num(item.totalPcs);
+        const free = showRemaining ? r.remFree : num(item.freeTotalQty ?? item.freeQty);
+        const lines = [];
+        if (main > 0 || free <= 0) {
+            const text = qtyText(
+                showRemaining ? r.remUnit : item.unitQty,
+                showRemaining ? r.remSub : item.subQty,
+                showRemaining ? r.remPcs : item.pcsQty,
+                item.unit, item.subUnit, item.parentMode
+            );
+            lines.push(free > 0 ? `Main: ${text}` : text);
+        }
+        if (free > 0) {
+            lines.push(`Free: ${qtyText(
+                showRemaining ? r.remFreeUnit : item.freeUnitQty,
+                showRemaining ? r.remFreeSub : item.freeSubQty,
+                showRemaining ? r.remFreePcs : item.freePcsQty,
+                item.unit, item.subUnit, item.parentMode
+            )}`);
+        }
+        const gross = num(item.buyPrice) * num(item.totalPcs);
+        const disc = num(item.discountAmount ?? (item.discountType === 'percent' ? (gross * num(item.discount)) / 100 : item.discount));
+        const rowGross = num(item.buyPrice) * main;
+        const discPct = item.discountType === 'percent' && !showRemaining
+            ? num(item.discount)
+            : rowGross > 0 ? (disc / rowGross) * 100 : 0;
+        return {
+            product: item.productName,
+            company: selectedInvoice.company,
+            qty: lines.join('\n'),
+            totalPcs: getCombinedQty(item).total,
+            cost: `${amt(rowGross)}\n(${amt(item.buyPrice)})`,
+            discount: disc > 0 ? `${amt(disc)}\n(${amt(discPct)}%)` : '-',
+            discAmt: disc,
+            total: amt(showRemaining ? r.remSubtotal : item.itemTotal ?? item.subtotal),
+        };
+    });
+
+    const freePrintRows = (selectedInvoice.freeItems || []).map((item) => {
+        const r = getFreeItemRemaining(item);
+        const total = showRemaining ? r.remTotal : num(item.totalQty);
+        return {
+            product: `${item.productName}\n(Others Free)`,
+            company: item.company || selectedInvoice.company,
+            qty: qtyText(
+                showRemaining ? r.remUnit : item.unitQty,
+                showRemaining ? r.remSub : item.subQty,
+                showRemaining ? r.remPcs : item.pcsQty,
+                item.unit, item.subUnit, item.parentMode
+            ),
+            totalPcs: total,
+            cost: '-',
+            discount: '-',
+            total: '-',
+        };
+    });
+
+    const subShown = showRemaining ? totals.grand : invSubTotal;
+    const pwdShown = showRemaining ? totals.pwd : num(ovInv.productWiseDiscount);
+    const pwdPctShown = (showRemaining ? totals.pwdPct : ovInv.productWiseDiscountPercent) ??
+        (subShown > 0 ? (pwdShown / subShown) * 100 : 0);
+    const afterPwd = subShown - pwdShown;
+    const overallShown = showRemaining
+        ? num(totals.overallAmt)
+        : num(ovInv.overallDiscountValue ??
+            (ovInv.overallDiscountType === 'percent' ? (afterPwd * num(ovInv.overallDiscount)) / 100 : ovInv.overallDiscount));
+    const adj = selectedInvoice.adjustment;
+
+    const addPrev = showPrev && companyNet !== null;
+    const isReceived = ['Received', 'Yes'].includes(selectedInvoice.receiveStatus);
+    // Invoice e age theke jog kora Previous Pay (+) / Get (-)
+    const prevSigned = num(rawInvoice.previousBalanceAmount) *
+        (rawInvoice.previousBalanceType === 'Due' ? 1 : rawInvoice.previousBalanceType === 'Get' ? -1 : 0);
+    // Company Account e shudhu ei invoice er hisab (payment, return, refund soho)
+    const ownNet = calcCompanyBalance({ purchases: [rawInvoice] }, rawInvoice.company).net;
+    const curBalance = Math.round((ownNet + (isReceived ? prevSigned : 0)) * 100) / 100;
+    // Ei invoice bade baki Previous Pay / Get (receive na hole invoice er previous double hobe na)
+    const prevBal = companyNet === null
+        ? 0
+        : Math.round((companyNet - curBalance - (isReceived ? 0 : prevSigned)) * 100) / 100;
+
+    // invoice e age theke jog kora previous + toggle er previous, ekshathe
+    const storedPrev = num(selectedInvoice.previousBalanceAmount) *
+        (selectedInvoice.previousBalanceType === 'Due' ? 1 : selectedInvoice.previousBalanceType === 'Get' ? -1 : 0);
+    const prevShown = Math.round((storedPrev + (addPrev ? prevBal : 0)) * 100) / 100;
+    const paidAmt = num(selectedInvoice.paidAmount);
+    const totalBill = Math.round((totals.payable + (addPrev ? prevBal : 0)) * 100) / 100;
+    const netBal = Math.round((totalBill - (totals.payable < 0 ? -paidAmt : paidAmt)) * 100) / 100;
+
+    const otherLines = [
+        num(pwdShown) > 0 && ['Product Wise Discount:', `(${amt(pwdPctShown)}%) - ${tk(pwdShown)}`],
+        num(ovInv.overallDiscount) > 0 && ['Overall Discount:', `- ${tk(overallShown)}`],
+        num(adj?.amount) > 0 && [`${adj.text || 'Adjustment'}:`, `${adj.type === '-' ? '-' : '+'} ${tk(adj.amount)}`],
+        num(selectedInvoice.damageAdjustmentAmount) > 0 && ['Damage Products Adjustment:', `- ${tk(selectedInvoice.damageAdjustmentAmount)}`],
+        num(selectedInvoice.returnAdjustmentAmount) > 0 && ['Return Products Adjustment:', `- ${tk(selectedInvoice.returnAdjustmentAmount)}`],
+    ].filter(Boolean);
+
+    const printTotals = [
+        ['Subtotal:', tk(subShown)],
+        ...otherLines,
+        prevShown === 0 && otherLines.length === 0 && ['Others:', '- 0'],
+        prevShown !== 0 && [
+            prevShown > 0 ? 'Previous Pay:' : 'Previous Get:',
+            `${prevShown > 0 ? '+' : '-'} ${tk(Math.abs(prevShown))}`,
+        ],
+        [totalBill < 0 ? 'Total Get:' : 'Total Bill:', tk(Math.abs(totalBill))],
+        paidAmt > 0 && [bal.paidLabel, tk(paidAmt)],
+        paidAmt > 0 && [netBal < 0 ? 'Get Amount:' : 'Due Amount:', tk(Math.abs(netBal))],
+    ].filter(Boolean);
+
+    const printInfo = {
+        company: selectedInvoice.company,
+        phone: selectedInvoice.phone,
+        biz: businessNumber,
+        purchaseDate: selectedInvoice.purchaseDate || 'N/A',
+        receiveDate: selectedInvoice.receiveDate || 'Not Received',
+        invoiceNo: selectedInvoice.invoiceNo,
+        shipping: selectedInvoice.shippingAddress || 'N/A',
+    };
+
     return (
         <PrintPage>
-            <ActionBar backLabel="Back to Purchases" onBack={() => navigate('/purchase')} onPrint={handlePrint} printLabel="Print Invoice" />
+            <div className="mb-3 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 print:hidden">
+                <button
+                    type="button"
+                    onClick={() => navigate('/purchase')}
+                    className="shrink-0 inline-flex items-center gap-1 sm:gap-2 h-10 px-2.5 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Back<span className="hidden sm:inline"> to Purchases</span></span>
+                </button>
+                <div className="min-w-0 flex items-center gap-1.5 sm:gap-3">
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showPrev}
+                        onClick={togglePrev}
+                        className="min-w-0 inline-flex items-center gap-1.5 sm:gap-2 h-10 px-2 sm:px-3 rounded-xl border border-slate-200 bg-white cursor-pointer"
+                    >
+                        <span className="truncate text-[11px] sm:text-sm font-semibold text-slate-700">Previous Pay / Get</span>
+                        <span className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${showPrev ? 'bg-brand-500' : 'bg-slate-300'}`}>
+                            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${showPrev ? 'translate-x-4' : ''}`} />
+                        </span>
+                    </button>
+                    {toastMsg && (
+                        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[200] w-max max-w-[90vw] text-center px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-lg">
+                            {toastMsg}
+                        </div>
+                    )}
+                    <PrintButton
+                        page="purchaseInvoice"
+                        disabled={showPrev && companyNet === null}
+                        rows={[...mainPrintRows, ...freePrintRows]}
+                        options={{ info: printInfo, totals: printTotals }}
+                    />
+                </div>
+            </div>
 
             <div className="flex flex-col gap-4 print:gap-0">
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden print:border-none print:rounded-none">
-                    <div className="p-3 sm:p-5 bg-slate-50/60 print:bg-white print:p-0 print:pb-3 print:border-b-2">
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
-                            <div className="flex items-center gap-2.5 sm:gap-3">
-                                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-brand-50 flex items-center justify-center shrink-0 print:hidden">
-                                    <Building2 className="w-[18px] h-[18px] sm:w-6 sm:h-6 text-brand-600" />
-                                </div>
-                                <div className="min-w-0">
-                                    <h1 className="text-sm sm:text-lg font-bold text-slate-800 leading-tight">ইসরাইল এন্টারপ্রাইজ</h1>
-                                    <p className="text-[10px] sm:text-xs text-slate-500 flex items-start gap-1 sm:gap-1.5 mt-0.5">
-                                        <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 mt-px print:hidden" /> শাহজী পাড়া, বড় বাজার, মেহেরপুর
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="text-[10px] sm:text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 sm:block sm:space-y-1">
-                                <p className="flex items-center gap-1.5 sm:gap-2"><Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> 01997074920</p>
-                                <p className="flex items-center gap-1.5 sm:gap-2 break-all"><Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5 print:hidden" /> jakoberjak2017@gmail.com</p>
-                            </div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 print:border-slate-300 print:p-3 print:mb-3">
+                    <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-2 uppercase">Bill From</span>
+                    <div className="grid grid-cols-2 gap-3 sm:gap-6">
+                        <div className="min-w-0 space-y-1 text-[10px] sm:text-xs text-slate-600">
+                            <p className="flex items-start gap-1.5 text-xs sm:text-base font-bold text-slate-800">
+                                <Building2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 mt-0.5 text-brand-500 shrink-0 print:hidden" />
+                                <span className="break-words min-w-0">{selectedInvoice.company}</span>
+                            </p>
+                            {selectedInvoice.phone && (
+                                <p className="flex items-center gap-1.5">
+                                    <Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0 print:hidden" />
+                                    {selectedInvoice.phone}
+                                </p>
+                            )}
+                            {businessNumber && (
+                                <p className="flex items-start gap-1.5">
+                                    <Hash className="w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5 text-brand-500 shrink-0 print:hidden" />
+                                    <span className="break-all min-w-0"><b className="font-bold text-slate-800">BIZ:</b> {businessNumber}</span>
+                                </p>
+                            )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3 sm:mt-4">
-                            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
-                                <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill From</span>
-                                <p className="text-xs sm:text-base font-bold text-slate-800 break-words">{selectedInvoice.company}</p>
-                                <p className="text-[10px] sm:text-xs text-slate-600 mt-0.5">{selectedInvoice.phone}</p>
-                                <p className="text-[10px] sm:text-xs text-slate-600 break-words">{selectedInvoice.address}</p>
-                            </div>
-                            <div className="min-w-0 rounded-lg sm:rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4">
-                                <div className="flex flex-col sm:flex-row justify-between items-start gap-1.5 sm:gap-2">
-                                    <div className="min-w-0">
-                                        <span className="inline-block text-[9px] sm:text-[11px] font-bold tracking-widest text-brand-700 bg-brand-50 px-1.5 sm:px-2 py-0.5 rounded-md mb-1 sm:mb-2 uppercase">Bill To</span>
-                                        <p className="text-xs sm:text-base font-bold text-slate-800">Demo Enterprise</p>
-                                        <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">01612002913</p>
-                                        <p className="text-[10px] sm:text-xs text-slate-500 break-words">{selectedInvoice.shippingAddress || 'N/A'}</p>
-                                    </div>
-                                    <div className="sm:text-right space-y-1">
-                                        <p className="text-[10px] sm:text-xs text-slate-500 flex items-center sm:justify-end gap-1">
-                                            <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0" /> Purchase Date: {selectedInvoice.purchaseDate}
-                                        </p>
-                                        <p className="text-[10px] sm:text-xs font-semibold text-slate-700 bg-slate-100 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg inline-block">
-                                            Inv: <span className="text-brand-700">{selectedInvoice.invoiceNo}</span>
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
+                        <div className="min-w-0 space-y-1 text-right text-[10px] sm:text-xs text-slate-600">
+                            <p className="flex items-center justify-end gap-1.5">
+                                <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-500 shrink-0 print:hidden" />
+                                <span><b className="font-bold text-slate-800">Purchase:</b> {selectedInvoice.purchaseDate || 'N/A'}</span>
+                            </p>
+                            <p className="flex items-center justify-end gap-1.5">
+                                <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-500 shrink-0 print:hidden" />
+                                <span><b className="font-bold text-slate-800">Received:</b> {selectedInvoice.receiveDate || 'Not Received'}</span>
+                            </p>
+                            <p>
+                                <b className="font-bold text-slate-800">Bill:</b> <span className="font-semibold text-brand-700">{selectedInvoice.invoiceNo}</span>
+                            </p>
+                            <p className="flex items-start justify-end gap-1.5">
+                                <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5 text-brand-500 shrink-0 print:hidden" />
+                                <span className="break-words min-w-0"><b className="font-bold text-slate-800">Shipping:</b> {selectedInvoice.shippingAddress || 'N/A'}</span>
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -900,10 +1102,12 @@ const PurchaseDetails = () => {
                             <span>{bal.paidLabel}</span>
                             <span className="font-semibold text-slate-800 tabular-nums">৳{Number(selectedInvoice.paidAmount || 0).toFixed(2)}</span>
                         </div>
-                        <div className="flex justify-between py-1 text-slate-600">
-                            <span>{bal.balanceLabel}</span>
-                            <span className={`font-semibold tabular-nums ${bal.balanceClass}`}>৳{bal.balance.toFixed(2)}</span>
-                        </div>
+                        {(isReceived || bal.balanceLabel !== 'Due Amount:') && (
+                            <div className="flex justify-between py-1 text-slate-600">
+                                <span>{bal.balanceLabel}</span>
+                                <span className={`font-semibold tabular-nums ${bal.balanceClass}`}>৳{bal.balance.toFixed(2)}</span>
+                            </div>
+                        )}
 
                         {selectedInvoice.paymentNote && (
                             <div className="pt-2 mt-1 border-t border-slate-200">

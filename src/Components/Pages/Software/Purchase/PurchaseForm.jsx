@@ -83,6 +83,29 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
             .catch((error) => console.error('Error fetching products:', error));
     }, []);
 
+    // নতুন Purchase এ Shipping Address এ default ভাবে client এর address বসবে
+    useEffect(() => {
+        if (initialData || formData.shippingFilled) return;
+        let cancelled = false;
+        fetch('http://localhost:5000/client/me')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (cancelled || !data) return;
+                const address = (data.isStaff ? data.dealerAddress : data.address) || '';
+                if (!address) return;
+                setFormData((prev) =>
+                    prev.shippingFilled || prev.shippingAddress
+                        ? prev
+                        : { ...prev, shippingAddress: address, shippingFilled: true }
+                );
+            })
+            .catch((error) => console.error('Error fetching client address:', error));
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [formData.shippingFilled]);
+
     // Edit mode-এ আসলে initialData দিয়ে ফর্ম প্রি-ফিল হবে
     useEffect(() => {
         if (initialData && !formData.company) {
@@ -109,10 +132,11 @@ const PurchaseForm = ({ onAddProduct, addedProductIds = [], onFormDataChange, in
 
     const handleChange = (e) => {
         const { name, value } = e.target;
-        setFormData({
-            ...formData,
+        setFormData((prev) => ({
+            ...prev,
             [name]: value,
-        });
+            ...(name === 'shippingAddress' ? { shippingFilled: true } : {}),
+        }));
     };
 
     // ক্যালেন্ডার থেকে ডেট সিলেক্ট করলে সেটি ফরম্যাট হয়ে যাবে

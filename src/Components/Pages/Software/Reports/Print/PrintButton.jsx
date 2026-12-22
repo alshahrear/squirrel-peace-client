@@ -1798,6 +1798,114 @@ const PRINT_PAGES = {
         ],
     },
 
+    purchaseInvoice: {
+        title: '',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'SL', type: 'sl', align: 'center', value: (r, i) => i + 1 },
+            { label: 'Product', grow: true, value: (r) => r.product },
+            { label: 'Company', grow: true, value: (r) => r.company },
+            { label: 'Qty', align: 'center', value: (r) => r.qty },
+            { label: 'Total\nPcs', type: 'count', align: 'center', value: (r) => fmt(r.totalPcs) },
+            { label: 'Cost\nPrice', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => r.cost },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                padLeft: 2,
+                padRight: 1,
+                show: (rows) => rows.some((r) => n(r.discAmt) > 0),
+                value: (r) => r.discount,
+            },
+            { label: 'Item\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => r.total },
+        ],
+        summary: [],
+        top: ({ info }) => {
+            const line = (label, value) => `<div>${label}: ${esc(value)}</div>`;
+            return `
+            <div style="border-top:1px solid #bbb;padding-top:2mm;margin-bottom:3mm;font-size:16px;font-weight:400;line-height:1.4;color:#000">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8mm">
+                    <div style="flex:1;min-width:0;overflow-wrap:anywhere">
+                        <div style="font-size:14px;font-weight:700;margin-bottom:1.5mm">BILL FROM</div>
+                        <div style="font-size:19px;font-weight:700">${esc(info.company)}</div>
+                        ${info.phone ? `<div>${esc(info.phone)}</div>` : ''}
+                        ${info.biz ? line('BIZ', info.biz) : ''}
+                    </div>
+                    <div style="flex:1;min-width:0;text-align:right;overflow-wrap:anywhere">
+                        ${line('Purchase', info.purchaseDate)}
+                        ${line('Received', info.receiveDate)}
+                        ${line('Bill', info.invoiceNo)}
+                        ${line('Shipping', info.shipping)}
+                    </div>
+                </div>
+            </div>`;
+        },
+        bottom: ({ totals }) => `
+            <div style="width:85mm;margin:3mm 0 0 auto;font-size:16px;font-weight:600;color:#000;break-inside:avoid;page-break-inside:avoid">
+                ${totals
+                .map(
+                    ([label, value]) =>
+                        `<div style="display:flex;justify-content:space-between;gap:4mm;padding:1mm 0${['Total Bill:', 'Total Get:', 'Due Amount:', 'Get Amount:'].includes(label) ? ';border-top:1px solid #555' : ''}"><span>${esc(label)}</span><b style="white-space:nowrap">${esc(value)}</b></div>`
+                )
+                .join('')}
+            </div>`,
+    },
+
+    salesInvoice: {
+        title: '',
+        orientation: 'portrait',
+        repeatTableHead: false,
+        columns: [
+            { label: 'SL', type: 'sl', align: 'center', value: (r, i) => i + 1 },
+            { label: 'Product', grow: true, value: (r) => r.product },
+            { label: 'Company', grow: true, value: (r) => r.company },
+            { label: 'Qty', align: 'center', value: (r) => r.qty },
+            { label: 'Total\nPcs', type: 'count', align: 'center', value: (r) => fmt(r.totalPcs) },
+            { label: 'Price', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => r.price },
+            {
+                label: 'Discount',
+                align: 'right',
+                nowrap: true,
+                padLeft: 2,
+                padRight: 1,
+                show: (rows) => rows.some((r) => n(r.discAmt) > 0),
+                value: (r) => r.discount,
+            },
+            { label: 'Item\nTotal', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => r.total },
+        ],
+        summary: [],
+        top: ({ info }) => {
+            const line = (label, value) => `<div>${label}: ${esc(value)}</div>`;
+            return `
+            <div style="border-top:1px solid #bbb;padding-top:2mm;margin-bottom:3mm;font-size:16px;font-weight:400;line-height:1.4;color:#000">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8mm">
+                    <div style="flex:1;min-width:0;overflow-wrap:anywhere">
+                        <div style="font-size:14px;font-weight:700;margin-bottom:1.5mm">BILL TO</div>
+                        <div style="font-size:19px;font-weight:700">${esc(info.customer)}</div>
+                        ${info.phone ? `<div>${esc(info.phone)}</div>` : ''}
+                        ${info.address ? `<div>${esc(info.address)}</div>` : ''}
+                    </div>
+                    <div style="flex:1;min-width:0;text-align:right;overflow-wrap:anywhere">
+                        ${line('Order', info.orderDate)}
+                        ${info.invoiceNo ? line('Bill', info.invoiceNo) : ''}
+                        ${info.orderBy ? line('Order By', info.orderBy) : ''}
+                        ${info.route ? line('Route', info.route) : ''}
+                    </div>
+                </div>
+            </div>`;
+        },
+        bottom: ({ totals }) => `
+            <div style="width:85mm;margin:3mm 0 0 auto;font-size:16px;font-weight:600;color:#000;break-inside:avoid;page-break-inside:avoid">
+                ${totals
+                .map(
+                    ([label, value]) =>
+                        `<div style="display:flex;justify-content:space-between;gap:4mm;padding:1mm 0${['Total Bill:', 'Total Pay:', 'Due Amount:', 'Pay Amount:'].includes(label) ? ';border-top:1px solid #555' : ''}"><span>${esc(label)}</span><b style="white-space:nowrap">${esc(value)}</b></div>`
+                )
+                .join('')}
+            </div>`,
+    },
+
     // porer page gula ekhane add hobe...
 };
 
@@ -1974,10 +2082,12 @@ const buildHtml = (config, rows, profile, printDate, columns, opts = {}) => {
         </div>
       </div>
       ${summaryHtml ? `<div class="summary">${summaryHtml}</div>` : ''}
+      ${config.top ? config.top(opts) : ''}
       <table class="data">
         <thead><tr>${head}</tr></thead>
         <tbody>${body}</tbody>
       </table>
+      ${config.bottom ? config.bottom(opts) : ''}
     </td></tr></tbody>
   </table>
   <div class="footer">${esc(FOOTER_TEXT)}${printDate ? `<span class="footer-date">${esc(printDate)}</span>` : ''}</div>
@@ -1987,18 +2097,23 @@ const buildHtml = (config, rows, profile, printDate, columns, opts = {}) => {
 
 // Table printable width er bhitore na dhukle dhape dhape chhoto kore (margin fix thake)
 const fitTable = (doc) => {
-    const table = doc.querySelector('.data');
-    const box = table?.parentElement;
-    if (!table || !box) return;
-    const cs = doc.defaultView.getComputedStyle(box);
-    const avail = box.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    let tables = Array.from(doc.querySelectorAll('.data')).map((table) => {
+        const box = table.parentElement;
+        const cs = doc.defaultView.getComputedStyle(box);
+        const avail = box.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        return { table, avail };
+    });
+    // shob table ekshathe check hoy, tai onk invoice eo druto
     for (const level of ['', 'fit1', 'fit2', 'fit3']) {
-        table.className = `data ${level}`.trim();
-        if (table.getBoundingClientRect().width <= avail + 0.5) break;
+        tables.forEach(({ table }) => {
+            table.className = `data ${level}`.trim();
+        });
+        tables = tables.filter(({ table, avail }) => table.getBoundingClientRect().width > avail + 0.5);
+        if (!tables.length) break;
     }
 };
 
-const printHtml = async (html) => {
+const printHtml = async (html, wait) => {
     document.getElementById('app-print-frame')?.remove();
 
     const frame = document.createElement('iframe');
@@ -2018,12 +2133,30 @@ const printHtml = async (html) => {
     fitTable(doc);
     // boro data hole layout er jonno ektu beshi somoy
     const rowCount = doc.querySelectorAll('.data tbody tr').length;
-    await new Promise((resolve) => setTimeout(resolve, Math.min(500 + rowCount * 3, 3000)));
+    await new Promise((resolve) => setTimeout(resolve, wait ?? Math.min(500 + rowCount * 3, 3000)));
 
     // print er por frame remove kora hocche na, karon mobile e data kete jete pare
     // porer print er shomoy purono frame remove hoye jabe
     win.focus();
     win.print();
+};
+
+/* ================= Ekshathe onk invoice print ================= */
+export const printInvoices = async (page, list) => {
+    const config = PRINT_PAGES[page];
+    if (!config || !list.length) return;
+    const [profile, printDate] = await Promise.all([getProfile(), getPrintDate()]);
+    const parser = new DOMParser();
+    const [first, ...rest] = list.map((d) =>
+        parser.parseFromString(buildHtml(config, d.rows, profile, printDate, undefined, d.options), 'text/html')
+    );
+    rest.forEach((doc) => {
+        const layout = doc.querySelector('.layout');
+        layout.style.breakBefore = 'page';
+        layout.style.pageBreakBefore = 'always';
+        first.body.appendChild(first.importNode(layout, true));
+    });
+    await printHtml(`<!DOCTYPE html>${first.documentElement.outerHTML}`, 500);
 };
 
 /* ================= Button ================= */

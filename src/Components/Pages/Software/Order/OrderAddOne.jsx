@@ -524,6 +524,9 @@ const SumRow = ({ label, tone = 'text-slate-600', bold = false, children }) => (
     </div>
 );
 
+// Previous Get / Pay abar dekhate chaile true kore din
+const SHOW_PREV_BALANCE = false;
+
 export const SummarySection = ({ c }) => {
     const {
         subTotal,
@@ -675,7 +678,7 @@ export const SummarySection = ({ c }) => {
                 )}
 
                 {/* Previous Get / Pay (Customer Account theke) */}
-                <SumRow
+                {SHOW_PREV_BALANCE && <SumRow
                     label={
                         prevBalance.type === 'Due'
                             ? 'Previous Get'
@@ -708,7 +711,7 @@ export const SummarySection = ({ c }) => {
                             className={`${RO} text-slate-500`}
                         />
                     )}
-                </SumRow>
+                </SumRow>}
 
                 <div className="pt-1.5 border-t border-slate-200">
                     <SumRow
