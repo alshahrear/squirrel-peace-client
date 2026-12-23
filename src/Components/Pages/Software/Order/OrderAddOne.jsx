@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { FaTimes, FaChevronDown } from 'react-icons/fa';
 
 // =====================================================
@@ -167,6 +168,13 @@ export const OrderAddStyle = () => (
   .pa-cards td p{font-size:10px!important;margin-top:2px!important}
   .pa-cards td button{font-size:12px!important}
 }
+@media (min-width:1024px){
+  .pa-main th{font-size:11px!important;padding-left:4px!important;padding-right:4px!important}
+  .pa-main td{padding-left:4px!important;padding-right:4px!important;overflow-wrap:anywhere}
+  .pa-main td input{padding-left:3px!important;padding-right:3px!important;font-size:12px!important}
+  .pa-main td input + span{padding-left:4px!important;padding-right:4px!important;font-size:10px!important}
+  .pa-main td button.pa-dtype{width:24px!important}
+}
 `}</style>
 );
 
@@ -316,6 +324,42 @@ export const SellPcsCell = ({ item, c, onChange }) => {
 // =====================================================
 // MAIN ORDER TABLE
 // =====================================================
+const useLastPrices = (items) => {
+    const location = useLocation();
+    const excludeId = location.state?.order?._id || '';
+    const [prices, setPrices] = useState({});
+    const ids = [...new Set(items.map((i) => i._id).filter(Boolean))].sort().join(',');
+
+    useEffect(() => {
+        if (!ids) return;
+        fetch(`http://localhost:5000/sales/last-prices?productIds=${ids}&excludeId=${excludeId}`)
+            .then((res) => (res.ok ? res.json() : {}))
+            .then((data) => setPrices(data || {}))
+            .catch(() => { });
+    }, [ids, excludeId]);
+
+    return prices;
+};
+
+const LastPrice = ({ data }) => {
+    if (!data) return null;
+    const lines = [
+        (data.parentMode || data.pcsPerUnit > 1) && [data.sellPriceUnit, data.unit],
+        data.parentMode && [data.sellPriceSub, data.subUnit],
+        [data.sellPricePcs, 'pcs'],
+    ].filter((x) => x && x[0] > 0);
+
+    return (
+        <span className="flex flex-wrap gap-x-1.5 mt-1 text-[10px] leading-tight font-semibold text-indigo-600" title="Last order price">
+            {lines.map(([price, label]) => (
+                <span key={label} className="whitespace-nowrap">
+                    {price.toLocaleString('en-US', { maximumFractionDigits: 2 })} ({String(label || 'unit').toLowerCase()})
+                </span>
+            ))}
+        </span>
+    );
+};
+
 export const MainTableSection = ({ c }) => {
     const {
         orderItems,
@@ -329,22 +373,25 @@ export const MainTableSection = ({ c }) => {
         getStock,
     } = c;
 
+    const lastPrices = useLastPrices(orderItems);
+
     if (orderItems.length === 0) {
         return <EmptyBox text="No products added yet. Please fill the order information above and select a product." />;
     }
 
     return (
-        <div className="pa-cards relative rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full min-w-[1120px] table-fixed text-left border-collapse">
+        <div className="pa-cards pa-main relative rounded-xl border border-slate-200 overflow-x-auto">
+            <table className="w-full min-w-[1120px] lg:min-w-0 table-fixed text-left border-collapse">
                 <colgroup>
-                    {[12, 9, 11, 8, 11, 8, 10, 8, 11, 8, 4].map((w, i) => (
+                    {[3, 12, 10, 10, 7.5, 10, 7.5, 8.5, 8, 11, 8.5, 4].map((w, i) => (
                         <col key={i} style={{ width: `${w}%` }} />
                     ))}
                 </colgroup>
 
                 <thead>
                     <tr className="bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                        <th className="py-3 px-2">Product Name</th>
+                        <th className="py-3 px-2">SL</th>
+                        <th className="py-3 px-2">Product</th>
                         <th className="py-3 px-2">Company</th>
                         <th className="py-3 px-2">Unit Qty</th>
                         <th className="py-3 px-2">PCS Qty</th>
@@ -359,7 +406,7 @@ export const MainTableSection = ({ c }) => {
                 </thead>
 
                 <tbody className="divide-y divide-slate-100 text-sm">
-                    {orderItems.map((item) => {
+                    {orderItems.map((item, index) => {
                         const rowGrossTotal = getRowGross(item);
                         const rowEffectiveDiscount =
                             item.discountType === 'percent'
@@ -377,6 +424,7 @@ export const MainTableSection = ({ c }) => {
 
                         return (
                             <tr key={item.uniqueId} data-row={item.uniqueId} className="hover:bg-slate-50/70 transition-colors">
+                                <td className={`${CELL_TXT} text-xs font-semibold text-slate-500`}>{index + 1}</td>
                                 <td className={`${CELL_TXT} font-semibold text-slate-800 break-words`}>
                                     {item.productName}
                                     <span
@@ -392,7 +440,11 @@ export const MainTableSection = ({ c }) => {
                                         </span>
                                     </span>
                                 </td>
-                                <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>{item.company}{item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}</td>
+                                <td className={`${CELL_TXT} text-slate-600 text-xs break-words`}>
+                                    {item.company}
+                                    {item.companyContact ? <span className="block text-[10px] text-slate-400">{item.companyContact}</span> : null}
+                                    <LastPrice data={lastPrices[item._id]} />
+                                </td>
 
                                 {/* Unit Qty */}
                                 <td className={CELL}>
@@ -475,7 +527,7 @@ export const MainTableSection = ({ c }) => {
                                         <button
                                             type="button"
                                             onClick={() => handleToggleDiscountType(item.uniqueId)}
-                                            className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[13px] font-bold cursor-pointer"
+                                            className="pa-dtype shrink-0 w-8 h-8 flex items-center justify-center rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[13px] font-bold cursor-pointer"
                                             title="Click to toggle Amount / Percentage"
                                             aria-label="Toggle discount type"
                                         >

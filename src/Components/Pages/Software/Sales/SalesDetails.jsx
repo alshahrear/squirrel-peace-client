@@ -141,6 +141,21 @@ const PriceStack = ({ item, type }) => {
     );
 };
 
+// Damage / Return: Main + Free miliye Total Qty
+const getAdjTotalQty = (item) => {
+    const total = (Number(item.totalQty) || 0) + (Number(item.freeQty) || 0);
+    const perSub = Number(item.pcsPerSub) || 0;
+    const unitQty = Number(item.unitQty) || 0;
+    const perUnit =
+        Number(item.pcsPerUnit) > 0
+            ? Number(item.pcsPerUnit)
+            : unitQty > 0
+                ? ((Number(item.totalQty) || 0) - (Number(item.pcsQty) || 0) - (Number(item.subQty) || 0) * perSub) / unitQty
+                : 0;
+    const [u, s, p] = splitQty(total, perUnit, perSub, item.parentMode === true);
+    return { u, s, p, total };
+};
+
 // Damage / Return products (mobile cards)
 const SellItemCards = ({ items }) => (
     <CardList>
@@ -154,15 +169,22 @@ const SellItemCards = ({ items }) => (
                     </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 mt-2">
+                <div className="grid grid-cols-3 gap-1.5 mt-2">
                     <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/60 p-2 text-[11px]">
-                        <p className="text-[11px] font-bold text-orange-600 mb-1">Quantity</p>
+                        <p className="text-[11px] font-bold text-orange-600 mb-1">Main</p>
                         <Qty u={item.unitQty || 0} unit={item.unit} s={item.subQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.pcsQty || 0} total={item.totalQty || 0} />
                     </div>
                     <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/60 p-2 text-[11px]">
-                        <p className="text-[11px] font-bold text-emerald-600 mb-1">Free Quantity</p>
+                        <p className="text-[11px] font-bold text-emerald-600 mb-1">Free</p>
                         <Qty u={item.freeUnitQty || 0} unit={item.unit} s={item.freeSubQty || 0} sub={item.subUnit} parent={item.parentMode} p={item.freePcsQty || 0} total={item.freeQty || 0} />
                     </div>
+                    <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/60 p-2 text-[11px]">
+                        <p className="text-[11px] font-bold text-brand-700 mb-1">Total Qty</p>
+                        <Qty u={getAdjTotalQty(item).u} unit={item.unit} s={getAdjTotalQty(item).s} sub={item.subUnit} parent={item.parentMode} p={getAdjTotalQty(item).p} total={getAdjTotalQty(item).total} />
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 mt-1.5">
                     <PriceBox item={item} type="cost" />
                     <PriceBox item={item} type="sell" />
                 </div>
@@ -180,7 +202,7 @@ const SellItemTable = ({ items, tone, divide, hover }) => (
                 <th className={th}>Product</th>
                 <th className={th}>Company</th>
                 <th className={th}>Quantity</th>
-                <th className={th}>Free Quantity</th>
+                <th className={th}>Total Qty</th>
                 <th className={`${th} text-right print:hidden`}>Cost Price</th>
                 <th className={`${th} text-right`}>Sell Price</th>
                 <th className={`${th} text-right rounded-r-xl`}>Item Total</th>
@@ -193,14 +215,17 @@ const SellItemTable = ({ items, tone, divide, hover }) => (
                     <td className={`${td} font-semibold text-slate-800`}>{item.productName}</td>
                     <td className={`${td} text-slate-600`}>{compNode(item)}</td>
                     <td className={td}>
-                        {Number(item.totalQty) > 0 ? (
-                            <QtyLine cls="text-orange-600" u={item.unitQty} s={item.subQty} p={item.pcsQty} total={item.totalQty} item={item} />
-                        ) : '-'}
+                        <div className="space-y-0.5">
+                            {(Number(item.totalQty) > 0 || Number(item.freeQty) <= 0) && (
+                                <QtyLine label={Number(item.freeQty) > 0 ? 'Main' : ''} cls="text-orange-600" u={item.unitQty} s={item.subQty} p={item.pcsQty} total={item.totalQty || 0} item={item} />
+                            )}
+                            {Number(item.freeQty) > 0 && (
+                                <QtyLine label="Free" cls="text-emerald-600" u={item.freeUnitQty} s={item.freeSubQty} p={item.freePcsQty} total={item.freeQty} item={item} />
+                            )}
+                        </div>
                     </td>
                     <td className={td}>
-                        {Number(item.freeQty) > 0 ? (
-                            <QtyLine cls="text-emerald-600" u={item.freeUnitQty} s={item.freeSubQty} p={item.freePcsQty} total={item.freeQty} item={item} />
-                        ) : '-'}
+                        <QtyLine cls="text-brand-700" {...getAdjTotalQty(item)} item={item} />
                     </td>
                     <td className={`${td} text-right text-amber-700 print:hidden`}>
                         <PriceStack item={item} type="cost" />
@@ -625,6 +650,30 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
     const num = (v) => Number(v) || 0;
     const amt = (v) => num(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
+    const getPrintPpu = (item) =>
+        num(item.pcsPerUnit) ||
+        (num(item.unitQty) > 0
+            ? (num(item.totalPcs ?? item.totalQty) - num(item.pcsQty) - num(item.subQty) * num(item.pcsPerSub)) / num(item.unitQty)
+            : 0);
+
+    // boro unit er rate dekhabe; choto unit er rate alada kore bodlano thakle sheta o dekhabe
+    const printPrice = (item, qUnit, qSub, qPcs) => {
+        const levels = [
+            [qUnit, item.sellPriceUnit, item.unit || 'Unit', getPrintPpu(item)],
+            item.parentMode && [qSub, item.sellPriceSub, item.subUnit || 'Sub', num(item.pcsPerSub)],
+            [qPcs, item.sellPricePcs, 'pcs', 1],
+        ].filter((x) => x && num(x[0]) > 0 && num(x[1]) > 0);
+        const rates = [];
+        let base = null;
+        levels.forEach(([, price, label, size]) => {
+            const expected = base && base.size > 0 ? (base.price / base.size) * size : null;
+            if (expected !== null && Math.abs(expected - num(price)) <= 0.0051) return;
+            base = { price: num(price), size };
+            rates.push(`${amt(price)} (${String(label).toLowerCase()})`);
+        });
+        return rates.length ? rates.join('\n') : '-';
+    };
+
     const mainPrintRows = (selectedOrder.items || []).map((item) => {
         const r = rowCalc(item);
         const lines = [];
@@ -635,33 +684,33 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
         if (num(r.fTotal) > 0) {
             lines.push(`Free: ${qtyText(r.fUnit, r.fSub, r.fPcs, item.unit, item.subUnit, item.parentMode)}`);
         }
-        // je quantity te dhora hoyeche shudhu shei rate dekhabe
-        const rates = [
-            [r.qUnit, item.sellPriceUnit, item.unit || 'Unit'],
-            item.parentMode && [r.qSub, item.sellPriceSub, item.subUnit || 'Sub'],
-            [r.qPcs, item.sellPricePcs, 'pcs'],
-        ]
-            .filter((x) => x && num(x[0]) > 0 && num(x[1]) > 0)
-            .map(([, price, label]) => `(${amt(price)}/${label})`);
-        const gross = num(r.unitTotal) + num(r.subUnitTotal) + num(r.pcsTotal);
+        const c = getCombinedQty(item);
         return {
             product: item.productName,
             company: item.company || '-',
             qty: lines.join('\n'),
-            totalPcs: getCombinedQty(item).total,
-            price: rates.length ? [amt(gross), ...rates].join('\n') : '-',
-            discount: r.discAmt > 0 ? `${amt(r.discAmt)}\n(${amt(r.discPct)}%)` : '-',
+            totalQty: qtyText(c.u, c.s, c.p, item.unit, item.subUnit, item.parentMode),
+            totalPcs: c.total,
+            price: printPrice(item, r.qUnit, r.qSub, r.qPcs),
+            discount: r.discAmt > 0 ? amt(r.discAmt) : '-',
             discAmt: r.discAmt,
             total: amt(r.rowSubtotal),
         };
     });
 
-    const freePrintRows = (selectedOrder.freeItems || []).map((item) => {
+    const freePrintRows = (selectedOrder.freeItems || []).map((item, i) => {
         const fr = getFreeItemRemaining(item);
         return {
-            product: `${item.productName}\n(Others Free)`,
+            printSection: i === 0 ? 'Others Free Products' : '',
+            product: item.productName,
             company: item.company || '-',
             qty: qtyText(
+                showRemaining ? fr.remUnit : item.unitQty,
+                showRemaining ? fr.remSub : item.subQty,
+                showRemaining ? fr.remPcs : item.pcsQty,
+                item.unit, item.subUnit, item.parentMode
+            ),
+            totalQty: qtyText(
                 showRemaining ? fr.remUnit : item.unitQty,
                 showRemaining ? fr.remSub : item.subQty,
                 showRemaining ? fr.remPcs : item.pcsQty,
@@ -673,6 +722,40 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
             total: '-',
         };
     });
+
+    // Damage / Return product (Cost Price print hobe na)
+    const adjPrintRows = (list, title) =>
+        (list || []).map((item, i) => {
+            const hasFree = num(item.freeQty) > 0;
+            const lines = [];
+            if (num(item.totalQty) > 0 || !hasFree) {
+                const text = qtyText(item.unitQty, item.subQty, item.pcsQty, item.unit, item.subUnit, item.parentMode);
+                lines.push(hasFree ? `Main: ${text}` : text);
+            }
+            if (hasFree) {
+                lines.push(`Free: ${qtyText(item.freeUnitQty, item.freeSubQty, item.freePcsQty, item.unit, item.subUnit, item.parentMode)}`);
+            }
+            const total = num(item.totalQty) + num(item.freeQty);
+            const [u, s, p] = splitQty(total, getPrintPpu(item), num(item.pcsPerSub), item.parentMode === true);
+            return {
+                printSection: i === 0 ? title : '',
+                product: item.productName,
+                company: item.company || '-',
+                qty: lines.join('\n'),
+                totalQty: qtyText(u, s, p, item.unit, item.subUnit, item.parentMode),
+                totalPcs: total,
+                price: printPrice(item, item.unitQty, item.subQty, item.pcsQty),
+                discount: '-',
+                total: amt(getSellTotal(item)),
+            };
+        });
+
+    const allPrintRows = [
+        ...mainPrintRows,
+        ...freePrintRows,
+        ...adjPrintRows(selectedOrder.damageItems, Number(selectedOrder.damageAdjustmentAmount) > 0 ? 'Damage Products (Adjusted)' : 'Damage Products'),
+        ...adjPrintRows(selectedOrder.returnItems, Number(selectedOrder.returnAdjustmentAmount) > 0 ? 'Return Products (Adjusted)' : 'Return Products'),
+    ];
 
     const overallShown = totals
         ? num(totals.overallAmt)
@@ -706,7 +789,7 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
     const prevShown = Math.round((storedPrev + (addPrev ? prevBal : 0)) * 100) / 100;
 
     const otherLines = [
-        num(shownPwd) > 0 && ['Product Wise Discount:', `(${amt(shownPwdPct)}%) - ${amt(shownPwd)}`],
+        num(shownPwd) > 0 && ['Product Wise Discount:', `- ${amt(shownPwd)}`],
         num(selectedOrder.overallDiscount) > 0 && ['Overall Discount:', `- ${amt(overallShown)}`],
         num(adj?.amount) > 0 && [`${adj.text || 'Adjustment'}:`, `${adj.type === '-' ? '-' : '+'} ${amt(adj.amount)}`],
         num(selectedOrder.damageAdjustmentAmount) > 0 && ['Damage Products Amount:', `- ${amt(selectedOrder.damageAdjustmentAmount)}`],
@@ -739,7 +822,7 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
     if (printId) {
         return (
             <SendPrintData
-                data={{ rows: [...mainPrintRows, ...freePrintRows], options: { info: printInfo, totals: printTotals } }}
+                data={{ rows: allPrintRows, options: { info: printInfo, totals: printTotals } }}
                 onSend={onPrintData}
             />
         );
@@ -772,7 +855,7 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
                     <PrintButton
                         page="salesInvoice"
                         disabled={showPrev && customerNet === null}
-                        rows={[...mainPrintRows, ...freePrintRows]}
+                        rows={allPrintRows}
                         options={{ info: printInfo, totals: printTotals }}
                     />
                 </div>
@@ -1019,6 +1102,7 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
                     <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                         <SectionHeading id="damage-section" tone="red">
                             <AlertTriangle className="w-3.5 h-3.5" /> Damage Products
+                            {Number(selectedOrder.damageAdjustmentAmount) > 0 && <span className="text-emerald-600">(Adjusted)</span>}
                         </SectionHeading>
                         <SellItemCards items={selectedOrder.damageItems} />
                         <SellItemTable items={selectedOrder.damageItems} tone="red" divide="divide-red-100" hover="hover:bg-red-50/40" />
@@ -1030,6 +1114,7 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
                     <div className="order-2 bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-5 print:border-none print:p-0">
                         <SectionHeading id="return-products-section" tone="violet">
                             <Undo2 className="w-3.5 h-3.5" /> Return Products
+                            {Number(selectedOrder.returnAdjustmentAmount) > 0 && <span className="text-emerald-600">(Adjusted)</span>}
                         </SectionHeading>
                         <SellItemCards items={selectedOrder.returnItems} />
                         <SellItemTable items={selectedOrder.returnItems} tone="violet" divide="divide-violet-100" hover="hover:bg-violet-50/40" />

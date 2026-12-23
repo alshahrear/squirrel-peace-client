@@ -1862,7 +1862,7 @@ const PRINT_PAGES = {
             { label: 'Company', grow: true, value: (r) => r.company },
             { label: 'Qty', align: 'center', value: (r) => r.qty },
             { label: 'Total\nPcs', type: 'count', align: 'center', value: (r) => fmt(r.totalPcs) },
-            { label: 'Price', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => r.price },
+            { label: 'Price', align: 'right', nowrap: true, smallUnit: true, padLeft: 2, padRight: 1, value: (r) => r.price },
             {
                 label: 'Discount',
                 align: 'right',
@@ -1959,7 +1959,8 @@ const buildHtml = (config, rows, profile, printDate, columns, opts = {}) => {
     const cls = (c) => `${c.align || 'left'}${c.nowrap ? ' nowrap' : ''}`;
     const cell = (c, text) => {
         const value = c.align === 'center' ? keepQty(String(text ?? '')) : text;
-        const html = esc(value).replace(/\n/g, '<br>');
+        let html = esc(value).replace(/\n/g, '<br>');
+        if (c.smallUnit) html = html.replace(/\(([^()]*)\)/g, '<span style="font-size:10px">($1)</span>');
         if (c.nowrap) return html;
         const max = c.max || (c.align === 'center' ? '34mm' : '31mm');
         const left = (c.align || 'left') === 'left' ? ';margin:0' : '';
@@ -1991,7 +1992,7 @@ const buildHtml = (config, rows, profile, printDate, columns, opts = {}) => {
     const body = rows
         .map(
             (r, i) =>
-                `<tr>${cols.map((c) => `<td class="${cls(c)}"${sty(c)}>${cell(c, c.value(r, i, opts))}</td>`).join('')}</tr>`
+                `${r.printSection ? `<tr><td colspan="${cols.length}" style="height:7mm;padding:0;border-left:none;border-right:none"></td></tr><tr style="break-after:avoid;page-break-after:avoid"><td colspan="${cols.length}" class="left" style="font-weight:800">${esc(r.printSection)}</td></tr>` : ''}<tr>${cols.map((c) => `<td class="${cls(c)}"${sty(c)}>${cell(c, c.value(r, i, opts))}</td>`).join('')}</tr>`
         )
         .join('');
 
