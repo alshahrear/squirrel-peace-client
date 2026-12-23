@@ -833,11 +833,11 @@ const SalesDetails = ({ printOrder, mergedOrder, withPrevDue, onPrintData }) => 
             <div className="mb-3 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 print:hidden">
                 <button
                     type="button"
-                    onClick={() => navigate(mergedOrder ? -1 : '/wholesale')}
+                    onClick={() => navigate(-1)}
                     className="shrink-0 inline-flex items-center gap-1 sm:gap-2 h-10 px-2.5 sm:px-4 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                     <ArrowLeft className="w-4 h-4 shrink-0" />
-                    <span>Back{!mergedOrder && <span className="hidden sm:inline"> to Wholesale</span>}</span>
+                    <span>Back</span>
                 </button>
                 <button
                     type="button"

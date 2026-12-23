@@ -186,6 +186,7 @@ const REPORT_KEYS = PERMISSION_GROUPS.find((g) => g.key === "report").modules.ma
 
 // Detail / View পেজ: নিচের যেকোনো module এর View থাকলেই খুলবে (এগুলোতে শুধু দেখা যায়)
 const DETAIL_VIEW = [
+  { paths: ["/sales-details"], modules: ["dashboard"] },
   {
     paths: ["/sales-details", "/sales-return-view", "/sales-bulk-return-view", "/damage-details"],
     modules: [
