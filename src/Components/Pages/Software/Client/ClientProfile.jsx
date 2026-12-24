@@ -34,7 +34,7 @@ import {
 } from "react-icons/fa";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
 import { readLogoFile, readAvatarFile } from "../../../../hooks/logoImage";
-
+import { enablePush } from "../../../../hooks/push";
 
 const InfoCard = ({ icon, label, children, iconBg = "bg-brand-50 text-brand-600" }) => (
   <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 flex items-center gap-3 transition hover:border-brand-200">
@@ -831,6 +831,14 @@ const ClientProfile = () => {
             Log Out
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => enablePush().then(() => toast.success("Phone notification চালু হয়েছে!")).catch((e) => toast.error(e.message))}
+          className="min-h-[46px] rounded-2xl bg-brand-600 text-white text-sm font-bold cursor-pointer"
+        >
+          🔔 এই ফোনে Notification চালু করুন
+        </button>
 
         {/* Business Logo (dealer only) */}
         {!profile.isStaff && (

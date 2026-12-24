@@ -1,0 +1,15 @@
+const API = "http://localhost:5000";
+
+export const enablePush = async () => {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("এই browser এ support নেই");
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("Notification permission দেওয়া হয়নি");
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("clientToken")}` };
+  const { key } = await (await fetch(`${API}/client/push/key`, { headers })).json();
+  await navigator.serviceWorker.register("/push-sw.js");
+  const reg = await navigator.serviceWorker.ready;
+  const subscription =
+    (await reg.pushManager.getSubscription()) ||
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+  const res = await fetch(`${API}/client/push/subscribe`, { method: "POST", headers, body: JSON.stringify({ subscription }) });
+  if (!res.ok) throw new Error("চালু করা যায়নি");
+};

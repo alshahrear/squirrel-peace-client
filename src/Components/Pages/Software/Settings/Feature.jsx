@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import useCan from '../../../../hooks/useCan';
+import { useClientAuth } from '../../../../hooks/ClientAuthContext';
+
 
 const API_BASE = 'http://localhost:5000';
 
@@ -46,6 +48,19 @@ const GROUPS = [
         description:
             'ON করলে Navbar এ Save Draft toggle দেখাবে। Toggle ON থাকলে ফর্মে দেওয়া ডেটা অন্য পেজে গেলে বা সফটওয়্যার বন্ধ করলেও ৩ ঘণ্টা পর্যন্ত সেভ থাকবে।',
         items: [{ key: 'saveDraft', title: 'Save Draft', description: '' }],
+    },
+    {
+        title: 'Notification',
+        description: 'কোন notification আসবে তা এখান থেকে ঠিক করুন।',
+        dealerOnly: true,
+        items: [
+            {
+                key: 'orderNotification',
+                title: 'Order Create Notification',
+                description: 'ON থাকলে SR বা অন্য কোনো user order কাটলে আপনার কাছে notification আসবে।',
+                defaultOn: true,
+            },
+        ],
     },
 ];
 
@@ -93,6 +108,7 @@ const ToggleRow = ({ item, isOn, isSaving, onToggle }) => (
 
 const Feature = () => {
     const { canEdit } = useCan('features');
+    const { clientUser } = useClientAuth();
     const [features, setFeatures] = useState({});
     const [loading, setLoading] = useState(true);
     const [savingKey, setSavingKey] = useState(null);
@@ -115,7 +131,8 @@ const Feature = () => {
             toast.error('আপনার Edit করার অনুমতি নেই!');
             return;
         }
-        const newValue = !features[key];
+        const item = GROUPS.flatMap((g) => g.items).find((i) => i.key === key);
+        const newValue = item?.defaultOn ? features[key] === false : !features[key];
         setSavingKey(key);
 
         // আগে UI তে বদলে দেওয়া (Optimistic)
@@ -165,7 +182,7 @@ const Feature = () => {
                         ))}
                     </div>
                 ) : (
-                    GROUPS.map((group) => (
+                    GROUPS.filter((g) => !(g.dealerOnly && clientUser?.isStaff)).map((group) => (
                         <div
                             key={group.title}
                             className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 transition-shadow hover:shadow-lg"
@@ -178,7 +195,7 @@ const Feature = () => {
                                     <ToggleRow
                                         key={item.key}
                                         item={item}
-                                        isOn={features[item.key] === true}
+                                        isOn={item.defaultOn ? features[item.key] !== false : features[item.key] === true}
                                         isSaving={savingKey === item.key}
                                         onToggle={handleToggle}
                                     />

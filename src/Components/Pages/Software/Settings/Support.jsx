@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
     FaArrowLeft,
@@ -374,7 +374,7 @@ const Support = () => {
     const [viewMsg, setViewMsg] = useState(null);
     const [viewReply, setViewReply] = useState(null);
     const [meetLink, setMeetLink] = useState("");
-    const [meetAt, setMeetAt] = useState(0);
+    const [meetList, setMeetList] = useState([]);
     const [meetShake, setMeetShake] = useState(false);
 
     // ===== Reply Notification =====
@@ -387,20 +387,29 @@ const Support = () => {
     const [notifSince, setNotifSince] = useState(0);
     const [lastSeen, setLastSeen] = useState(() => {
         try {
-            const v = localStorage.getItem("supportReplySeen");
-            return v ? Number(v) : Date.now();
+            return Number(localStorage.getItem("supportReplySeen")) || 0;
         } catch (e) {
-            return Date.now();
+            return 0;
         }
     });
 
-    const replyTs = (h) => new Date(h.reply?.editedAt || h.reply?.repliedAt).getTime() || 0;
-    const notifList = history.filter((h) => h.reply).sort((a, b) => replyTs(b) - replyTs(a));
+    useEffect(() => {
+        const onSeen = () => {
+            try {
+                setLastSeen(Number(localStorage.getItem("supportReplySeen")) || 0);
+            } catch (e) { }
+        };
+        window.addEventListener("notif-seen", onSeen);
+        return () => window.removeEventListener("notif-seen", onSeen);
+    }, []);
+
+    const replyTs = (h) => new Date(h.isMeet ? h.createdAt : h.reply?.editedAt || h.reply?.repliedAt).getTime() || 0;
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const notifList = [...history.filter((h) => h.reply), ...meetList.map((m) => ({ ...m, isMeet: true }))]
+        .filter((h) => replyTs(h) >= weekAgo)
+        .sort((a, b) => replyTs(b) - replyTs(a));
     void notifSince;
-    const hasMeetNotif = !!(meetLink && meetLink.trim());
-    const meetAtTs = new Date(meetAt).getTime() || 0;
-    const meetNewInModal = hasMeetNotif && meetAtTs > notifSince;
-    const newCount = notifList.filter((h) => replyTs(h) > lastSeen).length + (hasMeetNotif && meetAtTs > lastSeen ? 1 : 0);
+    const newCount = notifList.filter((h) => replyTs(h) > lastSeen).length;
     const notifTotalPages = Math.ceil(notifList.length / NOTIF_PER_PAGE) || 1;
     const notifSafePage = Math.min(notifPage, notifTotalPages);
     const notifItems = notifList.slice((notifSafePage - 1) * NOTIF_PER_PAGE, notifSafePage * NOTIF_PER_PAGE);
@@ -415,6 +424,7 @@ const Support = () => {
             localStorage.setItem("supportReplySeen", String(now));
         } catch (e) { }
         setLastSeen(now);
+        window.dispatchEvent(new Event("notif-seen"));
     };
     const closeNotif = () => {
         setNotifShow(false);
@@ -581,7 +591,7 @@ const Support = () => {
         try {
             const res = await axiosClient.get("/meet/my");
             setMeetLink(res.data?.active ? res.data.link || "" : "");
-            setMeetAt(res.data?.active ? res.data.createdAt || 0 : 0);
+            setMeetList(Array.isArray(res.data?.history) ? res.data.history : []);
         } catch (e) {
             setMeetLink("");
         }
@@ -682,6 +692,29 @@ const Support = () => {
         }
     };
 
+    // Navbar এর notification থেকে আসলে সেই item খুলবে
+    const location = useLocation();
+    const navRetryRef = useRef(null);
+    useEffect(() => {
+        const target = location.state?.notif;
+        if (!target || historyLoading) return;
+        const done = () => navigate(location.pathname, { replace: true, state: null });
+        const item = target.type === "reply" ? history.find((x) => x._id === target.id) : null;
+        if (item) {
+            openNotifItem(item);
+            done();
+        } else if (target.type === "meet" && (meetActive || meetList.length > 0)) {
+            openMeetNotif();
+            done();
+        } else if (navRetryRef.current !== location.key) {
+            navRetryRef.current = location.key;
+            fetchHistory(true);
+            fetchMeet();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.state, historyLoading, history, meetActive, meetList]);
+
+
     const handleMeet = () => {
         if (!meetActive) return;
         window.open(meetLink, "_blank", "noopener,noreferrer");
@@ -725,7 +758,7 @@ const Support = () => {
                             <FaBell size={17} />
                             {newCount > 0 && (
                                 <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
-                                    {newCount > 99 ? "99+" : newCount}
+                                    {newCount > 9 ? "9+" : newCount}
                                 </span>
                             )}
                         </button>
@@ -1196,7 +1229,7 @@ const Support = () => {
                         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                             <div>
                                 <h3 className="text-base font-bold flex items-center gap-2"><FaBell size={14} /> Notifications</h3>
-                                <p className="text-xs text-white/80 mt-0.5">{notifList.length + (hasMeetNotif ? 1 : 0)} notifications</p>
+                                <p className="text-xs text-white/80 mt-0.5">{notifList.length} notifications</p>
                             </div>
                             <button
                                 type="button"
@@ -1209,25 +1242,21 @@ const Support = () => {
                         </div>
 
                         <div key={notifSafePage} className="flex-1 min-h-0 max-h-[70vh] overflow-y-auto overscroll-contain">
-                            {notifList.length === 0 && !hasMeetNotif ? (
+                            {notifList.length === 0 ? (
                                 <div className="py-14 text-center text-sm text-slate-400">No notifications</div>
                             ) : (
                                 <>
                                     {/* Mobile */}
                                     <div className="md:hidden p-3 space-y-2">
-                                        {hasMeetNotif && (
-                                            <div className={`rounded-2xl border p-3 ${meetNewInModal ? "bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200" : "bg-white border-slate-200"}`}>
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div className="min-w-0">
-                                                        <p className="font-bold text-sm text-slate-800 flex items-center gap-1.5">
-                                                            {fmtDate(meetAt)}
-                                                            {meetNewInModal && (
-                                                                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
-                                                            )}
-                                                        </p>
-                                                        <p className="text-[10px] text-slate-400">{fmtTime(meetAt)}</p>
-                                                    </div>
-                                                </div>
+                                        {notifItems.map((h) => h.isMeet ? (
+                                            <div key={h._id} className={`rounded-2xl border p-3 ${replyTs(h) > notifSince ? "bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200" : "bg-white border-slate-200"}`}>
+                                                <p className="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                                                    {fmtDate(h.createdAt)}
+                                                    {replyTs(h) > notifSince && (
+                                                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
+                                                    )}
+                                                </p>
+                                                <p className="text-[10px] text-slate-400">{fmtTime(h.createdAt)}</p>
                                                 <div className="mt-2 flex items-center justify-between gap-2">
                                                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-xs font-semibold">
                                                         <FaVideo size={9} /> Meet
@@ -1241,8 +1270,7 @@ const Support = () => {
                                                     </button>
                                                 </div>
                                             </div>
-                                        )}
-                                        {notifItems.map((h) => (
+                                        ) : (
                                             <div key={h._id} className={`rounded-2xl border p-3 ${replyTs(h) > notifSince ? "bg-amber-50 border-amber-300 border-l-4 border-l-amber-500 ring-1 ring-amber-200" : "bg-white border-slate-200"}`}>
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div className="min-w-0">
@@ -1291,16 +1319,16 @@ const Support = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-                                            {hasMeetNotif && (
-                                                <tr className={`transition-colors ${meetNewInModal ? "bg-amber-100/70 hover:bg-amber-100 shadow-[inset_4px_0_0_0_#f59e0b]" : "hover:bg-slate-50/70"}`}>
+                                            {notifItems.map((h) => h.isMeet ? (
+                                                <tr key={h._id} className={`transition-colors ${replyTs(h) > notifSince ? "bg-amber-100/70 hover:bg-amber-100 shadow-[inset_4px_0_0_0_#f59e0b]" : "hover:bg-slate-50/70"}`}>
                                                     <td className="py-2.5 px-3 whitespace-nowrap">
                                                         <p className="font-semibold text-slate-800 flex items-center gap-1.5">
-                                                            {fmtDate(meetAt)}
-                                                            {meetNewInModal && (
+                                                            {fmtDate(h.createdAt)}
+                                                            {replyTs(h) > notifSince && (
                                                                 <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">New</span>
                                                             )}
                                                         </p>
-                                                        <p className="text-xs text-slate-400">{fmtTime(meetAt)}</p>
+                                                        <p className="text-xs text-slate-400">{fmtTime(h.createdAt)}</p>
                                                     </td>
                                                     <td className="py-2.5 px-3"></td>
                                                     <td className="py-2.5 px-3"></td>
@@ -1319,8 +1347,7 @@ const Support = () => {
                                                         </button>
                                                     </td>
                                                 </tr>
-                                            )}
-                                            {notifItems.map((h) => (
+                                            ) : (
                                                 <tr key={h._id} className={`transition-colors ${replyTs(h) > notifSince ? "bg-amber-100/70 hover:bg-amber-100 shadow-[inset_4px_0_0_0_#f59e0b]" : "hover:bg-slate-50/70"}`}>
                                                     <td className="py-2.5 px-3 whitespace-nowrap">
                                                         <p className="font-semibold text-slate-800 flex items-center gap-1.5">

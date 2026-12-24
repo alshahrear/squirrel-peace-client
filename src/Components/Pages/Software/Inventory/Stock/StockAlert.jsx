@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FaFilter, FaRedo, FaBell } from 'react-icons/fa';
+import { useLocation } from 'react-router-dom';
 import { ComboBox, PopStyle } from '../../Product/ProductUi';
 import { fmt, labelCls, Pill, Pager, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
@@ -177,6 +178,15 @@ const StockAlert = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 30;
     const [showFilters, setShowFilters] = useState(false);
+    const location = useLocation();
+
+    useEffect(() => {
+        const n = location.state?.notif;
+        if (n?.type !== 'stock') return;
+        setFilters({ product: n.productName, company: n.company, companyContact: '' });
+        setTab('all');
+        setCurrentPage(1);
+    }, [location.state]);
 
     const loadAll = useCallback(async () => {
         try {

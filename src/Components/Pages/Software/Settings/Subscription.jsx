@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import {
@@ -459,6 +459,7 @@ const Subscription = () => {
                         id: x.invoiceNo || "N/A",
                         date: x.createdAt,
                         approvedAt: x.approvedAt || x.createdAt,
+                        rejectedAt: x.rejectedAt || x.createdAt,
                         plan: x.planName,
                         months: x.monthCount,
                         amount: x.amount,
@@ -659,6 +660,19 @@ const Subscription = () => {
         }
     });
 
+    useEffect(() => {
+        const onSeen = () => {
+            try {
+                const v = JSON.parse(localStorage.getItem("subscriptionNotifSeen") || "[]");
+                if (Array.isArray(v)) setSeenKeys(v);
+            } catch {
+                // storage বন্ধ থাকলে কিছু করার নেই
+            }
+        };
+        window.addEventListener("notif-seen", onSeen);
+        return () => window.removeEventListener("notif-seen", onSeen);
+    }, []);
+
     const DAY = 86400000;
     const todayStr = new Date(nowTs + 6 * 3600000).toISOString().slice(0, 10); // Dhaka date
     const todayStart = Date.parse(`${todayStr}T00:00:00+06:00`);
@@ -698,6 +712,21 @@ const Subscription = () => {
                 });
             }
         }
+    }
+
+    // প্যাকেজের মেয়াদ বাড়ানো হয়েছে
+    const ext = clientInfo?.planExtend;
+    const extAt = new Date(ext?.at || 0).getTime();
+    if (ext?.to && extAt) {
+        notifications.push({
+            key: `extend-${clientInfo._id}-${ext.to}-${extAt}`,
+            type: "extend",
+            target: "plan",
+            at: extAt,
+            showTime: true,
+            title: "আপনার প্যাকেজের মেয়াদ বাড়ানো হয়েছে ✅",
+            message: `স্যার, আপনার ${PLANS.find((p) => p.id === ext.planId)?.name || ""} প্যাকেজের মেয়াদ ${fmtDay(ext.from)} থেকে বাড়িয়ে ${fmtDay(ext.to)} করা হয়েছে।`,
+        });
     }
 
     // অফার
@@ -745,9 +774,25 @@ const Subscription = () => {
         });
     });
 
+    // পেমেন্ট রিজেক্ট
+    history.forEach((h) => {
+        const at = new Date(h.rejectedAt).getTime();
+        if (!h.rejected || !at) return;
+        notifications.push({
+            key: `reject-${h._id}`,
+            type: "rejected",
+            target: `pay-${h._id}`,
+            payId: h._id,
+            at,
+            showTime: true,
+            title: "পেমেন্ট রিজেক্ট হয়েছে ❌",
+            message: `স্যার, আপনার ${h.plan} প্যাকেজের (${h.months} মাস) ${fmtMoney(h.amount)} পেমেন্টটি রিজেক্ট হয়েছে। সঠিক তথ্য দিয়ে আবার চেষ্টা করুন অথবা সাপোর্টে যোগাযোগ করুন।`,
+        });
+    });
+
     // শুধু শেষ ৩০ দিনের নোটিফিকেশন
     const NOTIF_PER_PAGE = 10;
-    const notifList = notifications.filter((n) => n.at >= todayStart - 30 * DAY).sort((a, b) => b.at - a.at);
+    const notifList = notifications.filter((n) => n.at >= todayStart - 7 * DAY).sort((a, b) => b.at - a.at);
     const notifTotalPages = Math.ceil(notifList.length / NOTIF_PER_PAGE) || 1;
     const notifSafePage = Math.min(notifPage, notifTotalPages);
     const notifItems = notifList.slice((notifSafePage - 1) * NOTIF_PER_PAGE, notifSafePage * NOTIF_PER_PAGE);
@@ -764,6 +809,7 @@ const Subscription = () => {
         } catch {
             // storage বন্ধ থাকলে কিছু করার নেই
         }
+        window.dispatchEvent(new Event("notif-seen"));
         setNotifOpen(true);
         setTimeout(() => setNotifShow(true), 10);
     };
@@ -774,7 +820,7 @@ const Subscription = () => {
     };
 
     const openNotifItem = (n) => {
-        if (n.type === "payment") {
+        if (n.payId) {
             const idx = history.findIndex((x) => x._id === n.payId);
             if (idx >= 0) setHistoryPage(Math.floor(idx / HISTORY_PER_PAGE) + 1);
         }
@@ -795,11 +841,32 @@ const Subscription = () => {
         };
     }, [highlight]);
 
+    // Navbar এর notification থেকে আসলে সেই জায়গা দেখাবে
+    const location = useLocation();
+    useEffect(() => {
+        const t = location.state?.notif;
+        if (t?.type !== "subscription") return;
+        if (t.payId) {
+            const idx = history.findIndex((x) => x._id === t.payId);
+            if (idx < 0) return;
+            setHistoryPage(Math.floor(idx / HISTORY_PER_PAGE) + 1);
+        } else if (t.target === "plan") {
+            if (!clientInfo) return;
+        } else if (!offers.some((o) => `offer-${o._id}` === t.target)) {
+            return;
+        }
+        setHighlight({ key: t.target, at: Date.now() });
+        navigate(location.pathname, { replace: true, state: null });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.state, history, offers, clientInfo]);
+
     const NOTIF_STYLE = {
         plan: { icon: <FaCalendarCheck size={16} />, color: "bg-rose-50 text-rose-600" },
+        extend: { icon: <FaCalendarCheck size={16} />, color: "bg-emerald-50 text-emerald-600" },
         offer: { icon: <FaGift size={16} />, color: "bg-brand-50 text-brand-600" },
         offerEnd: { icon: <FaGift size={16} />, color: "bg-amber-50 text-amber-600" },
         payment: { icon: <FaCheckCircle size={16} />, color: "bg-emerald-50 text-emerald-600" },
+        rejected: { icon: <FaTimes size={16} />, color: "bg-rose-50 text-rose-600" },
     };
 
     const { daysLeft, totalDays, percent } = useMemo(() => {
@@ -1111,7 +1178,7 @@ const Subscription = () => {
                             <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-brand-600 text-white">
                                 <div>
                                     <h3 className="bn-font text-base font-bold flex items-center gap-2"><FaBell size={14} /> নোটিফিকেশন</h3>
-                                    <p className="bn-font text-xs text-white/80 mt-0.5">শেষ ৩০ দিনে মোট {notifList.length}টি নোটিফিকেশন</p>
+                                    <p className="bn-font text-xs text-white/80 mt-0.5">শেষ ৭ দিনে মোট {notifList.length}টি নোটিফিকেশন</p>
                                 </div>
                                 <button
                                     type="button"
@@ -1241,7 +1308,7 @@ const Subscription = () => {
                         <FaBell size={17} />
                         {unreadCount > 0 && (
                             <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white">
-                                {unreadCount > 99 ? "99+" : unreadCount}
+                                {unreadCount > 9 ? "9+" : unreadCount}
                             </span>
                         )}
                     </button>

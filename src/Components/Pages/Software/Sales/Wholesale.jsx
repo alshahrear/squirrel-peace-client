@@ -437,6 +437,36 @@ const Wholesale = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.pathname]);
 
+    // notification theke asha order highlight
+    const [highlightId, setHighlightId] = useState(null);
+
+    useEffect(() => {
+        const qid = new URLSearchParams(location.search).get('order');
+        const n = qid ? { type: 'order', id: qid } : location.state?.notif;
+        if (n?.type !== 'order') return;
+        setFilters(EMPTY_FILTERS);
+        setExtraFilter([]);
+        setDirectOnly(false);
+        setHighlightId(String(n.id));
+        fetchOrders();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.key]);
+
+    useEffect(() => {
+        if (!highlightId || loading) return;
+        const idx = orders.findIndex((o) => String(o._id) === highlightId);
+        if (idx < 0) return;
+        setCurrentPage(Math.floor(idx / itemsPerPage) + 1);
+        const scroll = setTimeout(() => {
+            document.getElementById(`order-${highlightId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 200);
+        const clear = setTimeout(() => setHighlightId(null), 6000);
+        return () => {
+            clearTimeout(scroll);
+            clearTimeout(clear);
+        };
+    }, [highlightId, loading, orders]);
+
     const getCustomerName = (c) => c.businessName || c.name || '';
     const getPhoneByName = (name) =>
         customers.find((c) => getCustomerName(c).trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
@@ -1181,7 +1211,7 @@ const Wholesale = () => {
                                             const delivered = isDelivered(item);
                                             const phone = getPhoneOf(item);
                                             return (
-                                                <tr key={item._id || index} className={`align-middle ${sel ? 'bg-brand-50/60' : 'hover:bg-slate-50'}`}>
+                                                <tr key={item._id || index} id={`order-${item._id}`} className={`align-middle ${highlightId === String(item._id) ? 'bg-amber-100 outline outline-2 -outline-offset-2 outline-amber-400' : sel ? 'bg-brand-50/60' : 'hover:bg-slate-50'}`}>
                                                     <td className="text-center">
                                                         <input type="checkbox" checked={sel} onChange={() => handleSelectRow(item._id)} aria-label="Select row" className="w-3.5 h-3.5 accent-brand-600 cursor-pointer" />
                                                     </td>

@@ -11,6 +11,7 @@ import useAxiosClient from "../../../../hooks/useAxiosClient";
 import fav from "../../../../assets/squirrelpeacelogo.png";
 import Drawer from "./Drawer";
 import SearchMenu from "./SearchMenu";
+import NotificationBell from "./NotificationBell";
 import MobileBottomNav from "./MobileBottomNav";
 import { canAccessPath } from "../../../../hooks/permissionConfig";
 
@@ -574,6 +575,8 @@ const Navbar = () => {
                 <span className="sm:hidden">Order</span>
               </NavLink>
             )}
+
+            {clientUser && !onLoginPage && <NotificationBell />}
 
             {user && isAdmin && (
               <NavLink
