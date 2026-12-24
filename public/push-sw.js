@@ -4,6 +4,7 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(d.title || 'Bashay Bazar', {
       body: d.body || '',
       icon: '/bashaybazarlogo.png',
+      vibrate: [200, 100, 200],
       data: { url: d.url || '/' },
     })
   );
