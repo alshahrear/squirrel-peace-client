@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FaChevronLeft, FaChevronRight, FaTimes, FaBullseye, FaEdit } from 'react-icons/fa';
+import { FaChevronLeft, FaChevronRight, FaTimes, FaBullseye, FaEdit, FaFilter } from 'react-icons/fa';
 import { inputCls, labelCls, ComboField } from '../Purchase/PurchaseUi';
 import { Card } from '../Purchase/PurchaseFormUi';
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
@@ -38,7 +38,7 @@ const formatDateTime = (date = new Date()) => {
 const personName = (u) => u.name || u.userName || u.fullName || u.email || '';
 
 // ---------- Month & Year picker (all browsers, mobile friendly) ----------
-export const MonthField = ({ label, value, onChange, placeholder = 'Select month', clearable = false }) => {
+export const MonthField = ({ label, value, onChange, placeholder = 'Select month', clearable = false, iconOnly = false }) => {
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
     const nowYear = new Date().getFullYear();
@@ -65,7 +65,7 @@ export const MonthField = ({ label, value, onChange, placeholder = 'Select month
 
     return (
         <div className="relative" ref={ref}>
-            <span className={labelCls}>{label}</span>
+            {!iconOnly && <span className={labelCls}>{label}</span>}
             <div className="relative">
                 <button
                     type="button"
@@ -73,9 +73,13 @@ export const MonthField = ({ label, value, onChange, placeholder = 'Select month
                         setYear(selYear);
                         setOpen((o) => !o);
                     }}
-                    className={`${inputCls} h-[38px] text-left cursor-pointer pr-9 truncate whitespace-nowrap ${value ? 'text-slate-800' : 'text-slate-400'}`}
+                    aria-label="Filter by month"
+                    title={displayMonthYear(value)}
+                    className={iconOnly
+                        ? 'h-8 w-8 flex items-center justify-center rounded-lg bg-amber-500 text-white hover:bg-amber-600 cursor-pointer'
+                        : `${inputCls} h-[38px] text-left cursor-pointer pr-9 truncate whitespace-nowrap ${value ? 'text-slate-800' : 'text-slate-400'}`}
                 >
-                    {value ? displayMonthYear(value) : placeholder}
+                    {iconOnly ? <FaFilter size={12} /> : value ? displayMonthYear(value) : placeholder}
                 </button>
                 {clearable && value && (
                     <button
@@ -90,7 +94,7 @@ export const MonthField = ({ label, value, onChange, placeholder = 'Select month
             </div>
 
             {open && (
-                <div className="absolute z-40 right-0 sm:right-auto sm:left-0 mt-1 w-[260px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl border border-slate-200 shadow-xl p-3">
+                 <div className={`absolute z-40 right-0 ${iconOnly ? '' : 'sm:right-auto sm:left-0'} mt-1 w-[260px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl border border-slate-200 shadow-xl p-3`}>
                     <div className="flex items-center justify-between mb-3">
                         <button
                             type="button"

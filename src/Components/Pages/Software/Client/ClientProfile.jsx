@@ -777,29 +777,33 @@ const ClientProfile = () => {
             <InfoCard icon={<FaUser size={16} />} label="Full Name">
               {profile.name || <NA />}
             </InfoCard>
-            <InfoCard icon={<FaIdCard size={16} />} label="Client ID" iconBg="bg-violet-50 text-violet-600">
-              {profile.clientCode || <NA />}
-            </InfoCard>
+            {(!profile.isStaff || profile.clientCode) && (
+              <InfoCard icon={<FaIdCard size={16} />} label="Client ID" iconBg="bg-violet-50 text-violet-600">
+                {profile.clientCode || <NA />}
+              </InfoCard>
+            )}
             <InfoCard icon={<FaEnvelope size={16} />} label="Email" iconBg="bg-sky-50 text-sky-600">
               {profile.email || <NA />}
             </InfoCard>
             <InfoCard icon={<FaPhoneAlt size={16} />} label="Phone" iconBg="bg-emerald-50 text-emerald-600">
               {profile.phone || <NA />}
             </InfoCard>
-            <InfoCard icon={<FaWhatsapp size={18} />} label="WhatsApp" iconBg="bg-green-50 text-green-600">
-              {profile.whatsapp ? (
-                <a
-                  href={`https://wa.me/${profile.whatsapp}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-green-700"
-                >
-                  {profile.whatsapp}
-                </a>
-              ) : (
-                <NA />
-              )}
-            </InfoCard>
+            {(!profile.isStaff || profile.whatsapp) && (
+              <InfoCard icon={<FaWhatsapp size={18} />} label="WhatsApp" iconBg="bg-green-50 text-green-600">
+                {profile.whatsapp ? (
+                  <a
+                    href={`https://wa.me/${profile.whatsapp}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-green-700"
+                  >
+                    {profile.whatsapp}
+                  </a>
+                ) : (
+                  <NA />
+                )}
+              </InfoCard>
+            )}
             <InfoCard icon={<FaMapMarkerAlt size={16} />} label="Address" iconBg="bg-rose-50 text-rose-600">
               {profile.address || <NA />}
             </InfoCard>

@@ -251,7 +251,7 @@ const TodaySales = ({ sales, customers }) => {
     const userPhone = (s) => users.find((u) => String(u._id) === String(s.createdById || s.srId))?.phone || '';
 
     return (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden min-w-0">
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden min-w-0 lg:h-full lg:flex lg:flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-gradient-to-r from-brand-50 via-violet-50 to-emerald-50 border-b border-slate-200">
                 <h2 className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-800">
                     Today's Sales
@@ -285,11 +285,54 @@ const TodaySales = ({ sales, customers }) => {
             {list.length === 0 ? (
                 <p className="py-10 text-center text-sm text-slate-400">আজকে কোনো new order নেই।</p>
             ) : (
-                <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-center whitespace-nowrap">
-                        <thead>
+                <div className="overflow-x-auto sm:overflow-x-visible lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+                    <div className="hidden">
+                        {rows.map((s, i) => {
+                            const c = findCustomer(s);
+                            const phone = s.phone || c?.contactNumber || '';
+                            const address = s.shippingAddress || s.address || s.customerAddress || c?.address || '';
+                            return (
+                                <div key={s._id} className="rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] text-slate-500">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-bold text-slate-800 break-words">{start + i + 1}. {s.customer}</p>
+                                            {phone && <p>📞 {phone}</p>}
+                                        </div>
+                                        <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-sm font-extrabold">{money(billAmount(s))}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => navigate(`/sales-details/${s._id}`)}
+                                        className="mt-1 max-w-full break-all px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 font-bold cursor-pointer"
+                                    >
+                                        {s.invoiceNo || s.orderNo}
+                                    </button>
+                                    <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+                                        <div className="min-w-0 break-words">
+                                            <p className="text-[10px] font-bold uppercase text-slate-400">Address</p>
+                                            <p className="text-slate-600 line-clamp-2">{address || 'N/A'}</p>
+                                            {address.length > 40 && (
+                                                <button type="button" onClick={() => setAddressModal({ name: s.customer, address })} className="font-bold text-brand-700 cursor-pointer">
+                                                    আরও দেখুন
+                                                </button>
+                                            )}
+                                            {s.route && <p className="font-semibold text-sky-600">({s.route})</p>}
+                                        </div>
+                                        <div className="min-w-0 break-words text-right">
+                                            <p className="text-[10px] font-bold uppercase text-slate-400">Created</p>
+                                            <p className="text-slate-600">{s.createdBy || s.sr || 'N/A'}</p>
+                                            {s.createdBy && s.createdByRole && <p className="font-semibold text-violet-600">({s.createdByRole})</p>}
+                                            {userPhone(s) && <p>📞 {userPhone(s)}</p>}
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <table className="w-full text-[10.5px] leading-tight text-center whitespace-nowrap sm:whitespace-normal sm:break-words sm:table-fixed [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 sm:[&_th]:!px-1 sm:[&_td]:!px-1 sm:[&_th:nth-child(1)]:w-[7%] sm:[&_th:nth-child(2)]:w-[31%] sm:[&_th:nth-child(3)]:w-[22%] sm:[&_th:nth-child(4)]:w-[20%] sm:[&_th:nth-child(5)]:w-[20%] [&_td_div]:!text-[10px]">
+                        <thead className="sticky top-0 z-10">
                             <tr className="bg-gradient-to-r from-brand-600 to-violet-600 text-white uppercase tracking-wide">
-                                {['#', 'Customer', 'Invoice', 'Address', 'Created', 'Total Bill'].map((h) => (
+                                {['#', 'Customer', 'Address', 'Created', 'Total Bill'].map((h) => (
                                     <th key={h} className="px-3 py-2.5 font-bold">{h}</th>
                                 ))}
                             </tr>
@@ -305,12 +348,10 @@ const TodaySales = ({ sales, customers }) => {
                                         <td className="px-3 py-2">
                                             <div className="font-bold text-slate-800">{s.customer}</div>
                                             {phone && <div className="text-[11px] text-slate-400">📞 {phone}</div>}
-                                        </td>
-                                        <td className="px-3 py-2">
                                             <button
                                                 type="button"
                                                 onClick={() => navigate(`/sales-details/${s._id}`)}
-                                                className="px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 font-bold hover:underline cursor-pointer"
+                                                className="mt-0.5 max-w-full break-all px-1.5 py-0.5 rounded-md bg-brand-50 text-brand-700 font-bold hover:underline cursor-pointer"
                                             >
                                                 {s.invoiceNo || s.orderNo}
                                             </button>
@@ -339,7 +380,7 @@ const TodaySales = ({ sales, customers }) => {
                                             {userPhone(s) && <div className="text-[11px] text-slate-400">📞 {userPhone(s)}</div>}
                                         </td>
                                         <td className="px-3 py-2">
-                                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-extrabold">{money(billAmount(s))}</span>
+                                            <span className="inline-block max-w-full px-1 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-extrabold">{money(billAmount(s))}</span>
                                         </td>
                                     </tr>
                                 );
@@ -526,14 +567,18 @@ const MainDashboard = () => {
                     <StatCard icon={FaCoins} label={t.net >= 0 ? 'Net Profit' : 'Net Loss'} value={t.net} note={`আয় ${money(t.gain)}, খরচ ${money(t.loss)}`} rows={rows} field="profit" color={t.net >= 0 ? '#6366f1' : '#f43f5e'} />
                 </div>
 
-                <TrendChart rows={rows} />
-
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                     <AssetDonut current={current} />
-                    <DueChart customer={current.customer} company={current.company} />
+                    <div className="min-w-0 order-first lg:order-none lg:[&>div]:h-full">
+                        <DueChart customer={current.customer} company={current.company} />
+                    </div>
+                    <div className="min-w-0 lg:order-1 lg:h-[440px] lg:[&>div]:h-full lg:[&>div]:flex lg:[&>div]:flex-col lg:[&>div>div:last-child]:flex-1 lg:[&>div>div:last-child]:min-h-0">
+                        <TrendChart rows={rows} />
+                    </div>
+                    <div className="min-w-0 lg:order-2 lg:h-[440px]">
+                        <TodaySales sales={data.sales} customers={data.customer} />
+                    </div>
                 </div>
-
-                <TodaySales sales={data.sales} customers={data.customer} />
 
                 <button type="button" onClick={() => navigate(-1)} className="sm:hidden w-full h-10 rounded-full border border-slate-300 bg-white text-sm font-semibold text-slate-600">
                     Back

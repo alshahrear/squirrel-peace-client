@@ -67,20 +67,20 @@ export const StatCard = ({ icon: Icon, label, value, note, rows, field, color })
     const bars = rows.slice(-7).map((r) => Math.abs(r[field]));
     const max = Math.max(1, ...bars);
     return (
-        <div className={box}>
-            <div className="flex items-center gap-2">
-                <span className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center" style={{ color, background: `${color}1a` }}><Icon size={13} /></span>
-                <p className="text-xs font-semibold text-slate-500">{label}</p>
+        <div className={`${box} !p-2 sm:!p-4`}>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 rounded-full flex items-center justify-center" style={{ color, background: `${color}1a` }}><Icon size={11} /></span>
+                <p className="text-[11px] sm:text-xs font-semibold text-slate-500">{label}</p>
             </div>
-            <div className="mt-2 flex items-end justify-between gap-2">
-                <p className="text-lg xl:text-2xl font-extrabold text-slate-800 tabular-nums break-all"><CountUp value={value} /></p>
+            <div className="mt-1 sm:mt-2 flex items-end justify-between gap-2">
+                <p className="text-base sm:text-lg xl:text-2xl font-extrabold text-slate-800 tabular-nums break-all"><CountUp value={value} /></p>
                 <span className="hidden sm:flex h-8 items-end gap-1 shrink-0" aria-hidden="true">
                     {bars.map((v, i) => (
                         <span key={i} className="w-1 rounded-full" style={{ height: `${Math.max((v / max) * 100, 8)}%`, background: color, opacity: i === bars.length - 1 ? 1 : 0.3 }} />
                     ))}
                 </span>
             </div>
-            {note && <p className="mt-1 text-[11px] text-slate-400">{note}</p>}
+            {note && <p className="sm:mt-1 text-[10px] sm:text-[11px] leading-tight text-slate-400">{note}</p>}
         </div>
     );
 };
@@ -141,7 +141,7 @@ export const AssetDonut = ({ current }) => {
     return (
         <div className={box}>
             <h2 className="text-sm font-bold text-slate-800">টাকা ও Stock <span className="text-[11px] font-medium text-slate-400">(বর্তমান)</span></h2>
-            <div className="mt-2 flex flex-col sm:flex-row items-center gap-3">
+            <div className="mt-2 flex flex-col-reverse sm:flex-row items-center gap-3 lg:min-h-[220px]">
                 <div className="h-44 w-44 shrink-0">
                     <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
@@ -154,11 +154,11 @@ export const AssetDonut = ({ current }) => {
                 </div>
                 <div className="w-full grid grid-cols-2 gap-2">
                     {items.map((i) => (
-                        <div key={i.name} className="rounded-xl bg-slate-50 p-2 min-w-0">
-                            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                        <div key={i.name} className="rounded-xl bg-slate-50 p-2 lg:p-3 min-w-0">
+                            <p className="flex items-center gap-1.5 text-[11px] lg:text-xs font-semibold text-slate-500">
                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: i.color }} />{i.name}
                             </p>
-                            <p className="text-sm font-extrabold text-slate-800 tabular-nums break-all">{money(i.value)}</p>
+                            <p className="text-sm lg:text-lg font-extrabold text-slate-800 tabular-nums break-all">{money(i.value)}</p>
                         </div>
                     ))}
                 </div>
@@ -181,7 +181,7 @@ export const DueChart = ({ customer, company }) => {
                     <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Pay</span>
                 </div>
             </div>
-            <div className="mt-2 h-36">
+            <div className="mt-2 h-36 lg:h-24">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={6}>
                         <CartesianGrid vertical={false} stroke="#f1f5f9" />
@@ -194,14 +194,22 @@ export const DueChart = ({ customer, company }) => {
                 </ResponsiveContainer>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
-                {data.map((d) => (
-                    <div key={d.name} className="rounded-xl bg-slate-50 p-2 text-[11px] text-slate-500 min-w-0">
-                        <p className="font-bold text-slate-700">{d.name}</p>
-                        <p>Get: <b className="text-emerald-600">{money(d.get)}</b></p>
-                        <p>Pay: <b className="text-rose-600">{money(d.pay)}</b></p>
-                        <p>Net {d.get >= d.pay ? 'Get' : 'Pay'}: <b className="text-slate-800">{money(Math.abs(d.get - d.pay))}</b></p>
-                    </div>
-                ))}
+                {data.map((d) => {
+                    const isGet = d.get >= d.pay;
+                    return (
+                        <div key={d.name} className="rounded-xl border border-slate-200 bg-slate-50 p-2 min-w-0">
+                            <p className="text-xs font-bold text-slate-700">{d.name}</p>
+                            <div className="mt-0.5 flex flex-col lg:flex-row lg:justify-between gap-x-2 text-[11px] text-slate-500">
+                                <p className="flex flex-wrap justify-between gap-x-1">Get: <b className="text-emerald-600">{money(d.get)}</b></p>
+                                <p className="flex flex-wrap justify-between gap-x-1">Pay: <b className="text-rose-600">{money(d.pay)}</b></p>
+                            </div>
+                            <div className={`mt-1.5 flex flex-col sm:flex-row items-center justify-between gap-x-2 rounded-lg border px-2 py-1 ${isGet ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+                                <span className="text-[10px] font-bold uppercase">Net {isGet ? 'Get' : 'Pay'}</span>
+                                <span className="text-sm lg:text-base font-extrabold tabular-nums break-all">{money(Math.abs(d.get - d.pay))}</span>
+                            </div>
+                        </div>
+                    );
+                })}
             </div>
         </div>
     );
