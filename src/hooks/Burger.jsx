@@ -24,7 +24,15 @@ const Burger = () => {
 
             {/* Hidden Button (left bottom corner, invisible, 44px touch area for phones) */}
             <button
-                onClick={() => axiosPublic.post("/gate/step1").catch(() => { })}
+                onClick={() =>
+                    axiosPublic
+                        .post("/gate/step1")
+                        .then(() => {
+                            const isApp = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+                            if (isApp) navigate("/burger-sos");
+                        })
+                        .catch(() => { })
+                }
                 aria-label="hidden"
                 className="absolute left-0 bottom-0 w-11 h-11 p-0 border-0 bg-transparent outline-none cursor-default focus:outline-none"
             ></button>
