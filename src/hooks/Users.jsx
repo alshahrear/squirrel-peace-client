@@ -204,16 +204,23 @@ const Users = () => {
     }
   };
 
-  const RoleButton = ({ u }) =>
-    u.role === 'admin' ? (
-      <button
-        type="button"
-        onClick={() => handleRemoveAdmin(u)}
-        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-full border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 text-xs font-semibold transition"
-      >
-        <LuShieldOff className="text-base" /> Remove Admin
-      </button>
-    ) : (
+  const adminCount = users.filter((u) => u.role === 'admin').length;
+
+  const RoleButton = ({ u }) => {
+    if (u.role === 'admin') {
+      if (adminCount <= 1) return null;
+      return (
+        <button
+          type="button"
+          onClick={() => handleRemoveAdmin(u)}
+          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-full border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 text-xs font-semibold transition"
+        >
+          <LuShieldOff className="text-base" /> Remove Admin
+        </button>
+      );
+    }
+    if (adminCount >= 3) return null;
+    return (
       <button
         type="button"
         onClick={() => handleMakeAdmin(u)}
@@ -222,17 +229,19 @@ const Users = () => {
         <LuShieldCheck className="text-base" /> Make Admin
       </button>
     );
+  };
 
-  const DeleteButton = ({ u }) => (
-    <button
-      type="button"
-      aria-label={`Delete ${u.name}`}
-      onClick={() => handleDeleteUser(u._id, u.name, u.email, u.role)}
-      className="w-10 h-10 inline-flex items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition"
-    >
-      <LuTrash2 className="text-lg" />
-    </button>
-  );
+  const DeleteButton = ({ u }) =>
+    u.role === 'admin' ? null : (
+      <button
+        type="button"
+        aria-label={`Delete ${u.name}`}
+        onClick={() => handleDeleteUser(u._id, u.name, u.email, u.role)}
+        className="w-10 h-10 inline-flex items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition"
+      >
+        <LuTrash2 className="text-lg" />
+      </button>
+    );
 
   return (
     <div className="min-h-screen p-3 sm:p-5 md:p-8">
