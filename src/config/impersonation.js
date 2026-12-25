@@ -14,21 +14,18 @@ if (typeof window !== 'undefined' && window.sessionStorage.getItem('impTab') ===
     proto.removeItem = function (k) { return r.call(pick(this, k), k); };
 
     const mount = () => {
-        const bar = document.createElement('div');
-        bar.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483647;background:#b91c1c;color:#fff;padding:8px 12px;border-radius:12px;font:600 12px sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.3)';
-        const t = document.createElement('span');
-        t.textContent = 'Support mode: ' + (window.sessionStorage.getItem('impLabel') || '');
         const b = document.createElement('button');
-        b.textContent = 'Exit';
-        b.style.cssText = 'background:#fff;color:#b91c1c;border:0;border-radius:8px;padding:3px 10px;font-weight:700;cursor:pointer';
+        b.type = 'button';
+        b.title = 'Exit support mode';
+        b.setAttribute('aria-label', 'Exit support mode');
+        b.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
+        b.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483647;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:#b91c1c;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.3);cursor:pointer';
         b.onclick = () => {
             window.sessionStorage.clear();
             window.close();
             setTimeout(() => { window.location.href = '/login-client'; }, 300);
         };
-        bar.appendChild(t);
-        bar.appendChild(b);
-        document.body.appendChild(bar);
+        document.body.appendChild(b);
     };
     if (document.body) mount();
     else document.addEventListener('DOMContentLoaded', mount);

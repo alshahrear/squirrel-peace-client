@@ -2,6 +2,7 @@ import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEm
 import { createContext, useEffect, useState } from "react";
 import { auth } from "../Components/Firebase/firebase.config";
 import useAxiosPublic from "./useAxiosPublic";
+import { disableAdminPush } from "./push";
 
 
 export const AuthContext = createContext(null);
@@ -22,8 +23,9 @@ const AuthProvider = ({ children }) => {
         return signInWithEmailAndPassword(auth, email, password);
     }
 
-    const logOut = () => {
+    const logOut = async () => {
         setLoading(true);
+        await disableAdminPush().catch(() => { });
         return signOut(auth);
     }
 
