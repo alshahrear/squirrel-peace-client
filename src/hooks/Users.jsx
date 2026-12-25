@@ -92,6 +92,10 @@ const Users = () => {
   const authHeader = (token) => ({ headers: { 'x-action-token': token } });
 
   const handleMakeAdmin = (targetUser) => {
+    if (users.filter((u) => u.role === 'admin').length >= 3) {
+      Swal.fire('Admin limit পূর্ণ!', 'সর্বোচ্চ ৩ জন admin রাখা যাবে! আগে একজনকে remove করুন।', 'warning');
+      return;
+    }
     renderPasswordInput(async (result) => {
       if (!result.isConfirmed || !result.value) return;
       const actionToken = result.value;
@@ -119,8 +123,9 @@ const Users = () => {
             timer: 1500
           });
         }
-      } catch {
-        Swal.fire('Error!', 'Verification expired or failed. Please try again.', 'error');
+      } catch (err) {
+        refetch();
+        Swal.fire('Error!', err?.response?.data?.message || 'Verification expired or failed. Please try again.', 'error');
       }
     });
   };
