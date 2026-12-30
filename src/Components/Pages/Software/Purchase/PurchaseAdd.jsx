@@ -23,6 +23,19 @@ import {
 
 const QTY_FIELDS = ['unitQty', 'subQty', 'pcsQty', 'freeUnitQty', 'freeSubQty', 'freePcsQty'];
 
+// server এর পাঠানো আসল কারণ বের করা
+const serverError = async (res) => {
+    const d = await res.json().catch(() => ({}));
+    const short = (d.shortages || [])
+        .map((s) => `${s.productName}: দরকার ${s.need}, আছে ${s.available}`)
+        .join(', ');
+    const err = new Error('server');
+    err.userMessage = [d.message || 'Save হয়নি। আবার চেষ্টা করুন।', short].filter(Boolean).join(' — ');
+    return err;
+};
+const NO_REPLY = 'Server থেকে উত্তর আসেনি। Purchase list দেখে নিশ্চিত হয়ে আবার চেষ্টা করুন।';
+
+
 // Toast helper
 const toastErr = (message) => hotToast.error(message);
 const toastOk = (message) => hotToast.success(message);
@@ -1384,13 +1397,13 @@ const PurchaseAddInner = () => {
                         ...(useAdj ? { returnAdjustmentAmount: returnTotalValue } : { unsetFields: ['returnAdjustmentAmount'] }),
                     }),
                 });
-                if (!res.ok) throw new Error('Failed');
+                if (!res.ok) throw await serverError(res);
                 clearPurchaseDrafts();
                 toastOk('Return updated successfully!');
                 setTimeout(() => navigate(-1), 1000);
             } catch (error) {
                 console.error(error);
-                toastErr('Failed to update return. Try again.');
+                toastErr(error.userMessage || NO_REPLY);
             }
             return;
         }
@@ -1562,7 +1575,7 @@ const PurchaseAddInner = () => {
                 body: JSON.stringify(purchaseData),
             });
 
-            if (!res.ok) throw new Error('Failed to save purchase');
+            if (!res.ok) throw await serverError(res);
             await res.json();
 
             toastOk(
@@ -1585,7 +1598,7 @@ const PurchaseAddInner = () => {
             }, 1000);
         } catch (error) {
             console.error('Error saving purchase:', error);
-            toastErr(isEditMode ? 'Failed to update purchase. Try again.' : 'Failed to save purchase. Try again.');
+            toastErr(error.userMessage || NO_REPLY);
         }
     };
 
@@ -1616,7 +1629,7 @@ const PurchaseAddInner = () => {
         if (!selectedAccountInfo) return jump('pur-pay-account', 'Please select an account!', 'select');
 
         const accountInfo = buildAccountInfo();
-        const itemsPayload = buildItemsPayload(false);
+        const itemsPayload = buildItemsPayload(true);
 
         if (payableAmount >= 0 && roundTo2(paymentAmount) > 0) {
             const available = await getAccountAvailable(accountInfo, editId);
@@ -1687,7 +1700,7 @@ const PurchaseAddInner = () => {
                 body: JSON.stringify(receiveData),
             });
 
-            if (!res.ok) throw new Error('Failed to receive purchase');
+            if (!res.ok) throw await serverError(res);
             await res.json();
 
             clearPurchaseDrafts();
@@ -1698,7 +1711,7 @@ const PurchaseAddInner = () => {
         } catch (error) {
             console.error('Error receiving purchase:', error);
             setIsReceiving(false);
-            toastErr('Failed to receive payment. Try again.');
+            toastErr(error.userMessage || NO_REPLY);
         }
     };
 

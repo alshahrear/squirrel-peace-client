@@ -65,8 +65,12 @@ const Login = () => {
                 const redirectPath = location.state?.from?.pathname || "/";
                 setTimeout(() => navigate(redirectPath), 2000);
             })
-            .catch(() => {
-                toast.error("Login Failed! Please check your credentials.");
+            .catch((error) => {
+                toast.error(
+                    error?.code?.startsWith("auth/")
+                        ? "Login Failed! Please check your credentials."
+                        : "Server এ login হয়নি, আবার চেষ্টা করুন।"
+                );
             });
     };
 
@@ -88,7 +92,7 @@ const Login = () => {
             });
     };
 
-    if (loading || user || !allowed) return null;
+    if (user || !allowed) return null;
 
     return (
         <div className="min-h-[calc(100dvh-61px)] flex items-center justify-center p-3 sm:p-5">

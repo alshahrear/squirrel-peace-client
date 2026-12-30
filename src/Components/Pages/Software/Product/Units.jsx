@@ -149,7 +149,7 @@ const Units = () => {
                     showToast('Unit deleted successfully!', 'success');
                 } catch (error) {
                     showToast(
-                        error?.response?.status === 403 ? 'আপনার Delete করার অনুমতি নেই!' : 'Failed to delete unit!',
+                        error?.response?.data?.message || 'Failed to delete unit!',
                         'error'
                     );
                 }

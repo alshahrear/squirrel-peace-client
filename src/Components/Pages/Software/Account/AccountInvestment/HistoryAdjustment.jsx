@@ -358,7 +358,7 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
                     showToast('Record deleted successfully!', 'success');
                     refreshInvestments?.();
                 } else {
-                    showToast('Failed to delete record!', 'error');
+                    showToast(data.message || 'Failed to delete record!', 'error');
                 }
             } catch (error) {
                 console.error('Error deleting adjustment record:', error);

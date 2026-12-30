@@ -234,7 +234,7 @@ const StockAdjustmentForm = () => {
                     totalQty: Number(it.totalQty) || 0,
                     freeQty: Number(it.freeQty) || 0,
                     mainType: it.mainType === 'out' ? 'out' : 'in',
-                    freeType: it.freeType === 'out' ? 'out' : 'in',
+                    freeType: it.freeType === 'out' ? 'out' : 'in', inNetProfit: it.inNetProfit !== false,
                 }))
             );
         }
@@ -284,7 +284,7 @@ const StockAdjustmentForm = () => {
                         totalQty: Number(it.totalQty) || 0,
                         freeQty: Number(it.freeQty) || 0,
                         mainType: it.mainType === 'out' ? 'out' : 'in',
-                        freeType: it.freeType === 'out' ? 'out' : 'in',
+                        freeType: it.freeType === 'out' ? 'out' : 'in', inNetProfit: it.inNetProfit !== false,
                     }))
                 );
             })
@@ -394,13 +394,16 @@ const StockAdjustmentForm = () => {
                 totalQty: 0,
                 freeQty: 0,
                 mainType: 'in',
-                freeType: 'in',
+                freeType: 'in', inNetProfit: true,
             },
         ]);
         setProductSearch('');
     };
 
     const handleRemoveItem = (uniqueId) => setItems((prev) => prev.filter((i) => i.uniqueId !== uniqueId));
+
+    const handleProfitToggle = (uniqueId) =>
+        setItems((prev) => prev.map((i) => (i.uniqueId === uniqueId ? { ...i, inNetProfit: i.inNetProfit === false } : i)));
 
     // Out hole selected batch er stock er beshi hobe na (error message return kore)
     const checkStock = (it) => {
@@ -507,6 +510,7 @@ const StockAdjustmentForm = () => {
                 freePcsQty: Number(i.freePcsQty) || 0,
                 freeQty: Number(i.freeQty) || 0,
                 freeType: i.freeType,
+                inNetProfit: i.inNetProfit !== false,
             };
         });
 
@@ -677,9 +681,9 @@ const StockAdjustmentForm = () => {
                             </div>
                         ) : (
                             <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                                <table className="w-full min-w-[980px] table-fixed text-left border-collapse">
+                                <table className="w-full min-w-[1080px] table-fixed text-left border-collapse">
                                     <colgroup>
-                                        {[12, 11, 20, 16, 11, 15, 11, 4].map((w, i) => (
+                                        {[11, 10, 18, 14, 10, 14, 10, 9, 4].map((w, i) => (
                                             <col key={i} style={{ width: `${w}%` }} />
                                         ))}
                                     </colgroup>
@@ -692,6 +696,7 @@ const StockAdjustmentForm = () => {
                                             <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
                                             <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
                                             <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            <th className="py-2 px-1.5">Net Profit</th>
                                             <th className="py-2 px-1"><span className="sr-only">Action</span></th>
                                         </tr>
                                     </thead>
@@ -718,6 +723,23 @@ const StockAdjustmentForm = () => {
                                                     </td>
                                                     {qtyCell(item, 'main')}
                                                     {qtyCell(item, 'free')}
+                                                    <td className="py-2 px-1.5 align-top">
+                                                        <button
+                                                            type="button"
+                                                            role="switch"
+                                                            aria-checked={item.inNetProfit !== false}
+                                                            aria-label="Net Profit"
+                                                            onClick={() => handleProfitToggle(item.uniqueId)}
+                                                            className="min-h-[40px] inline-flex items-center gap-1.5 cursor-pointer"
+                                                        >
+                                                            <span className={`relative inline-block w-9 h-5 rounded-full transition-colors ${item.inNetProfit !== false ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                                                                <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${item.inNetProfit !== false ? 'translate-x-4' : 'translate-x-0'}`} />
+                                                            </span>
+                                                            <span className={`text-[11px] font-bold ${item.inNetProfit !== false ? 'text-emerald-600' : 'text-slate-500'}`}>
+                                                                {item.inNetProfit !== false ? 'On' : 'Off'}
+                                                            </span>
+                                                        </button>
+                                                    </td>
                                                     <td className="py-2 px-0.5 align-top text-center">
                                                         <button
                                                             type="button"

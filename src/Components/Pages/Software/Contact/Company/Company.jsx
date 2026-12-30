@@ -127,7 +127,8 @@ const Company = () => {
                         showToast('Company deleted successfully!', 'success');
                         setCompanies((prev) => prev.filter((company) => company._id !== id));
                     } else {
-                        showToast('Failed to delete company!', 'error');
+                        const d = await response.json().catch(() => ({}));
+                        showToast(d.message || 'Failed to delete company!', 'error');
                     }
                 } catch (error) {
                     console.error('Error deleting company:', error);

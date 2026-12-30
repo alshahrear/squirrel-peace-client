@@ -550,7 +550,19 @@ const SalesReturnDetails = () => {
                 setAccAvailable(Math.round(avail * 100) / 100);
             });
         loadBal();
-        const balTimer = setInterval(loadBal, 5000);
+        let lastVersion = null;
+        const balTimer = setInterval(async () => {
+            if (document.hidden) return;
+            try {
+                const res = await fetch('http://localhost:5000/data-version');
+                if (!res.ok) return;
+                const version = String((await res.json()).version);
+                if (version !== lastVersion) {
+                    lastVersion = version;
+                    loadBal();
+                }
+            } catch (e) { /* ignore */ }
+        }, 5000);
         return () => {
             cancelled = true;
             clearInterval(balTimer);

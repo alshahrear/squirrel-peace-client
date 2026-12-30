@@ -167,7 +167,7 @@ export const PERMISSION_GROUPS = [
   {
     key: "settings", label: "Settings",
     modules: [
-      { key: "subscription", label: "Subscription", routes: ["/subscription"] },
+      // Subscription শুধু dealer এর, staff permission নেই
       { key: "support", label: "Support", routes: ["/support"] },
       { key: "features", label: "Features", routes: ["/features"] },
     ],

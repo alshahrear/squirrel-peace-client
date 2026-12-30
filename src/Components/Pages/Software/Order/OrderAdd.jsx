@@ -1589,7 +1589,7 @@ const OrderAdd = () => {
                     deliveredBy: orderFormData.deliveredBy,
                 }),
 
-            items: buildMainItemsPayload(false),
+            items: buildMainItemsPayload(true),
 
             subTotal,
             productWiseDiscount,
@@ -1614,6 +1614,7 @@ const OrderAdd = () => {
 
             paidAmount: roundTo2(paymentAmount),
             deliveryDate: deliveryDateValue,
+            overallDiscountValue,
             status: 'Delivered',
             paymentMethod: paymentAccountType,
             paymentAccount: accountInfo,

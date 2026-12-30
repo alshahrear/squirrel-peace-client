@@ -383,13 +383,13 @@ const DamageStockInvoice = () => {
                 if (!result.isConfirmed) return;
                 try {
                     const delRes = await fetch(`http://localhost:5000/sales-damage/${item._id}`, { method: 'DELETE' });
-                    if (!delRes.ok) throw new Error('Failed');
+                    if (!delRes.ok) throw new Error((await delRes.json().catch(() => ({}))).message);
                     setOrders((prev) => prev.filter((o) => o._id !== item._id));
                     setSelectedIds((prev) => prev.filter((x) => x !== item._id));
                     showToast('Damage deleted successfully!');
                 } catch (error) {
                     console.error(error);
-                    showToast('Failed to delete!', 'error');
+                    showToast(error.message || 'Failed to delete!', 'error');
                 }
             });
             return;
@@ -416,7 +416,7 @@ const DamageStockInvoice = () => {
                         unsetFields: ['damageAdjustmentAmount'],
                     }),
                 });
-                if (!res.ok) throw new Error('Failed');
+                if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
                 setOrders((prev) =>
                     prev.map((o) => {
                         if (o._id !== item._id) return o;
@@ -427,7 +427,7 @@ const DamageStockInvoice = () => {
                 showToast('Damage products deleted successfully!');
             } catch (error) {
                 console.error('Error deleting damage:', error);
-                showToast('Failed to delete!', 'error');
+                showToast(error.message || 'Failed to delete!', 'error');
             }
         });
     };

@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaTrophy, FaCrown, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiPhone, FiMapPin, FiUser, FiNavigation } from 'react-icons/fi';
-import { inputCls, labelCls, Pager, ComboBox } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../../Software/Product/ProductUi';
+import { inRange } from '../Profit/profitCalc';
 
 const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
@@ -21,6 +22,8 @@ const itemAmt = (it) =>
 const sumItems = (items) => (items || []).reduce((s, it) => s + itemAmt(it), 0);
 
 const EMPTY_FILTERS = {
+    startDate: '',
+    endDate: '',
     businessName: '',
     contactName: '',
     businessNumber: '',
@@ -155,6 +158,7 @@ const AcTopBuyPayCustomers = () => {
             sales.forEach((s) => {
                 if (!same(s.customer, s.phone, s.customerId)) return;
                 if (s.status !== 'Delivered') return;
+                if (!inRange(s.deliveryDate || s.orderDate || s.createdAt, filters.startDate, filters.endDate)) return;
 
                 const prev = num(s.previousBalanceAmount);
                 const payableFull = num(s.payableAmount);
@@ -177,11 +181,13 @@ const AcTopBuyPayCustomers = () => {
 
             bulkReturns.forEach((b) => {
                 if (!same(b.customer, b.phone, b.customerId)) return;
+                if (!inRange(b.returnDate || b.createdAt, filters.startDate, filters.endDate)) return;
                 buy -= num(b.returnAmount);
             });
 
             damages.forEach((d) => {
                 if (!d.customer || !same(d.customer, d.phone, d.customerId)) return;
+                if (!inRange(d.damageDate || d.createdAt, filters.startDate, filters.endDate)) return;
                 const amt = num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items);
                 buy -= amt;
             });
@@ -199,7 +205,8 @@ const AcTopBuyPayCustomers = () => {
                 buy,
             };
         });
-    }, [customers, sales, bulkReturns, damages]);
+    }, [customers, sales, bulkReturns, damages, filters.startDate, filters.endDate]);
+
 
     // ---------- Filters ----------
     const setFilter = (name, value) => {
@@ -386,6 +393,14 @@ const AcTopBuyPayCustomers = () => {
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
                             <div>
                                 <span className={labelCls}>Customer Name</span>
                                 <ComboBox

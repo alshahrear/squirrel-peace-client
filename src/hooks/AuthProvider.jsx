@@ -1,5 +1,5 @@
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { createContext, useEffect, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { auth } from "../Components/Firebase/firebase.config";
 import useAxiosPublic from "./useAxiosPublic";
 import { disableAdminPush } from "./push";
@@ -12,15 +12,24 @@ const AuthProvider = ({ children }) => {
 
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const loginWait = useRef(null); // login এর সময় server token আসা পর্যন্ত অপেক্ষা
 
     const createUser = (email, password) => {
         setLoading(true);
-        return createUserWithEmailAndPassword(auth, email, password);
+        return createUserWithEmailAndPassword(auth, email, password)
+            .catch((err) => { setLoading(false); throw err; });
     }
 
     const signIn = (email, password) => {
         setLoading(true);
-        return signInWithEmailAndPassword(auth, email, password);
+        return new Promise((resolve, reject) => {
+            loginWait.current = { resolve, reject };
+            signInWithEmailAndPassword(auth, email, password).catch((err) => {
+                loginWait.current = null;
+                setLoading(false);
+                reject(err);
+            });
+        });
     }
 
     const logOut = async () => {
@@ -41,15 +50,21 @@ const AuthProvider = ({ children }) => {
                 currentUser.getIdToken()
                     .then(idToken => axiosPublic.post('/jwt', { idToken }))
                     .then(res => {
-                        if (res.data.token) {
-                            localStorage.setItem('access-token', res.data.token);
-                        }
+                        if (!res.data.token) throw new Error('no token');
+                        localStorage.setItem('access-token', res.data.token);
+                        loginWait.current?.resolve();
+                        loginWait.current = null;
+                        setLoading(false);
                     })
                     .catch((err) => {
                         console.error('JWT fetch failed:', err?.response?.status, err?.response?.data || err.message);
                         localStorage.removeItem('access-token');
-                    })
-                    .finally(() => setLoading(false));
+                        const wait = loginWait.current;
+                        loginWait.current = null;
+                        if (!wait) return setLoading(false);
+                        // login এর সময় ব্যর্থ হলে Firebase থেকেও logout
+                        signOut(auth).finally(() => wait.reject(err));
+                    });
             }
             else {
                 // TODO: remove token (if token stored in the client side: Local storage, caching, in memory)

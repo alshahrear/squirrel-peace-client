@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaStore, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton, printInvoices } from '../Print/PrintButton';
+import { cacheFetch } from '../Print/InvoicePrintButton';
+import toast from 'react-hot-toast';
 import { FaPrint, FaSpinner } from 'react-icons/fa';
 // SalesDetails er path apnar folder onujayi thik kore nin
 import SalesDetails from '../../Sales/SalesDetails';
@@ -333,26 +335,7 @@ const DirectBadge = () => (
 );
 
 // Print cholar somoy ekoi data bar bar fetch na kore ekbar e ane
-const cacheFetch = () => {
-    const original = window.fetch;
-    const cache = new Map();
-    window.fetch = (url, options) => {
-        if (typeof url !== 'string' || (options?.method && options.method !== 'GET')) return original(url, options);
-        if (!cache.has(url)) {
-            cache.set(
-                url,
-                original(url, options).then(async (res) => {
-                    const data = await res.json();
-                    return { ok: res.ok, status: res.status, json: async () => data };
-                })
-            );
-        }
-        return cache.get(url);
-    };
-    return () => {
-        window.fetch = original;
-    };
-};
+// cacheFetch এখন InvoicePrintButton.jsx থেকে আসে
 
 const WholesalesRepo = () => {
     const navigate = useNavigate();
@@ -690,6 +673,16 @@ const WholesalesRepo = () => {
 
     useEffect(() => () => restoreFetch.current?.(), []);
 
+    // ৬০ সেকেন্ড কোনো অগ্রগতি না হলে print বাতিল
+    useEffect(() => {
+        if (!job || job.done >= job.orders.length) return;
+        const timer = setTimeout(() => {
+            restoreFetch.current?.();
+            setJob(null);
+            toast.error('Invoice print করা যায়নি। আবার চেষ্টা করুন।');
+        }, 60000);
+        return () => clearTimeout(timer);
+    }, [job]);
 
     const summarySubTotal = summaryRows.reduce((s, o) => s + getSubTotal(o), 0);
     const summaryDiscount = summaryRows.reduce((s, o) => s + getDiscount(o), 0);

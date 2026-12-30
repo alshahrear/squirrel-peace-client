@@ -47,6 +47,7 @@ const getDueType = (p) =>
 const getCollector = (p) => {
     if (p.sr) return { role: 'SR', name: p.sr };
     if (p.deliveredBy) return { role: 'DSR', name: p.deliveredBy };
+    if (p.collectedByRole && String(p.collectedByRole).toLowerCase().replace(/[\s_-]+/g, '') !== 'superadmin') return { role: p.collectedByRole, name: p.collectedBy || 'N/A' };
     return { role: 'Admin', name: 'Admin' };
 };
 
@@ -162,7 +163,7 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 };
 
 const RolePill = ({ role, name }) => (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${ROLE_BADGE[role]}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${ROLE_BADGE[role] || 'bg-amber-50 text-amber-700'}`}>
         {role === 'Admin' ? 'Super Admin' : `${name} (${role})`}
     </span>
 );
@@ -278,7 +279,7 @@ const SaleSrDsrDueRepo = () => {
                 const info = customers.find((c) => String(c._id) === String(p.customerId)) || infoOf(p.customer);
                 const collector = getCollector(p);
                 const collectorId = String(
-                    (collector.role === 'SR' ? p.srId : collector.role === 'DSR' ? p.deliveredById : '') || ''
+                    (collector.role === 'SR' ? p.srId : collector.role === 'DSR' ? p.deliveredById : collector.role === 'Admin' ? '' : p.collectedById) || ''
                 );
                 const collectorUser =
                     collector.role === 'Admin'
@@ -407,7 +408,7 @@ const SaleSrDsrDueRepo = () => {
                 if (filters.collectedBy === 'Admin' && r.role !== 'Admin') return false;
                 if (filters.collectedBy === 'SR' && r.role !== 'SR') return false;
                 if (filters.collectedBy === 'DSR' && r.role !== 'DSR') return false;
-                if (filters.collectedBy === 'SRDSR' && r.role === 'Admin') return false;
+                if (filters.collectedBy === 'SRDSR' && r.role !== 'SR' && r.role !== 'DSR') return false;
 
                 if (filters.collectorId && r.collectorId) {
                     if (r.collectorId !== String(filters.collectorId)) return false;

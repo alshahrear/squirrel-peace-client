@@ -318,12 +318,17 @@ export const useLiveStock = (interval = 5000) => {
     useEffect(() => {
         let alive = true;
         let busy = false;
+        let lastVersion = null;
         const urls = ['stock-purchase', 'purchase', 'sales', 'purchase-bulk-return', 'sales-bulk-return', 'sales-damage', 'stock-adjustment'];
 
         const load = async () => {
             if (busy || document.hidden) return;
             busy = true;
             try {
+                // data না বদলালে ৭টা list আর আনবে না
+                const vRes = await fetch('http://localhost:5000/data-version', { cache: 'no-store' });
+                const version = vRes.ok ? String((await vRes.json()).version) : null;
+                if (version !== null && version === lastVersion) return;
                 const [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments] = await Promise.all(
                     urls.map(async (url) => {
                         const res = await fetch(`http://localhost:5000/${url}`, { cache: 'no-store' });
@@ -332,7 +337,10 @@ export const useLiveStock = (interval = 5000) => {
                         return Array.isArray(data) ? data : [];
                     })
                 );
-                if (alive) setRows(calcStockRows({ batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments }));
+                if (alive) {
+                    setRows(calcStockRows({ batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments }));
+                    lastVersion = version;
+                }
             } catch (error) {
                 console.error('Error fetching live stock:', error);
             } finally {

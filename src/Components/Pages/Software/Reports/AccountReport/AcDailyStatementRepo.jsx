@@ -395,22 +395,28 @@ const AcDailyStatementRepo = () => {
         g.collTotal = g.invoiceColl + g.salesGetColl - g.invoicePayColl - g.salesPayColl;
     });
 
+    const roleTag = (role) => {
+        const k = roleKey(role);
+        if (!k || k === 'deliveryman') return 'DSR';
+        return k === 'superadmin' ? '' : role;
+    };
+
     // Sales Due Payment (Get / Pay)
     const getDueType = (p) =>
         p?.type === 'Pay' || p?.status === 'Pay' || p?.paymentAccount?.dueType === 'Pay' ? 'Pay' : 'Get';
 
     const matchedDue = duePayments.filter((p) => {
-        if (!p.deliveredBy && !p.sr) return false;
         if (filters.date && !sameDay(f, parseYMD(p.date))) return false;
         if (filters.route) return false;
-        if (!collectedMatch(p.deliveredById || p.srId, p.deliveredBy || p.sr, p.collectedByRole)) return false;
+        if (!collectedMatch(p.collectedById || p.deliveredById || p.srId, p.collectedBy || p.deliveredBy || p.sr, p.collectedByRole)) return false;
         return true;
     });
 
     matchedDue.forEach((p) => {
-        const by = p.deliveredBy ? labelOf(p.deliveredById, p.deliveredBy) : p.sr ? labelOf(p.srId, p.sr) : 'N/A';
-        const role = p.deliveredBy ? 'DSR' : 'SR';
-        const g = getGroup(`${by}|||due|||${role}|||${p.deliveredById || p.srId || ''}`, by, 'N/A');
+        const cId = p.collectedById || p.deliveredById || p.srId || '';
+        const by = labelOf(cId, p.collectedBy || p.deliveredBy || p.sr || 'Super Admin');
+        const role = roleTag(p.collectedByRole || (p.sr ? 'SR' : p.deliveredBy ? 'Delivery Man' : 'Super Admin'));
+        const g = getGroup(`${by}|||due|||${role}|||${cId}`, by, 'N/A');
         g.role = role;
         const amt = Math.round(num(p.amount) * 100) / 100;
         if (getDueType(p) === 'Pay') g.salesPayColl += amt;
@@ -432,7 +438,7 @@ const AcDailyStatementRepo = () => {
             const by = labelOf(ret.collectedById, ret.collectedBy);
             const route = o.route || 'N/A';
             const g = getGroup(`${by}|||${route}`, by, route);
-            g.role = 'DSR';
+            g.role = roleTag(ret.collectedByRole);
             g.invoiceReturn += payAmt;
             g.totalReturn = g.invoiceReturn + g.bulkReturn + g.damageReturn;
         });
@@ -450,7 +456,7 @@ const AcDailyStatementRepo = () => {
 
         const by = labelOf(b.collectedById, b.collectedBy);
         const g = getGroup(`${by}|||bulk`, by, 'N/A');
-        g.role = 'DSR';
+        g.role = roleTag(b.collectedByRole);
         g.bulkReturn += payAmt;
         g.totalReturn = g.invoiceReturn + g.bulkReturn + g.damageReturn;
     });
@@ -467,7 +473,7 @@ const AcDailyStatementRepo = () => {
 
         const by = labelOf(d.collectedById, d.collectedBy);
         const g = getGroup(`${by}|||damage`, by, 'N/A');
-        g.role = 'DSR';
+        g.role = roleTag(d.collectedByRole);
         g.damageReturn += payAmt;
         g.totalReturn = g.invoiceReturn + g.bulkReturn + g.damageReturn;
     });
@@ -485,7 +491,7 @@ const AcDailyStatementRepo = () => {
         const by = labelOf(re.deliveredById, re.deliveredBy);
         const route = re.routeName || 'N/A';
         const g = getGroup(`${by}|||${route}`, by, route);
-        g.role = 'DSR';
+        g.role = roleTag(re.deliveredByRole);
         g.routeExpense += amt;
     });
 

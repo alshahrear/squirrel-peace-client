@@ -235,7 +235,8 @@ const Product = () => {
             if (result.isConfirmed) {
                 try {
                     const res = await fetch(`http://localhost:5000/product/${id}`, { method: 'DELETE' });
-                    const data = await res.json();
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) return showToast(data.message || 'Failed to delete product!', 'error');
                     if (data.deletedCount > 0 || res.ok) {
                         showToast('Product deleted successfully!', 'success');
                         fetchProducts();

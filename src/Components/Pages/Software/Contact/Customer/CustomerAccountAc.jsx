@@ -732,13 +732,13 @@ const CustomerAccountAc = () => {
                     key: `sd-${d._id}`,
                     company: d.customer,
                     invoiceNo: d.invoiceNo,
-                    returnDate: d.returnDate || d.date,
-                    dateRaw: d.returnDate || d.date,
+                    returnDate: d.damageDate || d.returnDate || d.date,
+                    dateRaw: d.damageDate || d.returnDate || d.date,
                     editedAt: d.editedAt,
                     fromSales: false,
                     // FIX v1.9r: Router e `/sales-damage-details` nei, sothik route `/damage-details/:id`
                     nav: { path: `/damage-details/${d._id}` },
-                    time: rowTimeOf(d.createdAt, d._id, d.returnDate || d.date),
+                    time: rowTimeOf(d.createdAt, d._id, d.damageDate || d.returnDate || d.date),
                 },
                 num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items),
                 d.payment || null

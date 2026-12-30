@@ -112,66 +112,16 @@ export const buildBatchCostMap = (stockBatches = [], purchases = []) => {
     );
 };
 
-// Bulk return e payment enable thakle: account e ashbe = payment + profit (ba - loss)
-export const getBulkReturnEffect = (row, batchCostMap) => {
+// account এ শুধু হাতে পাওয়া টাকা (payment) যোগ হয়; লাভ-ক্ষতি শুধু Net Profit এ
+const paymentOnly = (row) => {
     const pay = row?.payment;
-    const paid = pay && Number(pay.amount) > 0 && pay.method ? Number(pay.amount) : 0;
-    if (!paid) return null;
-
-    let stockTotal = 0;
-    let bulkTotal = 0;
-    (row.items || []).forEach((it) => {
-        const qty = Number(it.totalPcs) || 0;
-        if (qty <= 0) return;
-        const allocs = (row.stockAllocations || []).filter((a) => {
-            const kind = a.kind || (a.pool === 'paid' ? 'main' : 'free');
-            return String(a.productId) === String(it.productId) && kind === 'main';
-        });
-        stockTotal += allocs.reduce(
-            (s, a) => s + (batchCostMap.get(String(a.batchId)) || 0) * (Number(a.qty) || 0),
-            0
-        );
-        bulkTotal += (Number(it.buyPrice) || 0) * qty;
-    });
-
-    // Bulk Cost beshi = Profit, Stock Cost beshi = Loss
-    const profit = accBalR2(bulkTotal - stockTotal);
-    return { paid: accBalR2(paid), profit, total: accBalR2(paid + profit) };
+    const paid = pay && Number(pay.amount) > 0 && pay.method ? accBalR2(pay.amount) : 0;
+    return paid ? { paid, profit: 0, total: paid } : null;
 };
+export const getBulkReturnEffect = (row) => paymentOnly(row);
+export const getDamageReturnEffect = (row) => paymentOnly(row);
 
-// Damage Return (stock theke company k return) e payment enable thakle: account e ashbe = payment + profit (ba - loss)
-// Customer theke ashা damage (est flag) e profit/loss hisab hobe na
-export const getDamageReturnEffect = (row) => {
-    const pay = row?.payment;
-    const paid = pay && Number(pay.amount) > 0 && pay.method ? Number(pay.amount) : 0;
-    if (!paid) {
-        // Payment nai, kintu Approved hole shudhu stock theke asha product er profit/loss hisab hobe
-        if (row?.status !== 'Approved') return null;
-        let p = 0;
-        (row.items || []).forEach((it) => {
-            const bp = Number(it.buyPrice) || 0;
-            (it.costBreakdown || []).forEach((l) => {
-                if (l.est) return;
-                const q = Number(l.qty) || 0;
-                p += bp * q - (Number(l.amount) || 0);
-            });
-        });
-        p = accBalR2(p);
-        if (!p) return null;
-        return { paid: 0, profit: p, total: p, noAccount: true };
-    }
-    let profit = 0;
-    (row.items || []).forEach((it) => {
-        const bp = Number(it.buyPrice) || 0;
-        (it.costBreakdown || []).forEach((l) => {
-            if (l.est) return;
-            const q = Number(l.qty) || 0;
-            profit += bp * q - (Number(l.amount) || 0);
-        });
-    });
-    profit = accBalR2(profit);
-    return { paid: accBalR2(paid), profit, total: accBalR2(paid + profit) };
-};
+
 
 // Fresh data fetch kore, nirdishto account e ekhon koto taka ache ta dey
 // paymentAccount = { bankName, accountNumber, accountBranch } / { accountName, accountNumber } / { accountName: 'Cash' }

@@ -141,7 +141,8 @@ const Customers = () => {
                         showToast('Customer deleted successfully!', 'success');
                         setCustomers((prev) => prev.filter((customer) => customer._id !== id));
                     } else {
-                        showToast('Failed to delete customer!', 'error');
+                        const d = await response.json().catch(() => ({}));
+                        showToast(d.message || 'Failed to delete customer!', 'error');
                     }
                 } catch (error) {
                     console.error('Error deleting customer:', error);

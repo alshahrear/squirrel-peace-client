@@ -10,6 +10,8 @@ import ProfitDamageReturn from './ProfitDamageReturn';
 import ProfitOthers from './ProfitOthers';
 import { useClientAuth } from '../../../../../hooks/ClientAuthContext';
 import { hasAction } from '../../../../../hooks/permissionConfig';
+import { DateInput } from '../../Product/ProductUi';
+import { inRange, purchaseBulkNet, adjustmentNet } from './profitCalc';
 
 const TAB_MODULE = {
     profitsaleswise: 'profit_sales_wise',
@@ -251,13 +253,16 @@ const ProfitTabAll = () => {
     const [netData, setNetData] = useState({ sales: [], batches: [], purchases: [], incomes: [], expenses: [], routeExpenses: [], damages: [], bulkReturns: [], salesDamages: [] });
 
     const [netLoaded, setNetLoaded] = useState(false);
+    const [range, setRange] = useState({ from: '', to: '' });
 
     const fetchNet = useCallback(async () => {
         const get = (u) => fetch(`http://localhost:5000/${u}`).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
         const [sales, batches, purchases, incomes, expenses, routeExpenses, damages, bulkReturns, salesDamages] = await Promise.all([
             get('sales'), get('stock-purchase'), get('purchase'), get('income'), get('expense'), get('routeExpense'), get('damage-return'), get('sales-bulk-return'), get('sales-damage'),
         ]);
-        setNetData({ sales, batches, purchases, incomes, expenses, routeExpenses, damages, bulkReturns, salesDamages });
+        const purBulk = await get('purchase-bulk-return');
+        const adjustments = await get('stock-adjustment');
+        setNetData({ sales, batches, purchases, incomes, expenses, routeExpenses, damages, bulkReturns, salesDamages, purBulk, adjustments });
         setNetLoaded(true);
     }, []);
 
@@ -266,7 +271,16 @@ const ProfitTabAll = () => {
     }, [fetchNet, activeTab]);
 
     const net = useMemo(() => {
-        const { sales, batches, purchases, incomes, expenses, routeExpenses, damages, bulkReturns, salesDamages } = netData;
+        const { batches, purchases } = netData;
+        const pick = (list, ...keys) => (list || []).filter((d) => inRange(keys.map((k) => d[k]).find(Boolean), range.from, range.to));
+        const sales = pick(netData.sales, 'deliveryDate', 'orderDate', 'createdAt');
+        const incomes = pick(netData.incomes, 'date');
+        const expenses = pick(netData.expenses, 'date');
+        const routeExpenses = pick(netData.routeExpenses, 'date');
+        const damages = pick(netData.damages, 'returnDate', 'approvedAt', 'createdAt');
+        const bulkReturns = pick(netData.bulkReturns, 'returnDate', 'createdAt');
+        const salesDamages = pick(netData.salesDamages, 'damageDate', 'createdAt');
+        const datedPurchases = pick(netData.purchases, 'receiveDate', 'purchaseDate', 'createdAt');
 
         // Sales wise profit
         const batchMap = new Map(batches.map((b) => [String(b._id), b]));
@@ -300,7 +314,7 @@ const ProfitTabAll = () => {
         // Others profit / loss (damage return)
         const returns = [
             ...damages.filter((x) => x.status === 'Approved').map((x) => x.items || []),
-            ...purchases
+            ...datedPurchases
                 .filter((x) => (x.receiveStatus === 'Received' || x.receiveStatus === 'Yes') && (x.damageItems || []).length > 0 && (num(x.damageAdjustmentAmount) > 0 || x.damageStatus === 'Approved'))
                 .map((x) => x.damageItems || []),
         ];
@@ -324,7 +338,11 @@ const ProfitTabAll = () => {
         const expenseTotal = expenses.filter((i) => isInside(i.expenseType)).reduce((s, i) => s + num(i.amount), 0);
         const routeTotal = routeExpenses.filter((i) => isInside(i.routeExpenseType)).reduce((s, i) => s + num(i.amount), 0);
 
-        const x = r2(salesProfit + incomeTotal + othersProfit);
+        const purNet = purchaseBulkNet(pick(netData.purBulk, 'returnDate', 'createdAt'), batches, purchases);
+        const adjNet = adjustmentNet(pick(netData.adjustments, 'adjustmentDate', 'createdAt'));
+        othersProfit += adjNet.profit;
+        othersLoss += adjNet.loss;
+        const x = r2(salesProfit + incomeTotal + othersProfit + purNet.profit);
         const bulkLoss = bulkReturns.reduce((s, r) => {
             if (r.returnCostAmount === undefined || r.returnCostAmount === null) return s;
             return s + (num(r.returnAmount) - num(r.returnCostAmount));
@@ -337,17 +355,18 @@ const ProfitTabAll = () => {
         // Sales (order) er vitorer damage return
         const orderDamageLoss = sales.reduce((s, sale) => {
             if (sale.status !== 'Delivered') return s;
-            const list = (sale.damageItems || []).filter((it) => num(it.totalQty) > 0 || num(it.freeQty) > 0);
+            const list = (sale.damageItems || []).filter((it) => (num(it.totalQty) > 0 || num(it.freeQty) > 0) && it.itemCostTotal != null);
             if (!list.some((it) => it.itemCostTotal !== undefined && it.itemCostTotal !== null)) return s;
             const sell = r2(list.reduce((t, it) => t + num(it.itemTotal ?? it.subtotal), 0));
             const cost = r2(list.reduce((t, it) => t + num(it.itemCostTotal), 0));
             return s + (sell - cost);
         }, 0);
-        const y = r2(expenseTotal + routeTotal + othersLoss + bulkLoss + formDamageLoss + orderDamageLoss);
+        const y = r2(expenseTotal + routeTotal + othersLoss + bulkLoss + formDamageLoss + orderDamageLoss + purNet.loss);
         const parts = [
             { key: 'sales', label: salesProfit >= 0 ? 'Sales Profit' : 'Sales Loss', value: salesProfit, color: '#6366f1' },
             { key: 'income', label: 'Income', value: incomeTotal, color: '#10b981' },
             { key: 'othersProfit', label: 'Others Profit', value: othersProfit, color: '#14b8a6' },
+            { key: 'purBulk', label: 'Company Return', value: purNet.profit - purNet.loss, color: '#0ea5e9' },
             { key: 'expense', label: 'Expense', value: -expenseTotal, color: '#f43f5e' },
             { key: 'route', label: 'Route Expense', value: -routeTotal, color: '#f97316' },
             { key: 'othersLoss', label: 'Others Loss', value: -othersLoss, color: '#eab308' },
@@ -355,7 +374,7 @@ const ProfitTabAll = () => {
             { key: 'damage', label: 'Damage Return', value: -(formDamageLoss + orderDamageLoss), color: '#ec4899' },
         ].map((p) => ({ ...p, value: r2(p.value) }));
         return { x, y, profit: r2(x - y), salesProfit, parts };
-    }, [netData]);
+    }, [netData, range]);
 
     const isPositive = net.profit >= 0;
     const isSalesPositive = net.salesProfit >= 0;
@@ -367,6 +386,12 @@ const ProfitTabAll = () => {
     return (
         <div>
             <div className="max-w-[1700px] mx-auto px-3 sm:px-5 md:px-8 pt-3 sm:pt-5">
+                {canSeeSummary && (
+                    <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2 mb-2">
+                        <DateInput name="from" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} placeholder="Start date" />
+                        <DateInput name="to" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} placeholder="End date" />
+                    </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[2fr_1fr_1.4fr] gap-2 sm:gap-3 items-stretch">
                     {/* Tabs (left, 2/4 jaiga) */}
                     <div className="md:col-span-2 lg:col-span-1 min-w-0">

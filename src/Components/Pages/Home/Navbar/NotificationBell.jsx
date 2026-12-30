@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import { FaBell, FaTimes, FaEye, FaReply, FaVideo, FaGift, FaCalendarCheck, FaCheckCircle, FaChevronLeft, FaChevronRight, FaBoxOpen, FaShoppingCart } from "react-icons/fa";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
-import { enablePush } from "../../../../hooks/push";
 
 
 const PER_PAGE = 10;
@@ -294,10 +293,8 @@ const getSeenList = (key) => {
 const sortByTime = (list) =>
   [...list].sort((a, b) => b.ts - a.ts || String(b.id).localeCompare(String(a.id)));
 
-const isUnseen = (n, server) =>
-  n.seenList
-    ? !getSeenList(n.seenKey).includes(n.id) && !server.ids.includes(n.id)
-    : n.ts > Math.max(getSeenTime(n.seenKey), server.ts);
+// প্রতি user এর seen তথ্য server এ আলাদা থাকে
+const isUnseen = (n, server) => (n.seenList ? !server.ids.includes(n.id) : n.ts > server.ts);
 
 const fmtWhen = (ts, showTime) =>
   new Date(ts).toLocaleString("en-GB", {
@@ -335,7 +332,7 @@ const NotificationBell = () => {
       axiosClient.post("/client/notif-seen", { ts, ids }).catch(() => { });
     };
     load();
-    const iv = setInterval(load, 30000);
+    const iv = setInterval(() => { if (!document.hidden) load(); }, 60000);
     window.addEventListener("focus", load);
     window.addEventListener("notif-seen", onSeen);
     return () => {
@@ -348,9 +345,6 @@ const NotificationBell = () => {
   // data bodlale sathe sathe notification reload
   const versionRef = useRef(null);
   useEffect(() => {
-    if (window.Notification?.permission === "granted") enablePush().catch(() => { });
-  }, []);
-  useEffect(() => {
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       try {
@@ -361,7 +355,7 @@ const NotificationBell = () => {
       } catch (e) { }
     };
     check();
-    const iv = setInterval(check, 3000);
+    const iv = setInterval(check, 10000);
     return () => clearInterval(iv);
     // eslint-disable-next-line
   }, [load]);
@@ -375,14 +369,11 @@ const NotificationBell = () => {
     setNewIds(items.filter((n) => isUnseen(n, serverSeen)).map((n) => n.id));
     setPage(1);
     setOpen(true);
-    try {
-      localStorage.setItem("supportReplySeen", String(Date.now()));
-      const ids = items.filter((n) => n.seenList).map((n) => n.id);
-      const next = [...new Set([...getSeenList("subscriptionNotifSeen"), ...ids])].slice(-300);
-      localStorage.setItem("subscriptionNotifSeen", JSON.stringify(next));
-    } catch (e) { }
-    window.dispatchEvent(new Event("notif-seen"));
-    load();
+    // ফোনের ঘড়ি নয়, দেখানো সবচেয়ে নতুন notification এর সময় ধরে seen
+    const ts = Math.max(0, ...items.filter((n) => !n.seenList).map((n) => n.ts));
+    const ids = items.filter((n) => n.seenList).map((n) => n.id);
+    setServerSeen((p) => ({ ts: Math.max(p.ts, ts), ids: [...new Set([...p.ids, ...ids])] }));
+    axiosClient.post("/client/notif-seen", { ts, ids }).catch(() => { }).finally(load);
   };
 
   const viewItem = (n) => {

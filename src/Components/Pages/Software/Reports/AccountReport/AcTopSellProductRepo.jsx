@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaTrophy, FaCrown, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { FiTag, FiBriefcase, FiGrid, FiPhone } from 'react-icons/fi';
-import { inputCls, labelCls, Pager, ComboBox } from '../../../Software/Product/ProductUi';
+import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../../Software/Product/ProductUi';
+import { inRange } from '../Profit/profitCalc';
 
 const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
@@ -18,6 +19,8 @@ const itemAmt = (it) =>
     Number(it.itemTotal ?? it.subtotal ?? (num(it.sellPricePcs ?? it.sellPrice) * num(it.totalQty ?? it.totalPcs))) || 0;
 
 const EMPTY_FILTERS = {
+    startDate: '',
+    endDate: '',
     productName: '',
     sku: '',
     company: '',
@@ -168,10 +171,19 @@ const AcTopSellProductRepo = () => {
 
         sales.forEach((s) => {
             if (s.status !== 'Delivered' || !isCustomer(s)) return;
+            if (!inRange(s.deliveryDate || s.orderDate || s.createdAt, filters.startDate, filters.endDate)) return;
+
+            // overall discount ও adjustment পণ্যের দাম অনুযায়ী ভাগ হবে
+            const sub = (s.items || []).reduce((t, x) => t + num(x.itemTotal ?? x.subtotal), 0);
+            const disc = (s.overallDiscountValue ?? '') !== ''
+                ? num(s.overallDiscountValue)
+                : s.overallDiscountType === 'percent' ? (sub * num(s.overallDiscount)) / 100 : num(s.overallDiscount);
+            const adj = num(s.adjustment?.amount) * (s.adjustment?.type === '-' ? -1 : 1);
+            const share = sub > 0 ? Math.max(sub - disc + adj, 0) / sub : 1;
 
             const priceMap = new Map();
             (s.items || []).forEach((it) => {
-                const amt = num(it.itemTotal ?? it.subtotal);
+                const amt = num(it.itemTotal ?? it.subtotal) * share;
                 add(it.productId, it.productName, amt);
                 const qty = num(it.totalPcs ?? it.totalQty);
                 priceMap.set(String(it.productId), qty > 0 ? amt / qty : 0);
@@ -191,6 +203,7 @@ const AcTopSellProductRepo = () => {
 
         bulkReturns.forEach((b) => {
             if (!isCustomer(b)) return;
+            if (!inRange(b.returnDate || b.createdAt, filters.startDate, filters.endDate)) return;
             (b.items || []).forEach((it) => {
                 add(it.productId, it.productName, -itemAmt(it));
             });
@@ -198,6 +211,7 @@ const AcTopSellProductRepo = () => {
 
         damages.forEach((d) => {
             if (!d.customer || !isCustomer(d)) return;
+            if (!inRange(d.damageDate || d.createdAt, filters.startDate, filters.endDate)) return;
             (d.items || []).forEach((it) => {
                 add(it.productId, it.productName, -itemAmt(it));
             });
@@ -215,7 +229,7 @@ const AcTopSellProductRepo = () => {
                 total: Math.max(r2(byId + byName), 0),
             };
         });
-    }, [products, sales, bulkReturns, damages, customers, customerId, filters.customer]);
+    }, [products, sales, bulkReturns, damages, customers, customerId, filters.customer, filters.startDate, filters.endDate]);
 
     // ---------- Filters ----------
     const setFilter = (name, value) => {
@@ -442,6 +456,14 @@ const AcTopSellProductRepo = () => {
 
                     <div className={`${showFilters ? 'block' : 'hidden'} mt-4 pt-4 border-t border-slate-100`}>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-2.5 gap-y-3 sm:gap-3">
+                            <div>
+                                <span className={labelCls}>Start Date</span>
+                                <DateInput name="startDate" value={filters.startDate} onChange={handleFilterChange} placeholder="Start date" />
+                            </div>
+                            <div>
+                                <span className={labelCls}>End Date</span>
+                                <DateInput name="endDate" value={filters.endDate} onChange={handleFilterChange} placeholder="End date" />
+                            </div>
                             <div>
                                 <span className={labelCls}>Product Name</span>
                                 <ComboBox

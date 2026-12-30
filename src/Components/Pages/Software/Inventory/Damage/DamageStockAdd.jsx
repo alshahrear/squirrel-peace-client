@@ -1091,7 +1091,7 @@ const DamageStockAdd = () => {
                         true
                     );
                 }
-                throw new Error('Failed');
+                throw new Error(err.message);
             }
             await res.json();
             clearDraft(draftKey);
@@ -1100,7 +1100,7 @@ const DamageStockAdd = () => {
         } catch (error) {
             console.error(error);
             setIsSaving(false);
-            showToast('Failed to save damage. Try again.', true);
+            showToast(error.message || 'Failed to save damage. Try again.', true);
         }
     };
 

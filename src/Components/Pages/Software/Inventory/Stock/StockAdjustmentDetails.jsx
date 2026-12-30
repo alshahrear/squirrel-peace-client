@@ -158,6 +158,7 @@ const StockAdjustmentDetails = () => {
                                         { label: 'Free', value: <QtyCell it={it} total={it.freeQty} type={it.freeType} u={it.freeUnitQty} s={it.freeSubQty} p={it.freePcsQty} /> },
                                         { label: 'Total Qty', value: <QtyCell it={it} total={c.total} type={c.type} u={c.u} s={c.s} p={c.p} /> },
                                         { label: 'Batch', side: 'right', value: it.batchNo || '—' },
+                                        { label: 'Net Profit', value: it.inNetProfit !== false ? 'On' : 'Off' },
                                     ]}
                                 />
                             );
@@ -172,6 +173,7 @@ const StockAdjustmentDetails = () => {
                                 <th className={th}>Stock Invoice</th>
                                 <th className={th}>Qty</th>
                                 <th className={th}>Total Qty</th>
+                                <th className={th}>Net Profit</th>
                                 <th className={`${th} text-right rounded-r-xl`}>Cost Price</th>
                             </tr>
                         </thead>
@@ -202,6 +204,7 @@ const StockAdjustmentDetails = () => {
                                         <td className={td}>
                                             <QtyCell it={it} total={c.total} type={c.type} u={c.u} s={c.s} p={c.p} />
                                         </td>
+                                        <td className={`${td} font-semibold ${it.inNetProfit !== false ? 'text-emerald-600' : 'text-slate-400'}`}>{it.inNetProfit !== false ? 'On' : 'Off'}</td>
                                         <td className={`${td} text-right font-bold text-orange-600`}>৳{Number(it.costPrice || 0).toFixed(2)}</td>
                                     </tr>
                                 );

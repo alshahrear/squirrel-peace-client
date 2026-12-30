@@ -234,12 +234,8 @@ const InvestmentForm = ({
                     scrollToTable();
                 }
             } else {
-                showToast(
-                    isEditing
-                        ? 'Failed to update investment!'
-                        : 'Something went wrong, please try again.',
-                    'error'
-                );
+                const d = await response.json().catch(() => ({}));
+                showToast(d.message || (isEditing ? 'Failed to update investment!' : 'Something went wrong, please try again.'), 'error');
             }
         } catch (error) {
             console.error('Error:', error);

@@ -106,6 +106,7 @@ const ProfitDamageReturn = () => {
                 phone: s.phone || '',
                 date: s.deliveryDate || s.orderDate || '',
                 sell: r2(list.reduce((t, it) => t + num(it.itemTotal ?? it.subtotal), 0)),
+                lossSell: r2(list.filter((it) => has(it.itemCostTotal)).reduce((t, it) => t + num(it.itemTotal ?? it.subtotal), 0)),
                 cost: hasCost ? r2(list.reduce((t, it) => t + num(it.itemCostTotal), 0)) : null,
                 collector: s.deliveredBy
                     ? { name: s.deliveredBy, id: s.deliveredById, role: 'Delivery Man' }
@@ -139,7 +140,7 @@ const ProfitDamageReturn = () => {
                 .map((r) => ({
                     ...r,
                     ts: parseDate(r.date),
-                    loss: r.cost !== null ? r2(r.sell - r.cost) : 0,
+                    loss: r.cost !== null ? r2((r.lossSell ?? r.sell) - r.cost) : 0,
                     colName: r.collector.name || '',
                     colId: r.collector.id || '',
                     colRole: r.collector.role || '',

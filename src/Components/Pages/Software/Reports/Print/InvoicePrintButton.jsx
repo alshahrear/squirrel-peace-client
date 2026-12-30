@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FaPrint, FaSpinner } from 'react-icons/fa';
 import { printInvoices } from './PrintButton';
+import toast from 'react-hot-toast';
 // SalesDetails er path apnar folder onujayi thik kore nin
 import SalesDetails from '../../Sales/SalesDetails';
 
@@ -118,19 +119,18 @@ export const mergeOrders = (orders) => {
 };
 
 // Print cholar somoy ekoi data bar bar fetch na kore ekbar e ane
-const cacheFetch = () => {
+export const cacheFetch = () => {
     const original = window.fetch;
     const cache = new Map();
     window.fetch = (url, options) => {
-        if (typeof url !== 'string' || (options?.method && options.method !== 'GET')) return original(url, options);
+        if (typeof url !== 'string' || url.includes('/data-version') || (options?.method && options.method !== 'GET')) return original(url, options);
         if (!cache.has(url)) {
-            cache.set(
-                url,
-                original(url, options).then(async (res) => {
-                    const data = await res.json();
-                    return { ok: res.ok, status: res.status, json: async () => data };
-                })
-            );
+            const req = original(url, options).then(async (res) => {
+                const data = await res.json();
+                return { ok: res.ok, status: res.status, json: async () => data };
+            });
+            req.catch(() => cache.delete(url)); // ব্যর্থ request জমা থাকবে না
+            cache.set(url, req);
         }
         return cache.get(url);
     };
@@ -169,6 +169,17 @@ const InvoicePrintButton = ({ getInvoices, disabled }) => {
     }, [job]);
 
     useEffect(() => () => restoreFetch.current?.(), []);
+
+    // ৬০ সেকেন্ড কোনো অগ্রগতি না হলে print বাতিল
+    useEffect(() => {
+        if (!job || job.done >= job.orders.length) return;
+        const timer = setTimeout(() => {
+            restoreFetch.current?.();
+            setJob(null);
+            toast.error('Invoice print করা যায়নি। আবার চেষ্টা করুন।');
+        }, 60000);
+        return () => clearTimeout(timer);
+    }, [job]);
 
     return (
         <>

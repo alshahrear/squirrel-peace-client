@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect } from "react";
+import { syncPush } from "./push";
 
 const ClientAuthContext = createContext(null);
 
@@ -125,6 +126,11 @@ export const ClientAuthProvider = ({ children }) => {
       clearInterval(interval);
     };
   }, []);
+
+  // এই ফোনে notification চালু থাকলে login করার সাথে সাথে আবার register হবে
+  useEffect(() => {
+    if (clientUser?._id) syncPush().catch(() => {});
+  }, [clientUser?._id]);
 
   // লগআউট ফাংশন
   const clientLogout = async () => {

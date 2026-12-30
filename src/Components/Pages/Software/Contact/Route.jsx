@@ -151,7 +151,7 @@ const Route = () => {
           if (editingId === id) handleCancelEdit();
           toast.success("Deleted successfully");
         } catch (error) {
-          toast.error("Failed to delete");
+          toast.error(error.response?.data?.message || "Failed to delete");
         }
       }
     });

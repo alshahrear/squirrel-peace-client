@@ -729,9 +729,13 @@ const PRINT_PAGES = {
                 value: (r) => [r.accType, r.accName, r.accNumber].filter(Boolean).join('\n') || '-',
             },
             { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'amount', label: 'Debit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? money(r.amount) : '-') },
+            { key: 'amount', label: 'Credit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? '-' : money(r.amount)) },
+            { key: 'balance', label: 'Balance', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.balance) },
         ],
         summary: [
+            { label: 'Opening', value: (rows) => money(rows[0]?.openingBal) },
+            { label: 'Closing', value: (rows) => money(rows[0]?.closingBal) },
             { label: 'Row', value: (rows) => rows.length },
             { label: 'Total In', value: (rows) => money(rows.filter((r) => r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
             { label: 'Total Out', value: (rows) => money(rows.filter((r) => !r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
@@ -753,9 +757,13 @@ const PRINT_PAGES = {
             { key: 'source', label: 'Source', value: (r) => r.source || '-' },
             { key: 'account', label: 'Account', grow: true, value: (r) => r.accName || 'Cash' },
             { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'amount', label: 'Debit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? money(r.amount) : '-') },
+            { key: 'amount', label: 'Credit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? '-' : money(r.amount)) },
+            { key: 'balance', label: 'Balance', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.balance) },
         ],
         summary: [
+            { label: 'Opening', value: (rows) => money(rows[0]?.openingBal) },
+            { label: 'Closing', value: (rows) => money(rows[0]?.closingBal) },
             { label: 'Row', value: (rows) => rows.length },
             { label: 'Total In', value: (rows) => money(rows.filter((r) => r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
             { label: 'Total Out', value: (rows) => money(rows.filter((r) => !r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
@@ -782,9 +790,13 @@ const PRINT_PAGES = {
                 value: (r) => [r.accName, r.accNumber].filter(Boolean).join('\n') || '-',
             },
             { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'amount', label: 'Debit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? money(r.amount) : '-') },
+            { key: 'amount', label: 'Credit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? '-' : money(r.amount)) },
+            { key: 'balance', label: 'Balance', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.balance) },
         ],
         summary: [
+            { label: 'Opening', value: (rows) => money(rows[0]?.openingBal) },
+            { label: 'Closing', value: (rows) => money(rows[0]?.closingBal) },
             { label: 'Row', value: (rows) => rows.length },
             { label: 'Total In', value: (rows) => money(rows.filter((r) => r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
             { label: 'Total Out', value: (rows) => money(rows.filter((r) => !r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
@@ -811,9 +823,13 @@ const PRINT_PAGES = {
                 value: (r) => [r.accName, r.accNumber, r.accBranch].filter(Boolean).join('\n') || '-',
             },
             { key: 'description', label: 'Description', grow: true, value: (r) => r.descText || '-' },
-            { key: 'amount', label: 'Amount', align: 'right', nowrap: true, padLeft: 2, padRight: 1, value: (r) => `${r.isIn ? '+' : '-'} ${money(r.amount)}` },
+            { key: 'amount', label: 'Debit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? money(r.amount) : '-') },
+            { key: 'amount', label: 'Credit', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => (r.isIn ? '-' : money(r.amount)) },
+            { key: 'balance', label: 'Balance', align: 'right', nowrap: true, padLeft: 1, padRight: 1, value: (r) => money(r.balance) },
         ],
         summary: [
+            { label: 'Opening', value: (rows) => money(rows[0]?.openingBal) },
+            { label: 'Closing', value: (rows) => money(rows[0]?.closingBal) },
             { label: 'Row', value: (rows) => rows.length },
             { label: 'Total In', value: (rows) => money(rows.filter((r) => r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
             { label: 'Total Out', value: (rows) => money(rows.filter((r) => !r.isIn).reduce((s, r) => s + n(r.amount), 0)) },
@@ -1917,7 +1933,15 @@ const getProfile = async () => {
             headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) return {};
-        return (await res.json()) || {};
+        const d = (await res.json()) || {};
+        // header সবসময় dealer এর (staff print করলেও)
+        return {
+            ...d,
+            businessName: d.businessName || (d.isStaff ? d.dealerName : d.name) || '',
+            address: (d.isStaff ? d.dealerAddress : d.address) || '',
+            phone: (d.isStaff ? d.dealerPhone : d.phone) || '',
+            email: (d.isStaff ? d.dealerEmail : d.email) || '',
+        };
     } catch {
         return {};
     }

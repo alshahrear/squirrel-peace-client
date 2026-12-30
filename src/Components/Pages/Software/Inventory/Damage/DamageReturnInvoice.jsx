@@ -324,13 +324,13 @@ const DamageReturnInvoice = () => {
                             unsetFields: ['damageAdjustmentAmount'],
                         }),
                     });
-                    if (!res.ok) throw new Error('Failed');
+                    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
                     setReturns((prev) => prev.filter((o) => o._id !== item._id));
                     setSelectedIds((prev) => prev.filter((x) => x !== item._id));
                     showToast('Damage products deleted successfully!');
                 } catch (error) {
                     console.error(error);
-                    showToast('Failed to delete!', 'error');
+                    showToast(error.message || 'Failed to delete!', 'error');
                 }
             });
             return;
@@ -347,13 +347,13 @@ const DamageReturnInvoice = () => {
             if (!result.isConfirmed) return;
             try {
                 const delRes = await fetch(`http://localhost:5000/damage-return/${item._id}`, { method: 'DELETE' });
-                if (!delRes.ok) throw new Error('Failed');
+                if (!delRes.ok) throw new Error((await delRes.json().catch(() => ({}))).message);
                 setReturns((prev) => prev.filter((o) => o._id !== item._id));
                 setSelectedIds((prev) => prev.filter((x) => x !== item._id));
                 showToast('Damage return deleted successfully!');
             } catch (error) {
                 console.error(error);
-                showToast('Failed to delete!', 'error');
+                showToast(error.message || 'Failed to delete!', 'error');
             }
         });
     };
@@ -382,14 +382,14 @@ const DamageReturnInvoice = () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(approveBody),
                 });
-                if (!res.ok) throw new Error('Failed');
+                if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
                 setReturns((prev) =>
                     prev.map((o) => (o._id === item._id ? { ...o, status: 'Approved', damageStatus: 'Approved' } : o))
                 );
                 showToast('Damage return approved successfully!');
             } catch (error) {
                 console.error(error);
-                showToast('Failed to approve!', 'error');
+                showToast(error.message || 'Failed to approve!', 'error');
             }
         });
     };

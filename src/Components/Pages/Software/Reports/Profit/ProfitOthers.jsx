@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBoxOpen } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
+import { adjustmentRows } from './profitCalc';
 
 const num = (v) => Number(v) || 0;
 const r2 = (n) => Math.round(num(n) * 100) / 100;
@@ -73,6 +74,7 @@ const RESULT_OPTIONS = [
 
 const ProfitOthers = () => {
     const [returns, setReturns] = useState([]);
+    const [adjustments, setAdjustments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [companies, setCompanies] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
@@ -118,6 +120,8 @@ const ProfitOthers = () => {
                     items: x.damageItems || [],
                 }));
             setReturns([...list, ...fromPurchase]);
+            const adj = await fetch('http://localhost:5000/stock-adjustment').then((r) => r.json()).catch(() => []);
+            setAdjustments(Array.isArray(adj) ? adj : []);
         } catch (e) {
             console.error('Error fetching damage profit data:', e);
         } finally {
@@ -174,8 +178,29 @@ const ProfitOthers = () => {
                 });
             });
         });
+        adjustmentRows(adjustments).forEach((a) => {
+            const dateTs = parseDate(a.date);
+            const isIn = a.profit > 0;
+            out.push({
+                key: a.key,
+                dateRaw: a.date,
+                dateTs,
+                dayTs: dayOnly(dateTs),
+                company: a.phone ? `${a.company} (${a.phone})` : a.company || 'N/A',
+                companyName: a.company,
+                companyPhone: a.phone,
+                invoiceNo: a.invoiceNo,
+                product: `${a.product} [Adjustment ${isIn ? 'In' : 'Out'}]`,
+                qty: a.qty,
+                stockPerPcs: isIn ? 0 : a.cost,
+                stockTotal: isIn ? 0 : a.amount,
+                retPerPcs: isIn ? a.cost : 0,
+                retTotal: isIn ? a.amount : 0,
+                profit: a.profit,
+            });
+        });
         return out.sort((a, b) => b.dateTs - a.dateTs);
-    }, [returns]);
+    }, [returns, adjustments]);
 
     const filtered = useMemo(() => {
         const st = filters.startDate ? dayOnly(parseDate(filters.startDate)) : 0;
@@ -302,7 +327,7 @@ const ProfitOthers = () => {
                         <div className="min-w-0">
                             <h1 className="text-base sm:text-xl font-bold text-slate-800 leading-tight">Others Profit</h1>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">
-                                Approved Damage Return (company te return) theke profit / loss
+                                Damage Return ও Stock Adjustment theke profit / loss
                             </p>
                         </div>
                     </div>

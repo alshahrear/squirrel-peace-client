@@ -34,7 +34,7 @@ import {
 } from "react-icons/fa";
 import { useClientAuth } from "../../../../hooks/ClientAuthContext";
 import { readLogoFile, readAvatarFile } from "../../../../hooks/logoImage";
-import { enablePush } from "../../../../hooks/push";
+import { enablePush, syncPush, disablePush } from "../../../../hooks/push";
 
 const InfoCard = ({ icon, label, children, iconBg = "bg-brand-50 text-brand-600" }) => (
   <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 flex items-center gap-3 transition hover:border-brand-200">
@@ -270,6 +270,33 @@ const ClientProfile = () => {
   const [profile, setProfile] = useState(clientUser || null);
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
+
+  // ===== Phone notification =====
+  const [pushOn, setPushOn] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  useEffect(() => {
+    syncPush().then(setPushOn).catch(() => setPushOn(false));
+  }, []);
+
+  const togglePush = async () => {
+    setPushBusy(true);
+    try {
+      if (pushOn) {
+        await disablePush();
+        setPushOn(false);
+        toast.success("Phone notification বন্ধ হয়েছে!");
+      } else {
+        await enablePush();
+        setPushOn(true);
+        toast.success("Phone notification চালু হয়েছে!");
+      }
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   // ===== App install =====
   const [installed, setInstalled] = useState(
@@ -834,10 +861,11 @@ const ClientProfile = () => {
 
         <button
           type="button"
-          onClick={() => enablePush().then(() => toast.success("Phone notification চালু হয়েছে!")).catch((e) => toast.error(e.message))}
-          className="min-h-[46px] rounded-2xl bg-brand-600 text-white text-sm font-bold cursor-pointer"
+          onClick={togglePush}
+          disabled={pushBusy}
+          className={`lg:hidden min-h-[46px] rounded-2xl text-sm font-bold cursor-pointer disabled:opacity-60 ${pushOn ? "bg-rose-50 text-rose-600 border border-rose-200" : "bg-brand-600 text-white"}`}
         >
-          🔔 এই ফোনে Notification চালু করুন
+          {pushOn ? "🔕 এই ফোনে Notification বন্ধ করুন" : "🔔 এই ফোনে Notification চালু করুন"}
         </button>
 
         {/* Business Logo (dealer only) */}

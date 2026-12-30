@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaEye, FaEyeSlash, FaLock, FaEnvelope, FaGlobe } from 'react-icons/fa';
 import { getTenantSlug } from '../../../../hooks/getTenantSlug';
+import { canAccessPath, firstAllowedPath } from '../../../../hooks/permissionConfig';
 
 const LoginClient = () => {
     const [email, setEmail] = useState('');
@@ -63,7 +64,9 @@ const LoginClient = () => {
             window.dispatchEvent(new Event('clientUserUpdated'));
 
             setTimeout(() => {
-                navigate('/dashboard');
+                const u = loginData.client;
+                const noDashboard = u?.isStaff && !canAccessPath(u.permissions, '/dashboard');
+                navigate(noDashboard ? firstAllowedPath(u.permissions) : '/dashboard');
             }, 1000);
         } catch (error) {
             console.error('Login error:', error);

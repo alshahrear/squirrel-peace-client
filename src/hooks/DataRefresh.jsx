@@ -2,6 +2,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { API_BASE, LOCAL_API } from '../config/api';
+import toast from 'react-hot-toast';
+
+// হিসাবের data (GET) আনা ব্যর্থ হলে সতর্কবার্তা
+const DATA_PATH = /^\/(income|expense|routeExpense|transfer|investment|adjustment|sales|purchase|sales-due-payment|purchase-due-payment|sales-bulk-return|purchase-bulk-return|sales-damage|damage-return|stock-purchase|stock-adjustment|adjustment-stock|bulk-return-stock|sales-sr-target|sr-dashboard|product|company|customer|category|unit|route|user|userRole)(\/|\?|$)/;
+const warnLoad = (status) => {
+    if (status === 401) return; // login শেষ হলে আলাদাভাবে logout হয়
+    toast.error(
+        status === 403
+            ? 'কিছু data দেখার অনুমতি নেই, তাই হিসাব অসম্পূর্ণ হতে পারে।'
+            : 'সব data আনা যায়নি, হিসাব ভুল হতে পারে। Refresh করুন।',
+        { id: 'load-failed', duration: 8000 } // একই id, তাই বার্তা জমবে না
+    );
+};
 
 const API = API_BASE;
 let knownVersion = null;
@@ -34,7 +47,19 @@ if (typeof window !== 'undefined' && !window.__fetchPatched) {
         init = { ...init, headers: hdrs };
 
         // GET: kokhono browser cache theke dekhabe na
-        if (method === 'GET') return originalFetch(input, { ...init, cache: 'no-store' });
+        if (method === 'GET') {
+            const req = originalFetch(input, { ...init, cache: 'no-store' });
+            if (!DATA_PATH.test(rel)) return req;
+            return req
+                .then((res) => {
+                    if (!res.ok) warnLoad(res.status);
+                    return res;
+                })
+                .catch((err) => {
+                    if (err?.name !== 'AbortError') warnLoad();
+                    throw err;
+                });
+        }
 
         // POST / PUT / PATCH / DELETE: successful hole data change mark hobe
         pendingWrites++;

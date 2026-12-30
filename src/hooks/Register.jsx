@@ -51,7 +51,7 @@ const Register = () => {
                     email: email
                 };
 
-                result.user.getIdToken()
+                return result.user.getIdToken()
                     .then(idToken => axiosPublic.post('/users', userInfo, { headers: { authorization: `Bearer ${idToken}`, 'x-gate-token': location.state?.gateToken || '' } }))
                     .then(res => {
                         if (res.data.insertedId) {
@@ -65,12 +65,20 @@ const Register = () => {
                             setTimeout(() => {
                                 navigate(redirectPath);
                             }, 2100);
+                        } else {
+                            toast.error(res.data.message === 'user already exists' ? "এই email আগে থেকেই register করা আছে।" : "Register হয়নি।");
                         }
                     });
             })
             .catch(error => {
                 console.error(error);
-                toast.error("Registration Failed! Please try again.");
+                toast.error(
+                    error.code === 'auth/email-already-in-use'
+                        ? "এই email দিয়ে আগেই account আছে। Login করুন।"
+                        : error.response
+                            ? "Firebase account হয়েছে, কিন্তু server এ save হয়নি। Firebase console থেকে এই user মুছে আবার Register করুন।"
+                            : "Register হয়নি। আবার চেষ্টা করুন।"
+                );
             });
     };
 

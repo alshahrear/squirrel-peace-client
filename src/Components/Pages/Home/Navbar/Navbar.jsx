@@ -29,7 +29,7 @@ const DraftToggle = () => {
     <button
       type="button"
       onClick={() => setDraftEnabled(!on)}
-      title={on ? "Draft Save ON (৩ ঘণ্টা)" : "Draft Save OFF"}
+      title={on ? "Draft Save ON (১ ঘণ্টা)" : "Draft Save OFF"}
       className="flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
     >
       <span className={`relative inline-block w-8 h-[18px] rounded-full transition-colors duration-200 ${on ? "bg-brand-600" : "bg-slate-300"}`}>

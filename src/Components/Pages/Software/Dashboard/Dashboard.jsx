@@ -2,6 +2,9 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { StatCard, TrendChart, AssetDonut, DueChart, groupRows } from './DashboardCharts';
 import SrDashboard from './SrDashboard';
+import { purchaseBulkNet, adjustmentRows } from '../Reports/Profit/profitCalc';
+import { calcCompanyBalance } from '../Contact/Company/CompanyAccountAc';
+import { calcCustomerBalance } from '../Contact/Customer/CustomerAccountAc';
 import { useClientAuth } from '../../../../hooks/ClientAuthContext';
 import {
     FaChartPie, FaShoppingCart, FaTruckLoading, FaChartLine, FaCoins, FaSyncAlt, FaRedo,
@@ -14,7 +17,7 @@ const API = 'http://localhost:5000';
 const ENDPOINTS = [
     'sales', 'stock-purchase', 'purchase', 'income', 'expense', 'routeExpense', 'damage-return',
     'sales-bulk-return', 'sales-damage', 'purchase-bulk-return', 'investment', 'adjustment', 'transfer',
-    'purchase-due-payment', 'sales-due-payment', 'customer', 'company', 'bulk-return-stock',
+    'purchase-due-payment', 'sales-due-payment', 'customer', 'company', 'bulk-return-stock', 'stock-adjustment',
 ];
 
 const num = (v) => Number(v) || 0;
@@ -70,7 +73,7 @@ const buildEvents = (d) => {
         const date = s.deliveredAt || s.deliveryDate || s.createdAt;
         add(date, 'sales', billOf(s));
         add(date, 'salesReturn', sum(s.returnHistory, (r) => r.totalReturnAmount));
-        const damaged = (s.damageItems || []).filter((i) => num(i.totalQty) > 0 || num(i.freeQty) > 0);
+        const damaged = (s.damageItems || []).filter((i) => (num(i.totalQty) > 0 || num(i.freeQty) > 0) && i.itemCostTotal != null);
         if (damaged.some((i) => i.itemCostTotal != null)) add(date, 'loss', sum(damaged, lineTotal) - sum(damaged, (i) => i.itemCostTotal));
     });
     d.sales.forEach((s) => {
@@ -100,12 +103,18 @@ const buildEvents = (d) => {
         add(date, 'purchaseReturn', sum((p.returnHistory || []).filter((r) => r.status !== 'Pending'), (r) => r.totalReturnAmount));
         if (num(p.damageAdjustmentAmount) > 0 || p.damageStatus === 'Approved') othersFrom(p.damageItems, p.damageAt || date);
     });
-    d['damage-return'].filter((x) => x.status === 'Approved').forEach((x) => othersFrom(x.items, x.createdAt));
+    d['damage-return'].filter((x) => x.status === 'Approved').forEach((x) => othersFrom(x.items, x.returnDate || x.createdAt));
+    d['purchase-bulk-return'].forEach((r) => {
+        const net = purchaseBulkNet([r], d['stock-purchase'], d.purchase);
+        add(r.returnDate || r.createdAt, 'gain', net.profit);
+        add(r.returnDate || r.createdAt, 'loss', net.loss);
+    });
     d.income.filter((x) => inside(x.incomeType)).forEach((x) => add(x.date || x.createdAt, 'gain', num(x.amount)));
     d.expense.filter((x) => inside(x.expenseType)).forEach((x) => add(x.date || x.createdAt, 'loss', num(x.amount)));
     d.routeExpense.filter((x) => inside(x.routeExpenseType)).forEach((x) => add(x.date || x.createdAt, 'loss', num(x.amount)));
     d['sales-bulk-return'].filter((x) => x.returnCostAmount != null).forEach((x) => add(x.returnDate || x.createdAt, 'loss', num(x.returnAmount) - num(x.returnCostAmount)));
-    d['sales-damage'].filter((x) => x.customer && x.damageCostAmount != null).forEach((x) => add(x.date || x.createdAt, 'loss', num(x.damageAmount) - num(x.damageCostAmount)));
+    d['sales-damage'].filter((x) => x.customer && x.damageCostAmount != null).forEach((x) => add(x.damageDate || x.createdAt, 'loss', num(x.damageAmount) - num(x.damageCostAmount)));
+    adjustmentRows(d['stock-adjustment']).forEach((x) => add(x.date, x.profit > 0 ? 'gain' : 'loss', x.amount));
     return ev;
 };
 
@@ -147,21 +156,8 @@ const balancesOf = (d) => {
         move(key(doc.paymentAccount), (num(doc.payableAmount) < 0 ? -sign : sign) * num(doc.paidAmount));
     d.purchase.forEach((p) => { paid(p, -1); (p.returnHistory || []).forEach((r) => pay(r.payment, 1)); });
     d.sales.forEach((s) => { if (s.status === 'Delivered') paid(s, 1); (s.returnHistory || []).forEach((r) => pay(r.payment, -1)); });
-    const batchCost = new Map(d['stock-purchase'].map((b) => [String(b._id), num(b.paidQty) > 0 ? num(b.netCost) / num(b.paidQty) : 0]));
-    d['purchase-bulk-return'].forEach((r) => {
-        if (!(num(r.payment?.amount) > 0 && r.payment.method)) return;
-        let diff = 0;
-        (r.items || []).filter((it) => num(it.totalPcs) > 0).forEach((it) => {
-            const main = (r.stockAllocations || []).filter((a) => String(a.productId) === String(it.productId) && (a.kind || (a.pool === 'paid' ? 'main' : 'free')) === 'main');
-            diff += num(it.buyPrice) * num(it.totalPcs) - sum(main, (a) => (batchCost.get(String(a.batchId)) || 0) * num(a.qty));
-        });
-        move(key(r.payment.account), r2(r.payment.amount) + r2(diff));
-    });
-    d['damage-return'].forEach((r) => {
-        if (!(num(r.payment?.amount) > 0 && r.payment.method)) return;
-        const profit = sum(r.items, (it) => sum((it.costBreakdown || []).filter((l) => !l.est), (l) => num(it.buyPrice) * num(l.qty) - num(l.amount)));
-        move(key(r.payment.account), r2(r.payment.amount) + r2(profit));
-    });
+    [...d['purchase-bulk-return'], ...d['damage-return']].forEach((r) => pay(r.payment, 1));
+
     d['sales-bulk-return'].forEach((r) => pay(r.payment, -1));
     d['sales-damage'].forEach((r) => r.customerId && pay(r.payment, -1));
     const due = (list, isPlus) => list.forEach((p) => p.paymentMethod && num(p.amount) > 0 && move(key(p.paymentAccount), isPlus(p) ? num(p.amount) : -num(p.amount)));
@@ -174,41 +170,37 @@ const balancesOf = (d) => {
 };
 
 // balance > 0: customer এর কাছে পাবেন / company কে দেবেন
+// হিসাব Company Account / Customer Account page এর function থেকেই আসে
 const partyDue = (d, isCustomer) => {
-    const parties = d[isCustomer ? 'customer' : 'company'];
-    const nameKey = (n, p) => `${String(n || '').trim().toLowerCase()}|${p || ''}`;
-    const ids = new Map(parties.map((c) => [String(c._id), c]));
-    const names = new Map(parties.map((c) => [nameKey(c.businessName, c.contactNumber), c]));
-    const bal = new Map();
-    const add = (doc, v) => {
-        const c = ids.get(String(doc.customerId || doc.companyId)) ||
-            names.get(nameKey(isCustomer ? doc.customer : doc.company, doc.phone ?? doc.customerContact ?? doc.companyContact));
-        if (c) bal.set(c._id, (bal.get(c._id) || 0) + num(v));
+    const nameKey = (n) => String(n || '').trim().toLowerCase();
+    const groupByName = (list, field) => {
+        const map = new Map();
+        (list || []).forEach((x) => {
+            const k = nameKey(x[field]);
+            if (!map.has(k)) map.set(k, []);
+            map.get(k).push(x);
+        });
+        return map;
     };
-    parties.forEach((c) => {
-        const opening = num(c.openingBalance);
-        const negative = c.openingBalanceType === (isCustomer ? 'Pay' : 'Get');
-        bal.set(c._id, negative ? -opening : opening);
+    const field = isCustomer ? 'customer' : 'company';
+    const docs = groupByName(d[isCustomer ? 'sales' : 'purchase'], field);
+    const bulk = groupByName(d[isCustomer ? 'sales-bulk-return' : 'purchase-bulk-return'], field);
+    const damage = groupByName(d[isCustomer ? 'sales-damage' : 'damage-return'], field);
+    const pays = groupByName(d[isCustomer ? 'sales-due-payment' : 'purchase-due-payment'], field);
+
+    const values = d[field].map((c) => {
+        const k = nameKey(c.businessName);
+        const lists = {
+            bulkReturns: bulk.get(k) || [],
+            damageReturns: damage.get(k) || [],
+            duePayments: pays.get(k) || [],
+        };
+        if (isCustomer) {
+            return -calcCustomerBalance({ ...lists, sales: docs.get(k) || [], customers: [c] }, c.businessName, null, c.contactNumber).net;
+        }
+        return calcCompanyBalance({ ...lists, purchases: docs.get(k) || [], companies: [c] }, c.businessName, null, c.contactNumber).net;
     });
-    const docs = isCustomer ? d.sales.filter((s) => s.status === 'Delivered') : d.purchase.filter(received);
-    docs.forEach((x) => {
-        add(x, billOf(x) - sum(x.damageItems, lineTotal));
-        if (x.paymentMethod) add(x, (num(x.payableAmount) < 0 ? 1 : -1) * num(x.paidAmount));
-        (x.returnHistory || []).filter((r) => r.status !== 'Pending').forEach((r) => add(x, num(r.payment?.amount) - num(r.totalReturnAmount)));
-    });
-    d[isCustomer ? 'sales-bulk-return' : 'purchase-bulk-return'].filter((r) => r.status !== 'Pending')
-        .forEach((r) => add(r, num(r.payment?.amount) - num(r.returnAmount)));
-    if (isCustomer) {
-        d['sales-damage'].filter((r) => r.customer).forEach((r) => add(r, num(r.payment?.amount) - num(r.damageAmount)));
-    } else {
-        d['damage-return'].filter((r) => r.status === 'Approved')
-            .forEach((r) => add(r, num(r.payment?.amount) - sum(r.items, (i) => num(i.buyPrice) * num(i.totalQty))));
-    }
-    d[isCustomer ? 'sales-due-payment' : 'purchase-due-payment'].forEach((p) => {
-        const reverse = (p.type || p.status) === (isCustomer ? 'Pay' : 'Get');
-        add(p, reverse ? num(p.amount) : -num(p.amount));
-    });
-    const values = [...bal.values()];
+
     return {
         net: r2(sum(values, (v) => v)),
         plus: r2(sum(values.filter((v) => v > 0), (v) => v)),
@@ -217,6 +209,7 @@ const partyDue = (d, isCustomer) => {
 };
 
 const PER_PAGE = 30;
+let dashCache = null; // শেষবারের data (শুধু এই tab এর memory তে)
 
 const TodaySales = ({ sales, customers }) => {
     const navigate = useNavigate();
@@ -423,7 +416,8 @@ const FILTERS = [['all', 'All Time'], ['today', 'Today'], ['month', 'This Month'
 
 const MainDashboard = () => {
     const navigate = useNavigate();
-    const [data, setData] = useState(null);
+    const cacheKey = localStorage.getItem('clientToken') || '';
+    const [data, setData] = useState(() => (dashCache?.key === cacheKey ? dashCache.data : null));
     const [failed, setFailed] = useState([]);
     const [busy, setBusy] = useState(true);
     const [filter, setFilter] = useState('all');
@@ -455,7 +449,9 @@ const MainDashboard = () => {
                 return [name, empty];
             }
         }));
-        setData(Object.fromEntries(results));
+        const next = Object.fromEntries(results);
+        if (!bad.length) dashCache = { key: cacheKey, data: next };
+        setData(next);
         setFailed(bad);
         setBusy(false);
     }, []);

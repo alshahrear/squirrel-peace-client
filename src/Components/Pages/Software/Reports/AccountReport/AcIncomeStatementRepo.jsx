@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FaFilter, FaRedo, FaSyncAlt, FaFileInvoiceDollar } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
+import { purchaseBulkNet, customerReturnLoss, adjustmentNet } from '../Profit/profitCalc';
 import { inputCls, labelCls, DateInput } from '../../../Software/Product/ProductUi';
 
 const API = 'http://localhost:5000';
@@ -106,7 +107,7 @@ const EMPTY_FILTERS = { startDate: '', endDate: '' };
 
 const AcIncomeStatementRepo = () => {
     const [data, setData] = useState({
-        sales: [], batches: [], purchases: [], incomes: [], expenses: [], routeExpenses: [], damages: [],
+        sales: [], batches: [], purchases: [], incomes: [], expenses: [], routeExpenses: [], damages: [], purBulk: [], salesBulk: [], salesDamages: [],
     });
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -124,7 +125,11 @@ const AcIncomeStatementRepo = () => {
         const [sales, batches, purchases, incomes, expenses, routeExpenses, damages] = await Promise.all([
             get('sales'), get('stock-purchase'), get('purchase'), get('income'), get('expense'), get('routeExpense'), get('damage-return'),
         ]);
-        setData({ sales, batches, purchases, incomes, expenses, routeExpenses, damages });
+        const [purBulk, salesBulk, salesDamages] = await Promise.all([
+            get('purchase-bulk-return'), get('sales-bulk-return'), get('sales-damage'),
+        ]);
+        const adjustments = await get('stock-adjustment');
+        setData({ sales, batches, purchases, incomes, expenses, routeExpenses, damages, purBulk, salesBulk, salesDamages, adjustments });
         setLoading(false);
         setRefreshing(false);
     }, []);
@@ -244,6 +249,19 @@ const AcIncomeStatementRepo = () => {
         const incomeTotal = sumInside(incomes, 'incomeType');
         const expenseTotal = sumInside(expenses, 'expenseType');
         const routeTotal = sumInside(routeExpenses, 'routeExpenseType');
+
+        const dated = (list, ...keys) => list.filter((d) => inRange(parseDate(keys.map((k) => d[k]).find(Boolean))));
+        const purNet = purchaseBulkNet(dated(data.purBulk, 'returnDate', 'createdAt'), batches, purchases);
+        const custLoss = customerReturnLoss(
+            dated(data.salesBulk, 'returnDate', 'createdAt'),
+            dated(data.salesDamages, 'damageDate', 'createdAt'),
+            dated(sales, 'deliveryDate', 'orderDate', 'createdAt')
+        );
+        othersProfit = r2(othersProfit + purNet.profit + Math.max(-custLoss, 0));
+        othersLoss = r2(othersLoss + purNet.loss + Math.max(custLoss, 0));
+        const adjNet = adjustmentNet(dated(data.adjustments || [], 'adjustmentDate', 'createdAt'));
+        othersProfit = r2(othersProfit + adjNet.profit);
+        othersLoss = r2(othersLoss + adjNet.loss);
 
         const netProfit = r2(grossProfit + incomeTotal + othersProfit - expenseTotal - routeTotal - othersLoss);
 

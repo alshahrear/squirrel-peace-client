@@ -203,7 +203,7 @@ const SourcePill = ({ source }) => (
 
 const chip = 'px-2 sm:px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap';
 
-const PRINT_COL_KEYS = ['date', 'invoice', 'source', 'account', 'description', 'amount'];
+const PRINT_COL_KEYS = ['date', 'invoice', 'source', 'account', 'description', 'amount', 'balance'];
 const DEFAULT_PRINT_COLS = {
     date: true,
     invoice: true,
@@ -211,6 +211,7 @@ const DEFAULT_PRINT_COLS = {
     account: true,
     description: true,
     amount: true,
+    balance: true,
 };
 
 // column name er niche ekta soto dag: dag thakle print e ashbe, click korle on/off
@@ -603,7 +604,7 @@ const AcDayBookRepo = () => {
             });
         });
 
-        return list.sort((a, b) => (b.ord - a.ord) || (b.ts - a.ts));
+        return list.sort((a, b) => toDayKey(b.ts).localeCompare(toDayKey(a.ts)) || (b.ord - a.ord) || (b.ts - a.ts));
     }, [data]);
 
     // ---------- Filters ----------
@@ -634,7 +635,7 @@ const AcDayBookRepo = () => {
                 key: `ac-${i._id}`,
                 title: label,
                 sub: i.accountType || '',
-                raw: i.accountNumber || i.accountName || i.bankName || 'Cash',
+                raw: label,
             });
         });
         return out;
@@ -663,10 +664,32 @@ const AcDayBookRepo = () => {
         return out;
     }, [data]);
 
-    const filtered = useMemo(() => {
+    const accRows = useMemo(() => {
         const acc = filters.account.toLowerCase();
+        const picked = (data.inv || []).find((i) => getLabel(i).toLowerCase() === acc);
+        const list = rows.filter((r) => {
+            if (filters.type && r.accType !== filters.type) return false;
+            if (!acc) return true;
+            if (picked) {
+                const a = accOfItem(picked);
+                if (r.accType !== a.accType) return false;
+                if (a.accType === 'Cash') return true;
+                return r.accNumber === a.accNumber && r.accBranch === a.accBranch && (a.accType !== 'Mobile Banking' || r.accName === a.accName);
+            }
+            return [r.accName, r.accNumber, r.accBranch].some((v) => String(v || '').toLowerCase().includes(acc));
+        });
+        let bal = 0;
+        const out = [...list];
+        for (let i = out.length - 1; i >= 0; i--) {
+            bal = r2(bal + (out[i].isIn ? out[i].amount : -out[i].amount));
+            out[i] = { ...out[i], balance: bal };
+        }
+        return out;
+    }, [rows, filters.account, filters.type, data.inv]);
+
+    const filtered = useMemo(() => {
         const search = filters.search.toLowerCase();
-        return rows.filter((r) => {
+        return accRows.filter((r) => {
             const day = toDayKey(r.ts);
             if (filters.startDate && (!day || day < filters.startDate)) return false;
             if (filters.endDate && (!day || day > filters.endDate)) return false;
@@ -674,11 +697,10 @@ const AcDayBookRepo = () => {
             if (filters.type && r.accType !== filters.type) return false;
             if (filters.direction === 'in' && !r.isIn) return false;
             if (filters.direction === 'out' && r.isIn) return false;
-            if (acc && ![r.accName, r.accNumber, r.accBranch].some((v) => String(v || '').toLowerCase().includes(acc))) return false;
             if (search && !String(r.description || '').toLowerCase().includes(search)) return false;
             return true;
         });
-    }, [rows, filters]);
+    }, [accRows, filters]);
 
     const sortedRows = useMemo(() => (reversed ? [...filtered].reverse() : filtered), [filtered, reversed]);
     const selectedRows = sortedRows.filter((r) => selectedIds.includes(r.id));
@@ -688,6 +710,10 @@ const AcDayBookRepo = () => {
     const totalIn = r2(summaryRows.filter((r) => r.isIn).reduce((s, r) => s + r.amount, 0));
     const totalOut = r2(summaryRows.filter((r) => !r.isIn).reduce((s, r) => s + r.amount, 0));
     const net = r2(totalIn - totalOut);
+    const sumSigned = (list) => r2(list.reduce((s, r) => s + (r.isIn ? r.amount : -r.amount), 0));
+    const openingBal = filters.startDate ? sumSigned(accRows.filter((r) => toDayKey(r.ts) < filters.startDate)) : 0;
+    const closingBal = sumSigned(accRows.filter((r) => !filters.endDate || toDayKey(r.ts) <= filters.endDate));
+    const money = (v) => `${v < 0 ? '-' : ''}৳${fmt(Math.abs(v))}`;
 
     // ---------- Pagination ----------
     const totalPages = Math.ceil(sortedRows.length / itemsPerPage) || 1;
@@ -699,7 +725,7 @@ const AcDayBookRepo = () => {
     const printDisabled = loading || printColKeys.length === 0;
     const printRows = printSource.map((r) => {
         const d = parseDesc(r.description);
-        return { ...r, printDate: formatDate(r.ts), invoice: d.invoice, descText: d.main };
+        return { ...r, printDate: formatDate(r.ts), invoice: d.invoice, descText: d.main, openingBal, closingBal };
     });
 
     // ---------- Selection ----------
@@ -874,6 +900,8 @@ const AcDayBookRepo = () => {
                             <span className={`${chip} ${isSelectionMode ? 'bg-pink-50 text-pink-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isSelectionMode ? 'Selected' : 'Showing'}: {summaryRows.length}
                             </span>
+                            <span className={`${chip} bg-slate-100 text-slate-700`}>Opening: {money(openingBal)}</span>
+                            <span className={`${chip} bg-sky-50 text-sky-700`}>Closing: {money(closingBal)}</span>
                             <span className={`${chip} bg-emerald-50 text-emerald-700`}>
                                 <span className="sm:hidden">In: </span>
                                 <span className="hidden sm:inline">Total In: </span>
@@ -959,7 +987,7 @@ const AcDayBookRepo = () => {
 
                             {/* Desktop table */}
                             <div className="block overflow-x-auto rounded-xl border border-slate-200">
-                                <table className="w-full table-fixed text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-3 md:[&_td]:!px-3 md:[&_th]:!py-2 md:[&_td]:!py-2">
+                                <table className="w-full min-w-[1000px] text-left text-xs [&_td]:!align-middle [zoom:0.88] md:[zoom:1] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!py-2.5 [&_td]:!py-3.5 md:[&_th]:!px-3 md:[&_td]:!px-3 md:[&_th]:!py-2 md:[&_td]:!py-2">
                                     <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wide whitespace-nowrap">
                                         <tr>
                                             <th className="px-3 py-3 w-[4%] text-center">
@@ -977,7 +1005,9 @@ const AcDayBookRepo = () => {
                                             <PrintTh label="Invoice" className="w-[13%]" on={printCols.invoice} onToggle={() => togglePrintCol('invoice')} />
                                             <PrintTh label="Account" className="w-[13%]" on={printCols.account} onToggle={() => togglePrintCol('account')} />
                                             <PrintTh label="Description" className="w-[29%]" on={printCols.description} onToggle={() => togglePrintCol('description')} />
-                                            <PrintTh label="Amount" align="text-right" className="w-[10%]" on={printCols.amount} onToggle={() => togglePrintCol('amount')} />
+                                            <PrintTh label="Debit" align="text-right" on={printCols.amount} onToggle={() => togglePrintCol('amount')} />
+                                            <PrintTh label="Credit" align="text-right" on={printCols.amount} onToggle={() => togglePrintCol('amount')} />
+                                            <PrintTh label="Balance" align="text-right" on={printCols.balance} onToggle={() => togglePrintCol('balance')} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1023,11 +1053,14 @@ const AcDayBookRepo = () => {
                                                 <td className="px-3 py-3">
                                                     <Desc text={r.description} className="text-xs font-medium text-slate-700 space-y-0.5" />
                                                 </td>
-                                                <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${r.isIn ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                    <span className="inline-flex items-center gap-1">
-                                                        {r.isIn ? <FiArrowDownLeft /> : <FiArrowUpRight />}
-                                                        {r.isIn ? '+' : '-'}৳{fmt(r.amount)}
-                                                    </span>
+                                                <td className="px-3 py-3 text-right font-bold whitespace-nowrap text-emerald-600">
+                                                    {r.isIn ? <span className="inline-flex items-center gap-1"><FiArrowDownLeft />৳{fmt(r.amount)}</span> : <span className="text-slate-300">—</span>}
+                                                </td>
+                                                <td className="px-3 py-3 text-right font-bold whitespace-nowrap text-rose-600">
+                                                    {!r.isIn ? <span className="inline-flex items-center gap-1"><FiArrowUpRight />৳{fmt(r.amount)}</span> : <span className="text-slate-300">—</span>}
+                                                </td>
+                                                <td className={`px-3 py-3 text-right font-extrabold whitespace-nowrap ${r.balance < 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                                                    {money(r.balance)}
                                                 </td>
                                             </tr>
                                         ))}

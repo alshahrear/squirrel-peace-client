@@ -455,7 +455,7 @@ const SaleCustomerLedgerRepo = () => {
             if (!d.customer || !same(d.customer)) return;
             const amt = num(d.damageAmount) || num(d.returnAmount) || sumItems(d.items);
             const rec = d.payment ? num(d.payment.amount) : 0;
-            const dateRaw = d.returnDate || d.date;
+            const dateRaw = d.damageDate || d.returnDate || d.date;
             out.push({
                 key: `sd-${d._id}`,
                 dateRaw,

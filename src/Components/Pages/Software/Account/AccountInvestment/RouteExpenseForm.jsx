@@ -452,7 +452,8 @@ const RouteExpenseForm = ({
                     scrollToTable();
                 }
             } else {
-                showToast(isEditingNow ? 'Failed to update route expense!' : 'Something went wrong, please try again.', 'error');
+                const d = await response.json().catch(() => ({}));
+showToast(d.message || (isEditingNow ? 'Failed to update route expense!' : 'Something went wrong, please try again.'), 'error');
             }
         } catch (error) {
             console.error('Error:', error);

@@ -335,7 +335,8 @@ const TransferForm = ({
                     scrollToTable();
                 }
             } else {
-                showToast(isEditing ? 'Failed to update transfer!' : 'Something went wrong, please try again.', 'error');
+                const d = await response.json().catch(() => ({}));
+showToast(d.message || (isEditing ? 'Failed to update transfer!' : 'Something went wrong, please try again.'), 'error');
             }
         } catch (error) {
             console.error('Error:', error);

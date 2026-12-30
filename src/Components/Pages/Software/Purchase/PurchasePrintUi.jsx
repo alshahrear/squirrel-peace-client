@@ -1,14 +1,30 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Printer, Phone, Mail, MapPin, Building2, ArrowLeft, PackageX, Calendar } from 'lucide-react';
 
-// P1-2: dealer er header pore ekhane ek jaygay change korlei 3 ta page e hobe
-const BUSINESS = {
-    name: 'ইসরাইল এন্টারপ্রাইজ',
-    address: 'শাহজী পাড়া, বড় বাজার, মেহেরপুর',
-    phone: '01997074920',
-    email: 'jakoberjak2017@gmail.com',
+// print header: login করা dealer এর তথ্য (staff হলেও dealer এর)
+const useDealer = () => {
+    const [dealer, setDealer] = useState({ name: '', address: '', phone: '', email: '', logo: '' });
+    useEffect(() => {
+        let alive = true;
+        fetch('http://localhost:5000/client/me')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((d) => {
+                if (!alive || !d) return;
+                setDealer({
+                    name: d.businessName || (d.isStaff ? d.dealerName : d.name) || '',
+                    address: (d.isStaff ? d.dealerAddress : d.address) || '',
+                    phone: (d.isStaff ? d.dealerPhone : d.phone) || '',
+                    email: (d.isStaff ? d.dealerEmail : d.email) || '',
+                    logo: d.logo || '',
+                });
+            })
+            .catch(() => { });
+        return () => {
+            alive = false;
+        };
+    }, []);
+    return dealer;
 };
-const BILL_TO = { name: 'Demo Enterprise', phone: '01612002913' };
 
 // Mobile (768px er niche) e table row gulo card hoye jabe. Print e kono change hobe na.
 const LABELS = {
@@ -87,13 +103,22 @@ export const Paper = ({ children }) => (
     </div>
 );
 
-export const BusinessHeader = ({ badge }) => (
+export const BusinessHeader = ({ badge }) => {
+    const dealer = useDealer();
+    return <HeaderView badge={badge} BUSINESS={dealer} />;
+};
+
+const HeaderView = ({ badge, BUSINESS }) => (
     <div className="px-4 sm:px-8 py-5 sm:py-7 bg-brand-50/60 border-b border-slate-200 print:bg-white print:border-b-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3 sm:gap-4">
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white border border-brand-100 flex items-center justify-center shrink-0 print:hidden">
-                    <Building2 className="w-6 h-6 text-brand-600" />
-                </div>
+                {BUSINESS.logo ? (
+                    <img src={BUSINESS.logo} alt="logo" className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-contain bg-white border border-brand-100 shrink-0" />
+                ) : (
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white border border-brand-100 flex items-center justify-center shrink-0 print:hidden">
+                        <Building2 className="w-6 h-6 text-brand-600" />
+                    </div>
+                )}
                 <div className="min-w-0">
                     {badge && (
                         <span className="inline-block text-[11px] font-bold tracking-widest text-brand-700 bg-white border border-brand-100 px-2.5 py-0.5 rounded-md mb-1.5 uppercase">
@@ -124,7 +149,12 @@ const Tag = ({ children }) => (
     </span>
 );
 
-export const PartySection = ({ from, shippingAddress, showShipping = true, children }) => (
+export const PartySection = (props) => {
+    const dealer = useDealer();
+    return <PartyView {...props} BILL_TO={dealer} />;
+};
+
+const PartyView = ({ from, shippingAddress, showShipping = true, children, BILL_TO }) => (
     <div className="p-4 sm:p-6 bg-slate-50/60 border-b border-slate-200 print:bg-white">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
             <div className="bg-white p-4 rounded-xl border border-slate-200 print:border-none print:p-0">
