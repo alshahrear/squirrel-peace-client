@@ -324,6 +324,65 @@ export const SellPcsCell = ({ item, c, onChange }) => {
 // =====================================================
 // MAIN ORDER TABLE
 // =====================================================
+// ---------- Free column collapse ----------
+export const useFreeOpen = (items) => {
+    const hasFree = items.some((i) => Number(i.freeQty) > 0);
+    const [freeOpen, setFreeOpen] = useState(hasFree);
+    useEffect(() => {
+        if (hasFree) setFreeOpen(true);
+    }, [hasFree]);
+    return [freeOpen, setFreeOpen];
+};
+
+export const FreeHead = ({ open, setOpen }) =>
+    open ? (
+        <>
+            <th className="py-3 px-2 text-emerald-700 border-l border-slate-200">
+                <div className="flex items-center justify-between gap-1">
+                    <span>Free Unit</span>
+                    <button
+                        type="button"
+                        onClick={() => setOpen(false)}
+                        aria-label="Hide free columns"
+                        title="Hide Free"
+                        className="w-5 h-5 shrink-0 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                    >
+                        −
+                    </button>
+                </div>
+            </th>
+            <th className="py-3 px-2 text-emerald-700">Free PCS</th>
+        </>
+    ) : (
+        <th className="py-3 px-1 text-center border-l border-slate-200">
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label="Show free columns"
+                title="Show Free"
+                className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+            >
+                + Free
+            </button>
+        </th>
+    );
+
+export const FreeClosedCell = ({ qty, onOpen }) => (
+    <td className="pa-txt pt-3.5 pb-2 px-1 align-top text-center border-l border-slate-200">
+        {Number(qty) > 0 ? (
+            <button
+                type="button"
+                onClick={onOpen}
+                className="px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+            >
+                {qty}
+            </button>
+        ) : (
+            <span className="text-slate-300">—</span>
+        )}
+    </td>
+);
+
 const useLastPrices = (items) => {
     const location = useLocation();
     const excludeId = location.state?.order?._id || '';
@@ -374,6 +433,7 @@ export const MainTableSection = ({ c }) => {
     } = c;
 
     const lastPrices = useLastPrices(orderItems);
+    const [freeOpen, setFreeOpen] = useFreeOpen(orderItems);
 
     if (orderItems.length === 0) {
         return <EmptyBox text="No products added yet. Please fill the order information above and select a product." />;
@@ -381,9 +441,9 @@ export const MainTableSection = ({ c }) => {
 
     return (
         <div className="pa-cards pa-main relative rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full min-w-[1120px] lg:min-w-0 table-fixed text-left border-collapse">
+            <table className={`w-full lg:min-w-0 table-fixed text-left border-collapse ${freeOpen ? 'min-w-[1120px]' : 'min-w-[960px]'}`}>
                 <colgroup>
-                    {[3, 12, 10, 10, 7.5, 10, 7.5, 8.5, 8, 11, 8.5, 4].map((w, i) => (
+                    {(freeOpen ? [3, 12, 10, 10, 7.5, 10, 7.5, 8.5, 8, 11, 8.5, 4] : [3, 14, 11, 12, 9, 6, 10.5, 10, 12, 8.5, 4]).map((w, i) => (
                         <col key={i} style={{ width: `${w}%` }} />
                     ))}
                 </colgroup>
@@ -395,8 +455,7 @@ export const MainTableSection = ({ c }) => {
                         <th className="py-3 px-2">Company</th>
                         <th className="py-3 px-2">Unit Qty</th>
                         <th className="py-3 px-2">PCS Qty</th>
-                        <th className="py-3 px-2 border-l border-slate-200">Free Unit</th>
-                        <th className="py-3 px-2">Free PCS</th>
+                        <FreeHead open={freeOpen} setOpen={setFreeOpen} />
                         <th className="py-3 px-2">Sell ({unitLabelOf(orderItems)})</th>
                         <th className="py-3 px-2">Sell (PCS)</th>
                         <th className="py-3 px-2">Discount</th>
@@ -481,42 +540,49 @@ export const MainTableSection = ({ c }) => {
                                     />
                                 </td>
 
-                                {/* Free Unit */}
-                                <td className={`${CELL} border-l border-slate-200`}>
-                                    <div className="space-y-1.5">
-                                        <QtyBox
-                                            tone="green"
-                                            value={item.freeUnitQty}
-                                            unit={currentUnitLabel}
-                                            title="Unit"
-                                            onChange={(v) => handleItemChange(item.uniqueId, 'freeUnitQty', v)}
-                                        />
-                                        {item.parentMode && (
+                                {!freeOpen ? (
+                                    <FreeClosedCell qty={item.freeQty} onOpen={() => setFreeOpen(true)} />
+                                ) : (
+                                    <>
+                                        {/* Free Unit */}
+                                        <td className={`${CELL} border-l border-slate-200`}>
+                                            <div className="space-y-1.5">
+                                                <QtyBox
+                                                    tone="green"
+                                                    value={item.freeUnitQty}
+                                                    unit={currentUnitLabel}
+                                                    title="Unit"
+                                                    onChange={(v) => handleItemChange(item.uniqueId, 'freeUnitQty', v)}
+                                                />
+                                                {item.parentMode && (
+                                                    <QtyBox
+                                                        tone="green"
+                                                        sub
+                                                        value={item.freeSubQty ?? ''}
+                                                        unit={item.subUnit}
+                                                        title="Sub Unit"
+                                                        onChange={(v) => handleItemChange(item.uniqueId, 'freeSubQty', v)}
+                                                    />
+                                                )}
+                                            </div>
+                                            <p className={`mt-1.5 text-[11px] font-semibold ${Number(item.freeQty) > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                                                Total: {item.freeQty}
+                                            </p>
+                                        </td>
+
+                                        {/* Free PCS */}
+                                        <td className={CELL}>
                                             <QtyBox
                                                 tone="green"
-                                                sub
-                                                value={item.freeSubQty ?? ''}
-                                                unit={item.subUnit}
-                                                title="Sub Unit"
-                                                onChange={(v) => handleItemChange(item.uniqueId, 'freeSubQty', v)}
+                                                value={item.freePcsQty}
+                                                unit="Pcs"
+                                                title="Pcs"
+                                                onChange={(v) => handleItemChange(item.uniqueId, 'freePcsQty', v)}
                                             />
-                                        )}
-                                    </div>
-                                    <p className={`mt-1.5 text-[11px] font-semibold ${Number(item.freeQty) > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
-                                        Total: {item.freeQty}
-                                    </p>
-                                </td>
+                                        </td>
 
-                                {/* Free PCS */}
-                                <td className={CELL}>
-                                    <QtyBox
-                                        tone="green"
-                                        value={item.freePcsQty}
-                                        unit="Pcs"
-                                        title="Pcs"
-                                        onChange={(v) => handleItemChange(item.uniqueId, 'freePcsQty', v)}
-                                    />
-                                </td>
+                                    </>
+                                )}
 
                                 <SellUnitCell item={item} c={c} onChange={handleItemChange} />
                                 <SellPcsCell item={item} c={c} onChange={handleItemChange} />

@@ -62,6 +62,19 @@ const GROUPS = [
             },
         ],
     },
+    {
+        title: 'Delete Recovery',
+        description:
+            'ON থাকলে কিছু delete করার পর ৫ সেকেন্ডের মধ্যে Recovery করে ফিরিয়ে আনা যাবে। OFF থাকলে সরাসরি delete হয়ে যাবে।',
+        items: [
+            {
+                key: 'deleteUndo',
+                title: 'Delete Recovery',
+                description: '',
+                defaultOn: true,
+            },
+        ],
+    },
 ];
 
 const ToggleRow = ({ item, isOn, isSaving, onToggle }) => (

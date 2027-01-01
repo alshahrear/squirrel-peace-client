@@ -382,14 +382,20 @@ const RouteExpenseForm = ({
                 : formData.accountType === 'Mobile Banking'
                     ? { accountName: formData.accountName, accountNumber: formData.accountNumber }
                     : {};
-        const availableBalance = await fetchAccountBalance(accObj, null, null, { routeExpenseId: editingRouteExpense?._id });
+        setLoading(true);
+        let availableBalance;
+        try {
+            availableBalance = await fetchAccountBalance(accObj, null, null, { routeExpenseId: editingRouteExpense?._id });
+        } catch (error) {
+            setLoading(false);
+            return;
+        }
         if (Number(formData.amount) > availableBalance) {
+            setLoading(false);
             showToast('Insufficient balance in the selected account!', 'error');
             highlightField(form.elements.amount);
             return;
         }
-
-        setLoading(true);
 
         const isEditingNow = Boolean(editingRouteExpense && editingRouteExpense._id);
 

@@ -273,23 +273,28 @@ const SaleSrDsrDueRepo = () => {
 
     // ---------- Rows ----------
     const rows = useMemo(() => {
-        const infoOf = (name) => customers.find((c) => norm(c.businessName) === norm(name));
+        const infoOf = (name, phone) => {
+            const list = customers.filter((c) => norm(c.businessName) === norm(name));
+            if (phone) return list.find((c) => String(c.contactNumber || '') === String(phone));
+            return list.length === 1 ? list[0] : undefined;
+        };
         return payments
             .map((p) => {
-                const info = customers.find((c) => String(c._id) === String(p.customerId)) || infoOf(p.customer);
+                const info = customers.find((c) => String(c._id) === String(p.customerId)) || infoOf(p.customer, p.customerContact);
                 const collector = getCollector(p);
                 const collectorId = String(
                     (collector.role === 'SR' ? p.srId : collector.role === 'DSR' ? p.deliveredById : collector.role === 'Admin' ? '' : p.collectedById) || ''
                 );
+                const sameName = users.filter((u) => {
+                    const role = norm(u.role || u.userRole || u.designation);
+                    const roleMatch = collector.role === 'SR' ? role === 'sr' : role.includes('deliver');
+                    return roleMatch && norm(u.name || u.userName || u.fullName) === norm(collector.name);
+                });
                 const collectorUser =
                     collector.role === 'Admin'
                         ? null
                         : users.find((u) => collectorId && String(u._id) === collectorId) ||
-                        users.find((u) => {
-                            const role = norm(u.role || u.userRole || u.designation);
-                            const roleMatch = collector.role === 'SR' ? role === 'sr' : role.includes('deliver');
-                            return roleMatch && norm(u.name || u.userName || u.fullName) === norm(collector.name);
-                        });
+                        (sameName.length === 1 ? sameName[0] : null);
                 const collectorPhone =
                     collector.role === 'Admin'
                         ? ''

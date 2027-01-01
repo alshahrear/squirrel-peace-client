@@ -328,7 +328,7 @@ const ProfitTabAll = () => {
                     stockTotal += num(l.amount);
                 });
                 if (qty <= 0) return;
-                const p = r2(r2(num(it.buyPrice) * qty) - r2(stockTotal));
+                const p = r2(r2(num(it.buyPrice) * Math.min(qty, num(it.totalQty))) - r2(stockTotal));
                 if (p > 0) othersProfit += p;
                 else if (p < 0) othersLoss += Math.abs(p);
             });

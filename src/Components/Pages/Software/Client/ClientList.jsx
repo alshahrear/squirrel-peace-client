@@ -178,6 +178,11 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
     const axiosSecure = useAxiosSecure();
     const navigate = useNavigate();
     const [clients, setClients] = useState([]);
+    const [avatars, setAvatars] = useState({});
+    useEffect(() => {
+        axiosSecure.get('/client/avatars').then((r) => setAvatars(r.data || {})).catch(() => { });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshTrigger]);
     const [openDropdownId, setOpenDropdownId] = useState(null);
     const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
     const [loading, setLoading] = useState(true);
@@ -189,7 +194,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
     const openAvatar = (c) => {
         setAvatarModal({
             name: c.name || '',
-            src: c.avatar || '',
+            src: avatars[c._id] || '',
             initials: String(c.name || 'C').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
         });
         requestAnimationFrame(() => requestAnimationFrame(() => setAvatarShow(true)));
@@ -349,7 +354,7 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
 
     const fetchClients = async () => {
         try {
-            const res = await axiosSecure.get(`/client?t=${Date.now()}`);
+            const res = await axiosSecure.get(`/client?light=1&t=${Date.now()}`);
             setClients(res.data);
             setLoading(false);
         } catch (error) {
@@ -363,7 +368,9 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
         const handleFocus = () => fetchClients();
         window.addEventListener('focus', handleFocus);
         window.addEventListener('clientUserUpdated', fetchClients);
-        const interval = setInterval(fetchClients, 2000);
+        const interval = setInterval(() => {
+            if (document.visibilityState === 'visible') fetchClients();
+        }, 30000);
         return () => {
             window.removeEventListener('focus', handleFocus);
             window.removeEventListener('clientUserUpdated', fetchClients);
@@ -778,8 +785,8 @@ const ClientList = ({ onEdit, refreshTrigger }) => {
                                                     title="View photo"
                                                     className="w-14 h-14 rounded-full overflow-hidden bg-brand-50 text-brand-700 border-2 border-white ring-1 ring-slate-200 shadow-sm flex items-center justify-center text-base font-extrabold cursor-pointer p-0 transition-transform duration-200 hover:scale-105 hover:ring-brand-300"
                                                 >
-                                                    {client.avatar ? (
-                                                        <img src={client.avatar} alt={client.name} className="w-full h-full object-cover" />
+                                                    {avatars[client._id] ? (
+                                                        <img src={avatars[client._id]} alt={client.name} className="w-full h-full object-cover" />
                                                     ) : (
                                                         String(client.name || 'C').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
                                                     )}

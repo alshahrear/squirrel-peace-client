@@ -326,6 +326,7 @@ const PurchaseAddInner = () => {
 
     // ---------------- Previous Due / Get (Company Account theke) ----------------
     const [prevBalance, setPrevBalance] = useState({ amount: 0, type: '' }); // type: 'Due' | 'Get' | ''
+    const [prevReady, setPrevReady] = useState(false);
     const [usePrevBalance, setUsePrevBalance] = useDraftState(`${draftPrefix}:usePrev`, false);
     useEffect(() => {
         const company = (purchaseFormData.company || '').toString().trim();
@@ -334,10 +335,17 @@ const PurchaseAddInner = () => {
             return;
         }
         let cancelled = false;
-        fetchCompanyBalance(company, editId, (purchaseFormData.companyContact || '').toString().trim()).then((b) => {
-            if (cancelled) return;
-            setPrevBalance({ amount: b.amount, type: b.type });
-        });
+        setPrevReady(false);
+        setPrevBalance({ amount: 0, type: '' });
+        fetchCompanyBalance(company, editId, (purchaseFormData.companyContact || '').toString().trim())
+            .then((b) => {
+                if (cancelled) return;
+                setPrevBalance({ amount: b.amount, type: b.type });
+                setPrevReady(true);
+            })
+            .catch(() => {
+                if (!cancelled) toastErr('Previous Due/Get load হয়নি, page reload করুন!');
+            });
         return () => {
             cancelled = true;
         };
@@ -1410,6 +1418,7 @@ const PurchaseAddInner = () => {
 
         // ---------------- Validation ----------------
         if (!purchaseFormData.company) return jump('pur-company', 'Company is required!');
+        if (usePrevBalance && !prevReady) return toastErr('Previous Due/Get এখনো load হয়নি!');
         if (!purchaseFormData.date) return jump('pur-date', 'Date is required!', 'input, button');
         if (purchaseItems.length === 0 && freeProductItems.length === 0) {
             return jump('pur-product', 'Please add at least one product!');
@@ -1627,6 +1636,8 @@ const PurchaseAddInner = () => {
         if (Number(paymentAmount) < 0) return jump('pur-pay-amount', 'Payment amount cannot be negative!');
         if (!paymentAccountType) return jump('pur-pay-method', 'Please select a payment method!', 'select');
         if (!selectedAccountInfo) return jump('pur-pay-account', 'Please select an account!', 'select');
+
+        if (usePrevBalance && !prevReady) return toastErr('Previous Due/Get এখনো load হয়নি!');
 
         const accountInfo = buildAccountInfo();
         const itemsPayload = buildItemsPayload(true);

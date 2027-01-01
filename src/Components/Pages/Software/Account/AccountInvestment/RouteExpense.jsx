@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import RouteExpenseForm from './RouteExpenseForm';
@@ -157,8 +158,10 @@ const ACCOUNT_TYPE_OPTIONS = [
 ];
 
 const RouteExpense = () => {
-    const [routeExpenses, setRouteExpenses] = useState([]);
+    const [allRouteExpenses, setRouteExpenses] = useState([]);
     const { canAdd, canEdit, canDelete } = useCan('account_route_expense');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const routeExpenses = allRouteExpenses.filter((r) => !isHidden(r._id));
     const [loading, setLoading] = useState(true);
 
     // Pagination State
@@ -250,38 +253,39 @@ const RouteExpense = () => {
     };
 
     // Delete Handler
-    const handleDelete = async (id) => {
+    const handleDelete = (id) => {
         if (!canDelete) {
             showToast('আপনার Delete করার অনুমতি নেই!', 'error');
             return;
         }
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This route expense will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
             customClass: { popup: 'rounded-2xl' },
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/routeExpense/${id}`, {
-                        method: 'DELETE',
-                    });
-
-                    if (response.ok) {
-                        showToast('Route Expense deleted successfully!', 'success');
-                        setRouteExpenses((prev) => prev.filter((r) => r._id !== id));
-                    } else {
-                        showToast('Failed to delete route expense!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting route expense:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingRouteExpenseId === id) {
+                setEditingRouteExpenseId(null);
+                setShowForm(false);
             }
+            const item = allRouteExpenses.find((r) => r._id === id);
+            deleteWithUndo({
+                id,
+                name: item?.routeExpenseCategory || 'Route Expense',
+                request: async () => {
+                    const response = await fetch(`http://localhost:5000/routeExpense/${id}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete route expense!',
+            });
         });
     };
 

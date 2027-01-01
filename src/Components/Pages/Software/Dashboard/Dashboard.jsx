@@ -437,22 +437,17 @@ const MainDashboard = () => {
 
     const load = useCallback(async () => {
         setBusy(true);
-        const bad = [];
-        const results = await Promise.all(ENDPOINTS.map(async (name) => {
-            const empty = name === 'bulk-return-stock' ? {} : [];
-            try {
-                const res = await fetch(`${API}/${name}`);
-                if (!res.ok) throw new Error(res.status);
-                return [name, await res.json()];
-            } catch (e) {
-                bad.push(name);
-                return [name, empty];
-            }
-        }));
-        const next = Object.fromEntries(results);
-        if (!bad.length) dashCache = { key: cacheKey, data: next };
-        setData(next);
-        setFailed(bad);
+        try {
+            const res = await fetch(`${API}/dashboard-data`);
+            if (!res.ok) throw new Error(res.status);
+            const next = await res.json();
+            dashCache = { key: cacheKey, data: next };
+            setData(next);
+            setFailed([]);
+        } catch (e) {
+            setData((old) => old || Object.fromEntries(ENDPOINTS.map((n) => [n, n === 'bulk-return-stock' ? {} : []])));
+            setFailed(['dashboard']);
+        }
         setBusy(false);
     }, []);
 

@@ -6,6 +6,7 @@ import CustomerForm from './CustomersFrom';
 import { useNavigate } from 'react-router-dom';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import { inputCls, labelCls, PopStyle, Skeleton, Pager, ComboBox, RowMenu, DateInput } from '../../Product/ProductUi';
 
 
@@ -62,6 +63,8 @@ const Customers = () => {
     const navigate = useNavigate();
     const [customers, setCustomers] = useState([]);
     const { canAdd, canEdit, canDelete } = useCan('customers');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const visibleCustomers = customers.filter((c) => !isHidden(c._id));
     const [loading, setLoading] = useState(true);
     const [routes, setRoutes] = useState([]);
     const [editingId, setEditingId] = useDraftState('customerEditingId', null);
@@ -133,22 +136,24 @@ const Customers = () => {
             confirmButtonColor: '#ef4444',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/customer/${id}`, { method: 'DELETE' });
-                    if (response.ok) {
-                        showToast('Customer deleted successfully!', 'success');
-                        setCustomers((prev) => prev.filter((customer) => customer._id !== id));
-                    } else {
-                        const d = await response.json().catch(() => ({}));
-                        showToast(d.message || 'Failed to delete customer!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting customer:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingId === id) {
+                setEditingId(null);
+                setIsFormOpen(false);
             }
+            deleteWithUndo({
+                id,
+                name: customers.find((c) => c._id === id)?.businessName || 'Customer',
+                request: async () => {
+                    const response = await fetch(`http://localhost:5000/customer/${id}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete customer!',
+            });
         });
     };
 
@@ -161,7 +166,7 @@ const Customers = () => {
         }, 100);
     };
 
-    const filteredCustomers = [...customers].reverse().filter((customer) => {
+    const filteredCustomers = [...visibleCustomers].reverse().filter((customer) => {
         if (filters.startDate || filters.endDate) {
             if (!customer.createdAt) return false;
             const datePart = customer.createdAt.split(',')[0].trim();
@@ -194,11 +199,15 @@ const Customers = () => {
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentCustomers = filteredCustomers.slice(indexOfFirstItem, indexOfLastItem);
 
+    useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }, [currentPage, totalPages]);
+
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
-    const businessOptions = customers
+    const businessOptions = visibleCustomers
         .filter((c) => {
             const s = filters.businessName.toLowerCase();
             return c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
@@ -220,10 +229,10 @@ const Customers = () => {
 
     const uniqueOptions = (field) => {
         const s = String(filters[field] || '').toLowerCase();
-        const exact = !!s && customers.some((c) => String(c[field] || '').toLowerCase() === s);
+        const exact = !!s && visibleCustomers.some((c) => String(c[field] || '').toLowerCase() === s);
         const seen = new Set();
         const out = [];
-        for (const c of customers) {
+        for (const c of visibleCustomers) {
             const v = c[field];
             if (!v || seen.has(v)) continue;
             if (s && !exact && !String(v).toLowerCase().includes(s)) continue;
@@ -339,7 +348,7 @@ const Customers = () => {
                     <div ref={formSectionRef}>
                         <CustomerForm
                             key={editingCustomer?._id || 'new'}
-                            customers={customers}
+                            customers={visibleCustomers}
                             fetchCustomers={fetchCustomers}
                             setShowForm={setIsFormOpen}
                             editingCustomer={editingCustomer}
@@ -449,7 +458,7 @@ const Customers = () => {
                     <div className="flex flex-wrap gap-2 justify-between items-center px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800">Customer Directory</h2>
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold">
-                            Showing {filteredCustomers.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredCustomers.length)}` : 0} of {filteredCustomers.length} ({customers.length} total)
+                            Showing {filteredCustomers.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredCustomers.length)}` : 0} of {filteredCustomers.length} ({visibleCustomers.length} total)
                         </span>
                     </div>
 

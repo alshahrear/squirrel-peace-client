@@ -4,6 +4,7 @@ import { toast } from "react-hot-toast";
 import Swal from "sweetalert2";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import useCan from "../../../../hooks/useCan";
+import useUndoDelete from "../../../../hooks/useUndoDelete";
 import { inputCls, labelCls, PopStyle, Skeleton, Switch, StatusBadge, Pager, RowMenu, ComboBox } from "../Product/ProductUi";
 
 // "23/10/2026 08:03:51 pm" -> "23 Oct 2026"
@@ -31,6 +32,8 @@ const Route = () => {
   const formRef = useRef(null);
   const axiosClient = useAxiosClient();
   const { canAdd, canEdit, canDelete } = useCan("routes");
+  const { isHidden, deleteWithUndo } = useUndoDelete();
+  const visibleRoutes = routes.filter((r) => !isHidden(r._id));
 
   const fetchRoutes = async () => {
     try {
@@ -60,7 +63,7 @@ const Route = () => {
       if (!editingId && !canAdd) return toast.error("আপনার Add করার অনুমতি নেই!");
       if (!formData.name.trim()) return toast.error("Please enter route name");
 
-      const isDuplicateName = routes.some(
+      const isDuplicateName = visibleRoutes.some(
         (item) => item.name?.trim().toLowerCase() === formData.name.trim().toLowerCase() && item._id !== editingId
       );
       if (isDuplicateName) return toast.error("This route name already exists!");
@@ -143,21 +146,19 @@ const Route = () => {
       cancelButtonColor: "#f43f5e",
       confirmButtonText: "Yes, delete it!",
       cancelButtonText: "Cancel",
-    }).then(async (result) => {
-      if (result.isConfirmed) {
-        try {
-          await axiosClient.delete(`/route/${id}`);
-          setRoutes((prev) => prev.filter((route) => route._id !== id));
-          if (editingId === id) handleCancelEdit();
-          toast.success("Deleted successfully");
-        } catch (error) {
-          toast.error(error.response?.data?.message || "Failed to delete");
-        }
-      }
+    }).then((result) => {
+      if (!result.isConfirmed) return;
+      if (editingId === id) handleCancelEdit();
+      deleteWithUndo({
+        id,
+        name: routes.find((r) => r._id === id)?.name || "Route",
+        request: () => axiosClient.delete(`/route/${id}`),
+        errorMessage: "Failed to delete",
+      });
     });
   };
 
-  const filteredList = [...routes]
+  const filteredList = [...visibleRoutes]
     .sort((a, b) => (b.order || 0) - (a.order || 0))
     .filter((item) => item.name?.toLowerCase().includes(searchTerm.toLowerCase()));
 
@@ -165,16 +166,20 @@ const Route = () => {
   const startIndex = (currentPage - 1) * itemsPerPage;
   const currentRoutes = filteredList.slice(startIndex, startIndex + itemsPerPage);
 
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
   const handlePageChange = (n) => {
     if (n >= 1 && n <= totalPages) setCurrentPage(n);
   };
 
   const routeOptions = (() => {
     const s = searchTerm.toLowerCase();
-    const exact = !!s && routes.some((r) => (r.name || "").toLowerCase() === s);
+    const exact = !!s && visibleRoutes.some((r) => (r.name || "").toLowerCase() === s);
     const seen = new Set();
     const out = [];
-    for (const r of [...routes].sort((a, b) => (b.order || 0) - (a.order || 0))) {
+    for (const r of [...visibleRoutes].sort((a, b) => (b.order || 0) - (a.order || 0))) {
       const n = r.name;
       if (!n || seen.has(n)) continue;
       if (s && !exact && !n.toLowerCase().includes(s)) continue;
@@ -195,7 +200,7 @@ const Route = () => {
             <p className="text-sm text-slate-500 mt-0.5">Manage all delivery routes</p>
           </div>
           <span className="px-3 py-1 bg-brand-50 text-brand-700 text-xs font-semibold rounded-full whitespace-nowrap">
-            Total: {routes.length} routes
+            Total: {visibleRoutes.length} routes
           </span>
         </div>
 

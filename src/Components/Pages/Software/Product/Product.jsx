@@ -7,6 +7,7 @@ import ProductForm from './ProductForm';
 import { ComboBox, Pager, RowMenu, Skeleton, PopStyle, DateInput, inputCls, labelCls } from './ProductUi';
 import useDraftState from '../../../../hooks/useDraftState';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 
 const EMPTY_FORM = {
     productName: '', company: '', companyContact: '', sku: '', category: '',
@@ -115,6 +116,8 @@ const Product = () => {
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
     const { canAdd, canEdit, canDelete } = useCan('product');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const visibleProducts = products.filter((p) => !isHidden(p._id));
 
     const [editingId, setEditingId] = useDraftState('productEditingId', null);
     const [isFormOpen, setIsFormOpen] = useDraftState('productFormOpen', false);
@@ -183,7 +186,7 @@ const Product = () => {
     };
 
     // combo options
-    const productOptions = products
+    const productOptions = visibleProducts
         .filter((p) => {
             const s = low(filters.productName);
             return low(p.productName).includes(s) || low(p.company).includes(s) || low(p.companyContact).includes(s);
@@ -202,10 +205,10 @@ const Product = () => {
         .map((c) => ({ key: c._id, title: c.businessName, sub: c.contactNumber ? `📞 ${c.contactNumber}` : '', value: c }));
     const skuOptions = (() => {
         const s = low(filters.sku);
-        const exact = !!s && products.some((p) => low(p.sku) === s);
+        const exact = !!s && visibleProducts.some((p) => low(p.sku) === s);
         const seen = new Set();
         const out = [];
-        for (const p of products) {
+        for (const p of visibleProducts) {
             const v = p.sku;
             if (!v || seen.has(v)) continue;
             if (s && !exact && !low(v).includes(s)) continue;
@@ -231,21 +234,21 @@ const Product = () => {
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingId === id) handleCancelEdit();
+            deleteWithUndo({
+                id,
+                name: products.find((p) => p._id === id)?.productName || 'Product',
+                request: async () => {
                     const res = await fetch(`http://localhost:5000/product/${id}`, { method: 'DELETE' });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok) return showToast(data.message || 'Failed to delete product!', 'error');
-                    if (data.deletedCount > 0 || res.ok) {
-                        showToast('Product deleted successfully!', 'success');
-                        fetchProducts();
+                    if (!res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        throw { response: { data } };
                     }
-                } catch (error) {
-                    console.error('Error deleting product:', error);
-                    showToast('Server error while deleting!', 'error'); console.error('Error deleting product:', error);
-                }
-            }
+                },
+                errorMessage: 'Failed to delete product!',
+            });
         });
     };
 
@@ -295,7 +298,7 @@ const Product = () => {
         setIsFormOpen(false);
     };
 
-    const filteredProducts = [...products].reverse().filter((product) => {
+    const filteredProducts = [...visibleProducts].reverse().filter((product) => {
         if (filters.startDate || filters.endDate) {
             if (!product.createdAt) return false;
             const datePart = product.createdAt.split(',')[0].trim(); // DD/MM/YYYY
@@ -326,6 +329,10 @@ const Product = () => {
     const indexOfLastItem = currentPage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentProducts = filteredProducts.slice(indexOfFirstItem, indexOfLastItem);
+    useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }, [currentPage, totalPages]);
+
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
@@ -378,7 +385,7 @@ const Product = () => {
                             fetchProducts={fetchProducts}
                             setIsFormOpen={setIsFormOpen}
                             showToast={showToast}
-                            products={products}
+                            products={visibleProducts}
                         />
                     </div>
                 )}
@@ -495,7 +502,7 @@ const Product = () => {
                             <FaBoxOpen className="text-brand-600" /> Product Inventory List
                         </h2>
                         <span className="px-2 sm:px-3 py-0.5 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full w-fit">
-                            Showing {filteredProducts.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredProducts.length)}` : 0} of {filteredProducts.length} ({products.length} total)
+                            Showing {filteredProducts.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredProducts.length)}` : 0} of {filteredProducts.length} ({visibleProducts.length} total)
                         </span>
                     </div>
 

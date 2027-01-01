@@ -5,7 +5,6 @@ import { FiSmartphone, FiHash, FiArrowDownLeft, FiArrowUpRight } from 'react-ico
 import { buildBatchCostMap, getBulkReturnEffect, getDamageReturnEffect } from '../../../Software/Account/AccountBalance';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
-const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
 
 const n = (v) => Number(v) || 0;
@@ -297,8 +296,6 @@ const AcMobileBankingRepo = () => {
 
     useEffect(() => {
         fetchData();
-        const id = setInterval(fetchData, POLL_INTERVAL);
-        return () => clearInterval(id);
     }, [fetchData]);
 
     // ---------- Build all transactions (Mobile Banking only) ----------

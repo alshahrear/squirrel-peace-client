@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import useCan from "../../../../hooks/useCan";
+import useUndoDelete from "../../../../hooks/useUndoDelete";
 import { Pager, RowMenu, Skeleton, Switch, StatusBadge, PopStyle, ComboBox, inputCls, labelCls } from "./ProductUi";
 
 // "23/10/2026 08:03:51 pm" -> "23 Oct 2026"
@@ -32,6 +33,8 @@ const Units = () => {
     const navigate = useNavigate();
     const axiosClient = useAxiosClient();
     const { canAdd, canEdit, canDelete } = useCan("units");
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const visibleUnits = units.filter((u) => !isHidden(u._id));
 
     // Toast: Main.jsx এর Toaster
     const showToast = (message, type = 'success') => {
@@ -63,7 +66,7 @@ const Units = () => {
             if (!formData.name.trim()) return showToast('Please enter unit name', 'error');
 
             const nameInput = formData.name.trim().toLowerCase();
-            const isDuplicate = units.some(
+            const isDuplicate = visibleUnits.some(
                 (u) => u.name.trim().toLowerCase() === nameInput && u._id !== editingId
             );
             if (isDuplicate) return showToast('This unit already exists!', 'error');
@@ -117,7 +120,7 @@ const Units = () => {
             showToast(
                 error?.response?.status === 403
                     ? (editingId ? 'আপনার Edit করার অনুমতি নেই!' : 'আপনার Add করার অনুমতি নেই!')
-                    : editingId ? 'Failed to update unit!' : 'Something went wrong, please try again.',
+                    : error?.response?.data?.message || (editingId ? 'Failed to update unit!' : 'Something went wrong, please try again.'),
                 'error'
             );
         } finally {
@@ -140,20 +143,15 @@ const Units = () => {
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!'
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    await axiosClient.delete(`/unit/${id}`);
-                    setUnits((prev) => prev.filter((u) => u._id !== id));
-                    if (editingId === id) handleCancelEdit();
-                    showToast('Unit deleted successfully!', 'success');
-                } catch (error) {
-                    showToast(
-                        error?.response?.data?.message || 'Failed to delete unit!',
-                        'error'
-                    );
-                }
-            }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingId === id) handleCancelEdit();
+            deleteWithUndo({
+                id,
+                name: units.find((u) => u._id === id)?.name || 'Unit',
+                request: () => axiosClient.delete(`/unit/${id}`),
+                errorMessage: 'Failed to delete unit!',
+            });
         });
     };
 
@@ -164,7 +162,7 @@ const Units = () => {
         formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     };
 
-    const filteredList = units.filter((item) =>
+    const filteredList = visibleUnits.filter((item) =>
         item.name.toLowerCase().includes(searchTerm.toLowerCase())
     );
     const totalPages = Math.ceil(filteredList.length / itemsPerPage) || 1;
@@ -175,16 +173,20 @@ const Units = () => {
         setCurrentPage(1);
     }, [searchTerm]);
 
+    useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }, [currentPage, totalPages]);
+
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
     const unitOptions = (() => {
         const s = searchTerm.toLowerCase();
-        const exact = !!s && units.some((u) => (u.name || "").toLowerCase() === s);
+        const exact = !!s && visibleUnits.some((u) => (u.name || "").toLowerCase() === s);
         const seen = new Set();
         const out = [];
-        for (const u of units) {
+        for (const u of visibleUnits) {
             const n = u.name;
             if (!n || seen.has(n)) continue;
             if (s && !exact && !n.toLowerCase().includes(s)) continue;
@@ -215,7 +217,7 @@ const Units = () => {
                         </div>
                     </div>
                     <span className="px-3 py-1 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full whitespace-nowrap w-fit">
-                        Total: {units.length} units
+                        Total: {visibleUnits.length} units
                     </span>
                 </div>
 

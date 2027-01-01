@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaPlus, FaChevronDown, FaFilter, FaRedo, FaMapMarkerAlt, FaTimes, FaClock, FaEye, FaEdit, FaTrash, FaCheck, FaUndoAlt, FaEllipsisV } from 'react-icons/fa';
 import { createPortal } from 'react-dom';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
 import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
@@ -351,7 +352,9 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 };
 
 const Wholesale = () => {
-    const [orders, setOrders] = useState([]);
+    const [allOrders, setOrders] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const orders = useMemo(() => allOrders.filter((o) => !isHidden(o._id)), [allOrders, isHidden]);
     const [customers, setCustomers] = useState([]);
     const [users, setUsers] = useState([]);
     const [routes, setRoutes] = useState([]);
@@ -629,31 +632,34 @@ const Wholesale = () => {
     };
     const handleViewDetails = (id) => navigate(`/sales-details/${id}`);
 
-    const handleDelete = async (id) => {
+    const handleDelete = (id) => {
         if (!wsCan.canDelete) return denyMsg('Delete');
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This order will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#4a58e6',
             cancelButtonColor: '#e11d48',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            const target = allOrders.find((o) => o._id === id);
+            const invoice = target?.invoiceNo || target?.orderNo;
+            setSelectedIds((prev) => prev.filter((x) => x !== id));
+            deleteWithUndo({
+                id,
+                name: invoice ? `#${invoice}` : 'Order',
+                request: async () => {
                     const response = await fetch(`http://localhost:5000/sales/${id}`, { method: 'DELETE' });
-                    if (response.ok) {
-                        showToast('Order deleted successfully!', 'success');
-                        setOrders((prev) => prev.filter((item) => item._id !== id));
-                    } else {
-                        showToast('Failed to delete order!', 'error');
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
                     }
-                } catch (error) {
-                    console.error('Error deleting order:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
-            }
+                },
+                onSuccess: () => setOrders((prev) => prev.filter((o) => o._id !== id)),
+                errorMessage: 'Failed to delete order!',
+            });
         });
     };
 

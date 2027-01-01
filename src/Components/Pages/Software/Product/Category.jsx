@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import useAxiosClient from "../../../../hooks/useAxiosClient";
 import useCan from "../../../../hooks/useCan";
+import useUndoDelete from "../../../../hooks/useUndoDelete";
 import { Pager, RowMenu, Skeleton, Switch, StatusBadge, PopStyle, ComboBox, inputCls, labelCls } from "./ProductUi";
 
 // "23/10/2026 08:03:51 pm" -> "23 Oct 2026"
@@ -32,6 +33,8 @@ const Category = () => {
     const navigate = useNavigate();
     const axiosClient = useAxiosClient();
     const { canAdd, canEdit, canDelete } = useCan("category");
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const visibleCategories = categories.filter((c) => !isHidden(c._id));
 
     // Toast: Main.jsx এর Toaster
     const showToast = (message, type = 'success') => {
@@ -63,7 +66,7 @@ const Category = () => {
             if (!formData.name.trim()) return showToast('Please enter category name', 'error');
 
             const nameInput = formData.name.trim().toLowerCase();
-            const isDuplicate = categories.some(
+            const isDuplicate = visibleCategories.some(
                 (c) => c.name.trim().toLowerCase() === nameInput && c._id !== editingId
             );
             if (isDuplicate) return showToast('This category already exists!', 'error');
@@ -117,7 +120,7 @@ const Category = () => {
             showToast(
                 error?.response?.status === 403
                     ? (editingId ? 'আপনার Edit করার অনুমতি নেই!' : 'আপনার Add করার অনুমতি নেই!')
-                    : editingId ? 'Failed to update category!' : 'Something went wrong, please try again.',
+                    : error?.response?.data?.message || (editingId ? 'Failed to update category!' : 'Something went wrong, please try again.'),
                 'error'
             );
         } finally {
@@ -140,20 +143,15 @@ const Category = () => {
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!'
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    await axiosClient.delete(`/category/${id}`);
-                    setCategories((prev) => prev.filter((c) => c._id !== id));
-                    if (editingId === id) handleCancelEdit();
-                    showToast('Category deleted successfully!', 'success');
-                } catch (error) {
-                    showToast(
-                        error?.response?.data?.message || 'Failed to delete category!',
-                        'error'
-                    );
-                }
-            }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingId === id) handleCancelEdit();
+            deleteWithUndo({
+                id,
+                name: categories.find((c) => c._id === id)?.name || 'Category',
+                request: () => axiosClient.delete(`/category/${id}`),
+                errorMessage: 'Failed to delete category!',
+            });
         });
     };
 
@@ -164,7 +162,7 @@ const Category = () => {
         formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     };
 
-    const filteredList = categories.filter((item) =>
+    const filteredList = visibleCategories.filter((item) =>
         item.name.toLowerCase().includes(searchTerm.toLowerCase())
     );
     const totalPages = Math.ceil(filteredList.length / itemsPerPage) || 1;
@@ -175,16 +173,20 @@ const Category = () => {
         setCurrentPage(1);
     }, [searchTerm]);
 
+    useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }, [currentPage, totalPages]);
+
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
     const categoryOptions = (() => {
         const s = searchTerm.toLowerCase();
-        const exact = !!s && categories.some((c) => (c.name || "").toLowerCase() === s);
+        const exact = !!s && visibleCategories.some((c) => (c.name || "").toLowerCase() === s);
         const seen = new Set();
         const out = [];
-        for (const c of categories) {
+        for (const c of visibleCategories) {
             const n = c.name;
             if (!n || seen.has(n)) continue;
             if (s && !exact && !n.toLowerCase().includes(s)) continue;
@@ -215,7 +217,7 @@ const Category = () => {
                         </div>
                     </div>
                     <span className="px-3 py-1 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full whitespace-nowrap w-fit">
-                        Total: {categories.length} categories
+                        Total: {visibleCategories.length} categories
                     </span>
                 </div>
 
@@ -268,7 +270,7 @@ const Category = () => {
                         <div className="flex items-center gap-3 flex-wrap">
                             <h3 className="text-lg font-bold text-slate-800">Category Directory</h3>
                             <span className="px-3 py-1 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full">
-                                Showing {filteredList.length > 0 ? `${startIndex + 1}-${Math.min(startIndex + itemsPerPage, filteredList.length)}` : 0} of {filteredList.length} ({categories.length} total)
+                                Showing {filteredList.length > 0 ? `${startIndex + 1}-${Math.min(startIndex + itemsPerPage, filteredList.length)}` : 0} of {filteredList.length} ({visibleCategories.length} total)
                             </span>
                         </div>
                         <div className="w-full md:w-80">

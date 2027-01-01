@@ -6,7 +6,7 @@ import { buildBatchCostMap, getBulkReturnEffect, getDamageReturnEffect } from '.
 // ProductUi path jodi alada hoy, ei line ta tomar folder onujayi thik koro
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
-const POLL_INTERVAL = 5000;
+
 const API = 'http://localhost:5000';
 
 const n = (v) => Number(v) || 0;
@@ -317,8 +317,6 @@ const AcDayBookRepo = () => {
 
     useEffect(() => {
         fetchData();
-        const id = setInterval(fetchData, POLL_INTERVAL);
-        return () => clearInterval(id);
     }, [fetchData]);
 
     // ---------- Build all transactions ----------

@@ -4,6 +4,8 @@ import { FaChevronLeft, FaChevronRight, FaEdit, FaCheck, FaTimes, FaFilter, FaRe
 import useCan from '../../../../../hooks/useCan';
 import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
 import { labelCls } from '../../Purchase/PurchaseUi';
+import { calcStockRows } from './StockProducts';
+import StockLoadError from './StockLoadError';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -497,6 +499,7 @@ const StockBatch = () => {
     const focusEvent = location.state?.focusEvent || null;
     const [batches, setBatches] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const emptyFilters = { startDate: '', endDate: '', product: '', company: '', companyContact: '', batchNo: '' };
     const [filters, setFilters] = useState(emptyFilters);
     const handleFilterChange = (e) => {
@@ -686,35 +689,19 @@ const StockBatch = () => {
     useEffect(() => {
         const fetchStock = async () => {
             try {
-                const res = await fetch('http://localhost:5000/stock-purchase');
-                const data = await res.json();
-                setBatches(Array.isArray(data) ? data : []);
+                                const lists = await Promise.all(
+                    ['stock-purchase', 'purchase', 'sales', 'purchase-bulk-return', 'sales-bulk-return', 'sales-damage', 'stock-adjustment'].map(async (url) => {
+                        const res = await fetch(`http://localhost:5000/${url}`);
+                        if (!res.ok) throw new Error(url);
+                        const data = await res.json();
+                        return Array.isArray(data) ? data : [];
+                    })
+                );
+                [setBatches, setPurchases, setSales, setBulkReturns, setSalesBulkReturns, setDamages, setAdjustments].forEach((set, i) => set(lists[i]));
 
-                const purchaseRes = await fetch('http://localhost:5000/purchase');
-                const purchaseData = await purchaseRes.json();
-                setPurchases(Array.isArray(purchaseData) ? purchaseData : []);
-
-                const salesRes = await fetch('http://localhost:5000/sales');
-                const salesData = await salesRes.json();
-                setSales(Array.isArray(salesData) ? salesData : []);
-
-                const bulkRes = await fetch('http://localhost:5000/purchase-bulk-return');
-                const bulkData = await bulkRes.json();
-                setBulkReturns(Array.isArray(bulkData) ? bulkData : []);
-
-                const sbRes = await fetch('http://localhost:5000/sales-bulk-return');
-                const sbData = await sbRes.json();
-                setSalesBulkReturns(Array.isArray(sbData) ? sbData : []);
-
-                const dmgRes = await fetch('http://localhost:5000/sales-damage');
-                const dmgData = await dmgRes.json();
-                setDamages(Array.isArray(dmgData) ? dmgData : []);
-
-                const adjRes = await fetch('http://localhost:5000/stock-adjustment');
-                const adjData = await adjRes.json();
-                setAdjustments(Array.isArray(adjData) ? adjData : []);
             } catch (error) {
                 console.error('Error fetching stock purchase:', error);
+                setLoadError(true);
             } finally {
                 setLoading(false);
             }
@@ -752,27 +739,12 @@ const StockBatch = () => {
                 dmgMap.set(k, cur);
             })
         );
-        const adjMap = new Map();
-        adjustments.forEach((r) =>
-            (r.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = adjMap.get(k) || { paid: 0, free: 0 };
-                cur[a.pool === 'paid' ? 'paid' : 'free'] += (a.direction === 'out' ? 1 : -1) * (Number(a.qty) || 0);
-                adjMap.set(k, cur);
-            })
-        );
-        const soldMap = new Map();
-        sales.forEach((s) =>
-            (s.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = soldMap.get(k) || { paid: 0, free: 0 };
-                const net = Math.max((Number(a.qty) || 0) - (Number(a.returned) || 0), 0);
-                const pool = a.pool || ((a.kind || 'main') === 'main' ? 'paid' : 'free');
-                cur[pool] += net;
-                soldMap.set(k, cur);
-            })
+        const calcById = new Map(
+            calcStockRows({ batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments })
+                .map((r) => [String(r._id), r])
         );
         return batches.map((b) => {
+
             const purchase = purchaseMap.get(String(b.purchaseId));
             let retPaid = 0;
             let retFree = 0;
@@ -819,12 +791,8 @@ const StockBatch = () => {
             const origPaid = Number(b.paidQty) || 0;
             const origFree = Number(b.freeQty) || 0;
             const retTotal = retPaid + retFree;
-            const sold0 = soldMap.get(String(b._id)) || { paid: 0, free: 0 };
             const sb = sbMap.get(String(b._id)) || { paid: 0, free: 0 };
             const dm = dmgMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const ad = adjMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const sold = { paid: sold0.paid - sb.paid + dm.paid + ad.paid, free: sold0.free - sb.free + dm.free + ad.free };
-            const curPaid = Math.max(origPaid - retPaid, 0);
 
             // Cost: shudhu product subtotal - overall discount +/- adjustment (damage/return/previous due-get bad)
             let netCostFixed = Number(b.netCost) || 0;
@@ -833,15 +801,7 @@ const StockBatch = () => {
                 const nc = pIt ? getPurchaseItemNetCost(purchase, pIt) : null;
                 if (nc !== null) netCostFixed = nc;
             }
-            const curFree = Math.max(origFree - retFree, 0);
-            let availPaid = 0;
-            let availFree = 0;
-            if (b.isFreeProduct) {
-                availFree = Math.max(curFree - (sold.paid + sold.free), 0);
-            } else {
-                availPaid = Math.max(curPaid - sold.paid, 0);
-                availFree = Math.max(curFree - sold.free, 0);
-            }
+            const { availPaidQty: availPaid, availFreeQty: availFree } = calcById.get(String(b._id));
 
             return {
                 ...b,
@@ -1265,6 +1225,8 @@ const StockBatch = () => {
             </span>
         );
     };
+
+    if (loadError) return <StockLoadError />;
 
     const renderProfit = (b) =>
         (b.profitInfo?.pcs || 0) > 0 ? (

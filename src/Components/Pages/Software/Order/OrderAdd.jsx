@@ -319,6 +319,10 @@ const OrderAdd = () => {
             act = 'Add';
         }
         if (!ok) showToast(`আপনার ${act} করার অনুমতি নেই!`, true);
+        else if (usePrevBalance && !prevReady) {
+            showToast('Previous Due/Pay এখনো load হয়নি!', true);
+            return false;
+        }
         return ok;
     };
 
@@ -459,6 +463,7 @@ const OrderAdd = () => {
 
     // ---------------- Previous Due / Pay (Customer Account theke) ----------------
     const [prevBalance, setPrevBalance] = useState({ amount: 0, type: '' }); // 'Due' (customer dibe) | 'Get' (ami dibo) | ''
+    const [prevReady, setPrevReady] = useState(false);
     const [usePrevBalance, setUsePrevBalance] = useDraftState(`${draftPrefix}:usePrev`, false);
     useEffect(() => {
         const customerName = (orderFormData.customer || '').toString().trim();
@@ -467,10 +472,17 @@ const OrderAdd = () => {
             return;
         }
         let cancelled = false;
-        fetchCustomerBalance(customerName, editingOrder?._id || null, (orderFormData.customerContact || '').toString().trim()).then((b) => {
-            if (cancelled) return;
-            setPrevBalance({ amount: b.amount, type: b.type });
-        });
+        setPrevReady(false);
+        setPrevBalance({ amount: 0, type: '' });
+        fetchCustomerBalance(customerName, editingOrder?._id || null, (orderFormData.customerContact || '').toString().trim())
+            .then((b) => {
+                if (cancelled) return;
+                setPrevBalance({ amount: b.amount, type: b.type });
+                setPrevReady(true);
+            })
+            .catch(() => {
+                if (!cancelled) showToast('Previous Due/Pay load হয়নি, page reload করুন!', true);
+            });
         return () => {
             cancelled = true;
         };
@@ -1208,6 +1220,7 @@ const OrderAdd = () => {
         try {
             const res = await fetch(`${API}/customer`);
             const list = await res.json();
+            if (!res.ok || !Array.isArray(list)) throw new Error('load failed');
             const cust = (Array.isArray(list) ? list : []).find((c) => String(c._id) === String(orderFormData.customerId));
             const limitRaw = cust?.creditLimit;
             if (limitRaw === undefined || limitRaw === null || String(limitRaw).trim() === '') return true;
@@ -1232,7 +1245,8 @@ const OrderAdd = () => {
             return true;
         } catch (error) {
             console.error('Error checking credit limit:', error);
-            return true;
+            showToast('Credit limit check করা যায়নি, আবার চেষ্টা করুন!', true);
+            return false;
         }
     };
 
@@ -1251,6 +1265,10 @@ const OrderAdd = () => {
 
     // Payment field gulo thik ache kina
     const validatePayment = () => {
+        if (!prevReady) {
+            showToast('Customer balance এখনো load হয়নি!', true);
+            return false;
+        }
         if (paymentAmount === '' || paymentAmount === null) {
             showToast('Payment amount is required!', true);
             mark('#ord-pay-amount');

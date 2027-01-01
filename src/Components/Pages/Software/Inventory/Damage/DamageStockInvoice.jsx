@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../../Product/ProductUi';
 import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
@@ -69,7 +70,11 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 
 const DamageStockInvoice = () => {
     const { canEdit, canDelete } = useCan('damage_stock_invoice');
-    const [orders, setOrders] = useState([]);
+    const [allOrders, setOrders] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    // শুধু order এর id দিলে অন্য page এও order টা লুকিয়ে যেত, তাই আলাদা key
+    const dmgKey = (o) => `dmg-${o._id}-${o.damageAt || ''}`;
+    const orders = useMemo(() => allOrders.filter((o) => !isHidden(dmgKey(o))), [allOrders, isHidden]);
     const [customerList, setCustomerList] = useState([]);
     const [purchaseList, setPurchaseList] = useState([]);
     const [damageReturnList, setDamageReturnList] = useState([]);
@@ -157,8 +162,10 @@ const DamageStockInvoice = () => {
     );
 
 
-    const getPhoneByName = (name) =>
-        customerList.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
+    const getPhoneByName = (name) => {
+        const m = customerList.filter((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase());
+        return m.length === 1 ? m[0].contactNumber || '' : '';
+    };
     const getPhoneOf = (item) =>
         item.phone ||
         customerList.find((c) => String(c._id) === String(item.customerId))?.contactNumber ||
@@ -181,14 +188,15 @@ const DamageStockInvoice = () => {
     const getCollectorPhone = (item) => {
         const c = getCollector(item);
         if (!c.name && !c.id) return '';
+        const sameName = users.filter(
+            (x) =>
+                c.name &&
+                String(x.name || '').trim().toLowerCase() === String(c.name).trim().toLowerCase() &&
+                (!c.role || roleKey(x.role) === roleKey(c.role))
+        );
         const u =
             users.find((x) => c.id && String(x._id) === String(c.id)) ||
-            users.find(
-                (x) =>
-                    c.name &&
-                    String(x.name || '').trim().toLowerCase() === String(c.name).trim().toLowerCase() &&
-                    (!c.role || roleKey(x.role) === roleKey(c.role))
-            );
+            (sameName.length === 1 ? sameName[0] : null);
         return u?.phone || '';
     };
 
@@ -370,65 +378,43 @@ const DamageStockInvoice = () => {
     // Delete -> order থেকে শুধু damage products মুছবে
     const handleDelete = (item) => {
         if (!canDelete) return showToast('আপনার Delete করার অনুমতি নেই!', 'error');
-        if (item.isStandaloneDamage) {
-            Swal.fire({
-                title: 'Are you sure?',
-                text: "You won't be able to revert this!",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#4a58e6',
-                cancelButtonColor: '#e11d48',
-                confirmButtonText: 'Yes, delete it!',
-            }).then(async (result) => {
-                if (!result.isConfirmed) return;
-                try {
-                    const delRes = await fetch(`http://localhost:5000/sales-damage/${item._id}`, { method: 'DELETE' });
-                    if (!delRes.ok) throw new Error((await delRes.json().catch(() => ({}))).message);
-                    setOrders((prev) => prev.filter((o) => o._id !== item._id));
-                    setSelectedIds((prev) => prev.filter((x) => x !== item._id));
-                    showToast('Damage deleted successfully!');
-                } catch (error) {
-                    console.error(error);
-                    showToast(error.message || 'Failed to delete!', 'error');
-                }
-            });
-            return;
-        }
         Swal.fire({
             title: 'Are you sure?',
-            text: 'এই order এর সব Damage Product মুছে যাবে! (Order টা থাকবে)',
+            text: item.isStandaloneDamage
+                ? 'This damage invoice will be deleted!'
+                : 'এই order এর সব Damage Product মুছে যাবে! (Order টা থাকবে)',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#4a58e6',
             cancelButtonColor: '#e11d48',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
+        }).then((result) => {
             if (!result.isConfirmed) return;
-            try {
-                const damageAdj = Number(item.damageAdjustmentAmount) || 0;
-                const newPayable = Math.round(((Number(item.payableAmount) || 0) + damageAdj) * 100) / 100;
-                const res = await fetch(`http://localhost:5000/sales/${item._id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        damageItems: [],
-                        payableAmount: newPayable,
-                        unsetFields: ['damageAdjustmentAmount'],
-                    }),
-                });
-                if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
-                setOrders((prev) =>
-                    prev.map((o) => {
-                        if (o._id !== item._id) return o;
-                        const { damageAdjustmentAmount: _d, ...rest } = o;
-                        return { ...rest, damageItems: [], payableAmount: newPayable };
-                    })
-                );
-                showToast('Damage products deleted successfully!');
-            } catch (error) {
-                console.error('Error deleting damage:', error);
-                showToast(error.message || 'Failed to delete!', 'error');
-            }
+            setSelectedIds((prev) => prev.filter((x) => x !== item._id));
+            const damageAdj = Number(item.damageAdjustmentAmount) || 0;
+            const newPayable = Math.round(((Number(item.payableAmount) || 0) + damageAdj) * 100) / 100;
+            deleteWithUndo({
+                id: dmgKey(item),
+                name: `#${item.invoiceNo || item.orderNo || 'Damage'}`,
+                request: async () => {
+                    const res = item.isStandaloneDamage
+                        ? await fetch(`http://localhost:5000/sales-damage/${item._id}`, { method: 'DELETE' })
+                        : await fetch(`http://localhost:5000/sales/${item._id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                damageItems: [],
+                                payableAmount: newPayable,
+                                unsetFields: ['damageAdjustmentAmount'],
+                            }),
+                        });
+                    if (!res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete!',
+            });
         });
     };
 

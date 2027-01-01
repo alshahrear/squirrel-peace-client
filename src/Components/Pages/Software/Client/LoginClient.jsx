@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FaEye, FaEyeSlash, FaLock, FaEnvelope, FaGlobe } from 'react-icons/fa';
+import { FaEye, FaEyeSlash, FaLock, FaEnvelope, FaGlobe, FaWhatsapp } from 'react-icons/fa';
 import { getTenantSlug } from '../../../../hooks/getTenantSlug';
 import { canAccessPath, firstAllowedPath } from '../../../../hooks/permissionConfig';
 
@@ -10,9 +10,29 @@ const LoginClient = () => {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [lock, setLock] = useState(null);
+    const [now, setNow] = useState(Date.now());
+    const remaining = lock && lock.email === email.trim().toLowerCase()
+        ? Math.max(0, Math.ceil((lock.until - now) / 1000))
+        : 0;
+
+    useEffect(() => {
+        if (!lock) return;
+        const t = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(t);
+    }, [lock]);
 
     const navigate = useNavigate();
     const slug = getTenantSlug();
+
+    const title = 'Welcome Back';
+    const [typed, setTyped] = useState(0);
+
+    useEffect(() => {
+        if (typed >= title.length) return;
+        const t = setTimeout(() => setTyped((n) => n + 1), 110);
+        return () => clearTimeout(t);
+    }, [typed]);
 
     // ইতিমধ্যে লগইন করা থাকলে ড্যাশবোর্ডে পাঠানো
     useEffect(() => {
@@ -24,7 +44,7 @@ const LoginClient = () => {
 
     const handleLogin = async (e) => {
         e.preventDefault();
-        if (loading) return;
+        if (loading || remaining > 0) return;
         setLoading(true);
 
         try {
@@ -41,7 +61,13 @@ const LoginClient = () => {
             const loginData = await loginRes.json();
 
             if (!loginRes.ok) {
-                toast.error(loginData.message || 'Login failed!');
+                if (loginData.retryAfter) {
+                    setNow(Date.now());
+                    setLock({ email: email.trim().toLowerCase(), until: Date.now() + loginData.retryAfter * 1000 });
+                    toast.error('অনেকবার ভুল হয়েছে। টাইমার শেষ হলে আবার চেষ্টা করুন।');
+                } else {
+                    toast.error(loginData.message || 'Login failed!');
+                }
                 return;
             }
 
@@ -84,10 +110,13 @@ const LoginClient = () => {
             <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-5 sm:p-8">
                 {/* Header */}
                 <div className="text-center mb-6">
-                    <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white text-2xl font-extrabold shadow-lg shadow-brand-600/30 mb-4">
-                        B
-                    </div>
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Welcome Back</h1>
+                    <style>{`@keyframes wave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(16deg)}20%,40%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}`}</style>
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
+                        {title.slice(0, typed)}
+                        {typed < title.length && <span className="inline-block w-0 animate-pulse text-brand-600">|</span>}
+                        <span className="invisible">{title.slice(typed)}</span>{' '}
+                        <span role="img" aria-label="hello" className={`inline-block origin-[70%_70%] animate-[wave_2s_ease-in-out_infinite] ${typed < title.length ? 'invisible' : ''}`}>👋</span>
+                    </h1>
                     <p className="text-sm text-slate-500 mt-1">Sign in to your Bashay Bazar account</p>
 
                     {slug ? (
@@ -157,8 +186,8 @@ const LoginClient = () => {
                     {/* Submit */}
                     <button
                         type="submit"
-                        disabled={loading}
-                        className={`w-full min-h-[44px] bg-brand-600 text-white text-sm font-semibold px-4 py-2.5 transition active:scale-[0.98] ${loading ? 'opacity-70 cursor-not-allowed' : ''}`}
+                        disabled={loading || remaining > 0}
+                        className={`w-full min-h-[44px] bg-brand-600 text-white text-sm font-semibold px-4 py-2.5 transition active:scale-[0.98] ${loading || remaining > 0 ? 'opacity-70 cursor-not-allowed' : ''}`}
                     >
                         {loading ? (
                             <span className="flex items-center justify-center gap-2">
@@ -169,9 +198,24 @@ const LoginClient = () => {
                                 Logging in...
                             </span>
                         ) : (
-                            'Sign In'
+                            remaining > 0
+                                ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')} পর আবার চেষ্টা করুন`
+                                : 'Sign In'
                         )}
                     </button>
+
+                    <div className="pt-4 border-t border-slate-100 flex items-center justify-center gap-1.5 whitespace-nowrap">
+                        <span className="text-[11px] sm:text-xs text-slate-500">যেকোনো প্রয়োজনে যোগাযোগ করুন</span>
+                        <a
+                            href="https://wa.me/8801612002913"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] sm:text-xs font-semibold hover:bg-emerald-100 transition"
+                        >
+                            <FaWhatsapp size={14} />
+                            01612002913
+                        </a>
+                    </div>
                 </form>
             </div>
         </div>

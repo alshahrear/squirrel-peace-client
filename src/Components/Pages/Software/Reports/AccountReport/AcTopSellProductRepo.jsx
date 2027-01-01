@@ -5,7 +5,6 @@ import { FiTag, FiBriefcase, FiGrid, FiPhone } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../../Software/Product/ProductUi';
 import { inRange } from '../Profit/profitCalc';
 
-const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
 
 const num = (v) => Number(v) || 0;
@@ -142,8 +141,6 @@ const AcTopSellProductRepo = () => {
 
     useEffect(() => {
         fetchData();
-        const id = setInterval(fetchData, POLL_INTERVAL);
-        return () => clearInterval(id);
     }, [fetchData]);
 
     // ---------- Per product total sales (price based) ----------

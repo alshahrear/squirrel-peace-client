@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import TransferForm from './TransferForm';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import {
     FiPieChart,
     FiX,
@@ -224,8 +225,10 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 };
 
 const Transfer = () => {
-    const [transfers, setTransfers] = useState([]);
+    const [allTransfers, setTransfers] = useState([]);
     const { canAdd, canEdit, canDelete } = useCan('account_transfer');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const transfers = allTransfers.filter((t) => !isHidden(t._id));
     const [loading, setLoading] = useState(true);
 
     // Pagination State
@@ -294,38 +297,38 @@ const Transfer = () => {
     };
 
     // Delete Handler
-    const handleDelete = async (id) => {
+    const handleDelete = (id) => {
         if (!canDelete) {
             showToast('আপনার Delete করার অনুমতি নেই!', 'error');
             return;
         }
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This transfer will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
             customClass: { popup: 'rounded-2xl' },
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/transfer/${id}`, {
-                        method: 'DELETE',
-                    });
-
-                    if (response.ok) {
-                        showToast('Transfer deleted successfully!', 'success');
-                        setTransfers((prev) => prev.filter((item) => item._id !== id));
-                    } else {
-                        showToast('Failed to delete transfer!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting transfer:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingTransferId === id) {
+                setEditingTransferId(null);
+                setShowForm(false);
             }
+            deleteWithUndo({
+                id,
+                name: 'Transfer',
+                request: async () => {
+                    const response = await fetch(`http://localhost:5000/transfer/${id}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete transfer!',
+            });
         });
     };
 

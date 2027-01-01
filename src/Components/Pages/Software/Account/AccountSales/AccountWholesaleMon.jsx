@@ -16,7 +16,6 @@ import {
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaStore } from 'react-icons/fa';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../Product/ProductUi';
 
-const POLL_INTERVAL = 5000;
 const EMPTY_FILTERS = { startDate: '', endDate: '', invoiceNo: '', customer: '', customerContact: '', method: '', account: '' };
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
@@ -159,8 +158,6 @@ const AccountWholesaleMon = () => {
 
     useEffect(() => {
         fetchData();
-        const id = setInterval(fetchData, POLL_INTERVAL);
-        return () => clearInterval(id);
     }, [fetchData]);
 
     const handleFilterChange = (e) => {

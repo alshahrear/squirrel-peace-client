@@ -295,14 +295,20 @@ const TransferForm = ({
             highlightField(form.elements.fromAccount);
             return;
         }
-        const availableBalance = await fetchAccountBalance(fromObj, null, null, { transferId: editingTransfer?._id });
+        setLoading(true);
+        let availableBalance;
+        try {
+            availableBalance = await fetchAccountBalance(fromObj, null, null, { transferId: editingTransfer?._id });
+        } catch (error) {
+            setLoading(false);
+            return;
+        }
         if (Number(formData.amount) > availableBalance) {
+            setLoading(false);
             showToast('Insufficient balance in the selected account!', 'error');
             highlightField(form.elements.amount);
             return;
         }
-
-        setLoading(true);
 
         const finalData = { ...formData };
 

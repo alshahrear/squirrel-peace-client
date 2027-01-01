@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FaTimes, FaChevronDown } from 'react-icons/fa';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import { inputCls, labelCls } from './PurchaseUi';
@@ -229,6 +229,65 @@ const EmptyBox = ({ text }) => (
 // =====================================================
 // MAIN PURCHASE TABLE
 // =====================================================
+// ---------- Free column collapse (main, return, damage সবাই ব্যবহার করে) ----------
+export const useFreeOpen = (items) => {
+    const hasFree = items.some((i) => Number(i.freeQty) > 0);
+    const [freeOpen, setFreeOpen] = useState(hasFree);
+    useEffect(() => {
+        if (hasFree) setFreeOpen(true);
+    }, [hasFree]);
+    return [freeOpen, setFreeOpen];
+};
+
+export const FreeHead = ({ open, setOpen }) =>
+    open ? (
+        <>
+            <th className="py-3 px-2 text-emerald-700 border-l border-slate-200">
+                <div className="flex items-center justify-between gap-1">
+                    <span>Free Unit</span>
+                    <button
+                        type="button"
+                        onClick={() => setOpen(false)}
+                        aria-label="Hide free columns"
+                        title="Hide Free"
+                        className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                    >
+                        −
+                    </button>
+                </div>
+            </th>
+            <th className="py-3 px-2 text-emerald-700">Free PCS</th>
+        </>
+    ) : (
+        <th className="py-3 px-1 text-center border-l border-slate-200">
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label="Show free columns"
+                title="Show Free"
+                className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+            >
+                + Free
+            </button>
+        </th>
+    );
+
+export const FreeClosedCell = ({ qty, onOpen }) => (
+    <td className="pa-txt pt-3.5 pb-2 px-1 align-top text-center border-l border-slate-200">
+        {Number(qty) > 0 ? (
+            <button
+                type="button"
+                onClick={onOpen}
+                className="px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+            >
+                {qty}
+            </button>
+        ) : (
+            <span className="text-slate-300">—</span>
+        )}
+    </td>
+);
+
 export const MainTableSection = ({ c }) => {
     const {
         purchaseItems,
@@ -240,15 +299,17 @@ export const MainTableSection = ({ c }) => {
         handleRemoveItem,
     } = c;
 
+    const [freeOpen, setFreeOpen] = useFreeOpen(purchaseItems);
+
     if (purchaseItems.length === 0) {
         return <EmptyBox text="No products added yet. Please select a company and product above." />;
     }
 
     return (
         <div className="pa-cards pa-main relative rounded-2xl border border-slate-200 overflow-x-auto">
-            <table className="w-full min-w-[1120px] table-fixed text-left border-collapse">
+            <table className={`w-full table-fixed text-left border-collapse ${freeOpen ? 'min-w-[1120px]' : 'min-w-[920px]'}`}>
                 <colgroup>
-                    {[12, 9, 9, 9, 11, 8, 11, 8, 11, 8, 4].map((w, i) => (
+                    {(freeOpen ? [12, 9, 9, 9, 11, 8, 11, 8, 11, 8, 4] : [14, 11, 10, 10, 13, 10, 6, 12, 10, 4]).map((w, i) => (
                         <col key={i} style={{ width: `${w}%` }} />
                     ))}
                 </colgroup>
@@ -261,8 +322,7 @@ export const MainTableSection = ({ c }) => {
                         <th className="py-3 px-2">Sell Price</th>
                         <th className="py-3 px-2 text-brand-700">Unit Qty</th>
                         <th className="py-3 px-2 text-brand-700">PCS Qty</th>
-                        <th className="py-3 px-2 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                        <th className="py-3 px-2 text-emerald-700">Free PCS</th>
+                        <FreeHead open={freeOpen} setOpen={setFreeOpen} />
                         <th className="py-3 px-2">Discount</th>
                         <th className="py-3 px-2">Item Total</th>
                         <th className="py-3 px-1 text-center"><span className="sr-only">Action</span></th>
@@ -342,6 +402,9 @@ export const MainTableSection = ({ c }) => {
                                 </td>
 
                                 {/* Free: Unit + PCS */}
+                                {!freeOpen ? (
+                                    <FreeClosedCell qty={item.freeQty} onOpen={() => setFreeOpen(true)} />
+                                ) : (
                                 <td colSpan={2} className="py-1.5 px-1 align-top border-l border-slate-200">
                                     <div className="p-1">
                                         <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
@@ -377,6 +440,7 @@ export const MainTableSection = ({ c }) => {
                                         </p>
                                     </div>
                                 </td>
+                                )}
 
                                 {/* Discount */}
                                 <td className={CELL}>

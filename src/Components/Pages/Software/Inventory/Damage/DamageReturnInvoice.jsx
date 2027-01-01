@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../../Product/ProductUi';
 import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
@@ -38,7 +39,7 @@ const calcCost = (row) => {
         .map((it) => {
             const bd = it.costBreakdown || [];
             const qty = Number(it.totalQty) || 0;
-            if (bd.length === 0 || qty <= 0) return null;
+            if (bd.length === 0) return null;
             const bdQty = bd.reduce((s, l) => s + (Number(l.qty) || 0), 0);
             const stockTotal = r2(bd.reduce((s, l) => s + (Number(l.amount) || 0), 0));
             const retPerPcs = Number(it.buyPrice) || 0;
@@ -111,7 +112,11 @@ const STATUS_OPTIONS = [
 
 const DamageReturnInvoice = () => {
     const { canEdit, canDelete } = useCan('damage_return_invoice');
-    const [returns, setReturns] = useState([]);
+    const [allReturns, setReturns] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    // শুধু purchase এর id দিলে অন্য page এও purchase টা লুকিয়ে যেত, তাই আলাদা key
+    const dmgKey = (o) => `dmgret-${o._id}-${o.damageAt || ''}`;
+    const returns = allReturns.filter((o) => !isHidden(dmgKey(o)));
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
@@ -299,62 +304,45 @@ const DamageReturnInvoice = () => {
 
     const handleDelete = (item) => {
         if (!canDelete) return showToast('আপনার Delete করার অনুমতি নেই!', 'error');
-        if (item.isFromPurchase) {
-            Swal.fire({
-                title: 'Are you sure?',
-                text: 'এই invoice এর সব Damage Product মুছে যাবে!',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#4a58e6',
-                cancelButtonColor: '#e11d48',
-                confirmButtonText: 'Yes, delete it!',
-            }).then(async (result) => {
-                if (!result.isConfirmed) return;
-                try {
-                    const damageAdj = Number(item.damageAdjustmentAmount) || 0;
-                    const newPayable = Math.round(((Number(item.payableAmount) || 0) + damageAdj) * 100) / 100;
-                    const res = await fetch(`http://localhost:5000/purchase/${item._id}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            damageItems: [],
-                            payableAmount: newPayable,
-                            receiveStatus: 'Received',
-                            returnOnly: true,
-                            unsetFields: ['damageAdjustmentAmount'],
-                        }),
-                    });
-                    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message);
-                    setReturns((prev) => prev.filter((o) => o._id !== item._id));
-                    setSelectedIds((prev) => prev.filter((x) => x !== item._id));
-                    showToast('Damage products deleted successfully!');
-                } catch (error) {
-                    console.error(error);
-                    showToast(error.message || 'Failed to delete!', 'error');
-                }
-            });
-            return;
-        }
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: item.isFromPurchase
+                ? 'এই invoice এর সব Damage Product মুছে যাবে!'
+                : 'This damage return will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#4a58e6',
             cancelButtonColor: '#e11d48',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
+        }).then((result) => {
             if (!result.isConfirmed) return;
-            try {
-                const delRes = await fetch(`http://localhost:5000/damage-return/${item._id}`, { method: 'DELETE' });
-                if (!delRes.ok) throw new Error((await delRes.json().catch(() => ({}))).message);
-                setReturns((prev) => prev.filter((o) => o._id !== item._id));
-                setSelectedIds((prev) => prev.filter((x) => x !== item._id));
-                showToast('Damage return deleted successfully!');
-            } catch (error) {
-                console.error(error);
-                showToast(error.message || 'Failed to delete!', 'error');
-            }
+            setSelectedIds((prev) => prev.filter((x) => x !== item._id));
+            const damageAdj = Number(item.damageAdjustmentAmount) || 0;
+            const newPayable = Math.round(((Number(item.payableAmount) || 0) + damageAdj) * 100) / 100;
+            deleteWithUndo({
+                id: dmgKey(item),
+                name: `#${item.invoiceNo || 'Damage Return'}`,
+                request: async () => {
+                    const res = item.isFromPurchase
+                        ? await fetch(`http://localhost:5000/purchase/${item._id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                damageItems: [],
+                                payableAmount: newPayable,
+                                receiveStatus: 'Received',
+                                returnOnly: true,
+                                unsetFields: ['damageAdjustmentAmount'],
+                            }),
+                        })
+                        : await fetch(`http://localhost:5000/damage-return/${item._id}`, { method: 'DELETE' });
+                    if (!res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete!',
+            });
         });
     };
 

@@ -165,8 +165,8 @@ const HistLines = ({ e }) => {
     return (
         <div className="flex flex-col gap-2">
             {(e.lines || []).map((l) => (
-                <div key={l.name} className="flex flex-col gap-1">
-                    <div className="text-[11px] font-bold text-slate-500">{l.name}</div>
+                <div key={l.key} className="flex flex-col gap-1">
+                    <div className="text-[11px] font-bold text-slate-500">{l.name}{l.company ? ` · ${l.company}` : ''}{l.phone ? ` (${l.phone})` : ''}</div>
                     {[{ k: 'main', v: l.main }, { k: 'free', v: l.free }]
                         .filter((x) => x.v > 0)
                         .map((x) => {
@@ -407,8 +407,9 @@ const DamageStockProducts = () => {
             const m = new Map();
             (items || []).forEach((it) => {
                 const name = (it.productName || '').toString().trim() || 'N/A';
-                if (!m.has(name)) m.set(name, { name, main: 0, free: 0, info: null });
-                const g = m.get(name);
+                const key = `${name}|${it.company || ''}|${it.companyContact || ''}`;
+                if (!m.has(key)) m.set(key, { key, name, company: it.company || '', phone: it.companyContact || '', main: 0, free: 0, info: null });
+                const g = m.get(key);
                 g.main += Number(it.totalQty) || 0;
                 g.free += Number(it.freeQty) || 0;
                 const per = Number(it.pcsPerUnit) || 0;
@@ -486,8 +487,10 @@ const DamageStockProducts = () => {
         }, 300);
     };
 
-    const getPhoneByName = (name) =>
-        companies.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
+    const getPhoneByName = (name) => {
+        const m = companies.filter((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase());
+        return m.length === 1 ? m[0].contactNumber || '' : '';
+    };
     const getProductPhone = (p) => p.companyContact || getPhoneByName(p.company);
 
     const companyOptions = companies

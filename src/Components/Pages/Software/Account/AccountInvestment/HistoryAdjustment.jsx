@@ -19,6 +19,7 @@ import {
 } from 'react-icons/fi';
 import AdjustmentForm from './Adjustment';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 
 const inputCls =
     'w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition';
@@ -138,7 +139,9 @@ const formatPicked = (raw) => {
 };
 
 const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
-    const [historyData, setHistoryData] = useState([]);
+    const [allHistoryData, setHistoryData] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const historyData = allHistoryData.filter((h) => !isHidden(h._id));
     const [loading, setLoading] = useState(true);
     const [toast, setToast] = useState({ show: false, message: '', type: '' });
 
@@ -337,7 +340,7 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
         }
         const result = await Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This record will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
@@ -346,25 +349,21 @@ const HistoryAdjustment = ({ selectedInvestment, refreshInvestments }) => {
             customClass: { popup: 'rounded-2xl' },
         });
 
-        if (result.isConfirmed) {
-            try {
-                const response = await fetch(`http://localhost:5000/adjustment/${id}`, {
-                    method: 'DELETE',
-                });
-                const data = await response.json();
-
-                if (data.deletedCount > 0 || data.acknowledged) {
-                    setHistoryData((prev) => prev.filter((item) => item._id !== id));
-                    showToast('Record deleted successfully!', 'success');
-                    refreshInvestments?.();
-                } else {
-                    showToast(data.message || 'Failed to delete record!', 'error');
+        if (!result.isConfirmed) return;
+        const item = allHistoryData.find((h) => h._id === id);
+        deleteWithUndo({
+            id,
+            name: item?.mode || 'Record',
+            request: async () => {
+                const response = await fetch(`http://localhost:5000/adjustment/${id}`, { method: 'DELETE' });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    throw { response: { data } };
                 }
-            } catch (error) {
-                console.error('Error deleting adjustment record:', error);
-                showToast('Something went wrong!', 'error');
-            }
-        }
+                refreshInvestments?.();
+            },
+            errorMessage: 'Failed to delete record!',
+        });
     };
 
     const summary = [

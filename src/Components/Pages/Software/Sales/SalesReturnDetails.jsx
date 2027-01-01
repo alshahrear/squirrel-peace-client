@@ -279,6 +279,15 @@ const SalesReturnDetails = () => {
     const [accAvailable, setAccAvailable] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
+    // edit এর data পরে load হয়, তাই free পেলে তখন খুলবে
+    const hasFree = returnInputs.some(
+        (r) => Number(r?.rtFreeUnitQty) > 0 || Number(r?.rtFreeSubQty) > 0 || Number(r?.rtFreePcsQty) > 0
+    );
+    const [freeOpen, setFreeOpen] = useState(hasFree);
+    useEffect(() => {
+        if (hasFree) setFreeOpen(true);
+    }, [hasFree]);
+
     useEffect(() => {
         setLoading(true);
         setNotFound(false);
@@ -598,8 +607,13 @@ const SalesReturnDetails = () => {
             const itemAmt = (it) =>
                 Number(it.itemTotal ?? it.subtotal ?? n(it.sellPricePcs ?? it.sellPrice) * n(it.totalQty)) || 0;
             const sumItems = (items) => (items || []).reduce((s, it) => s + itemAmt(it), 0);
-            const safe = (url) =>
-                fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
+            const safe = async (url) => {
+                const r = await fetch(url);
+                const d = await r.json();
+                if (!r.ok || !Array.isArray(d)) throw new Error('load failed');
+                return d;
+            };
+
 
             const [sales, bulks, damages, customers, duePays] = await Promise.all([
                 safe('http://localhost:5000/sales'),
@@ -720,7 +734,8 @@ const SalesReturnDetails = () => {
             return true;
         } catch (error) {
             console.error('Error checking credit limit:', error);
-            return true;
+            showToast('Credit limit check করা যায়নি, আবার চেষ্টা করুন!', 'error');
+            return false;
         }
     };
 
@@ -1021,9 +1036,9 @@ const SalesReturnDetails = () => {
                 <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
                     {/* Product Table */}
                     <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                        <table className="w-full min-w-[880px] table-fixed text-left border-collapse">
+                        <table className={`w-full table-fixed text-left border-collapse ${freeOpen ? 'min-w-[880px]' : 'min-w-[700px]'}`}>
                             <colgroup>
-                                {[14, 12, 16, 11, 16, 11, 10, 10].map((w, i) => (
+                                {(freeOpen ? [14, 12, 16, 11, 16, 11, 10, 10] : [18, 15, 19, 14, 8, 12, 14]).map((w, i) => (
                                     <col key={i} style={{ width: `${w}%` }} />
                                 ))}
                             </colgroup>
@@ -1033,8 +1048,37 @@ const SalesReturnDetails = () => {
                                     <th className="py-2 px-1.5">Company</th>
                                     <th className="py-2 px-1.5 text-brand-700">RT Unit</th>
                                     <th className="py-2 px-1.5 text-brand-700">RT PCS</th>
-                                    <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                    <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                    {freeOpen ? (
+                                        <>
+                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <span>Free Unit</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setFreeOpen(false)}
+                                                        aria-label="Hide free columns"
+                                                        title="Hide Free"
+                                                        className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                                    >
+                                                        −
+                                                    </button>
+                                                </div>
+                                            </th>
+                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                        </>
+                                    ) : (
+                                        <th className="py-2 px-1 text-center border-l border-slate-200">
+                                            <button
+                                                type="button"
+                                                onClick={() => setFreeOpen(true)}
+                                                aria-label="Show free columns"
+                                                title="Show Free"
+                                                className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                                            >
+                                                + Free
+                                            </button>
+                                        </th>
+                                    )}
                                     <th className="py-2 px-1.5 text-amber-700 border-l border-slate-200">Sell (PCS)</th>
                                     <th className="py-2 px-1.5">Return Amount</th>
                                 </tr>
@@ -1074,20 +1118,36 @@ const SalesReturnDetails = () => {
                                             </td>
 
                                             {/* Free RT */}
-                                            <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
-                                                <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
-                                                    <div className="space-y-1">
-                                                        <QtyField green label={unitLabel} value={v(ri.rtFreeUnitQty)} disabled={freePcsPerUnit <= 0 || freeRemainingQty <= 0} onChange={(val) => handleQty('free', index, 'u', val, item)} />
-                                                        {item.parentMode && (
-                                                            <QtyField green sub label={item.subUnit || 'Sub'} value={v(ri.rtFreeSubQty)} disabled={freeRemainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleQty('free', index, 's', val, item)} />
-                                                        )}
+                                            {freeOpen ? (
+                                                <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
+                                                    <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                        <div className="space-y-1">
+                                                            <QtyField green label={unitLabel} value={v(ri.rtFreeUnitQty)} disabled={freePcsPerUnit <= 0 || freeRemainingQty <= 0} onChange={(val) => handleQty('free', index, 'u', val, item)} />
+                                                            {item.parentMode && (
+                                                                <QtyField green sub label={item.subUnit || 'Sub'} value={v(ri.rtFreeSubQty)} disabled={freeRemainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleQty('free', index, 's', val, item)} />
+                                                            )}
+                                                        </div>
+                                                        <QtyField green label="Pcs" value={v(ri.rtFreePcsQty)} disabled={freeRemainingQty <= 0} onChange={(val) => handleQty('free', index, 'p', val, item)} />
                                                     </div>
-                                                    <QtyField green label="Pcs" value={v(ri.rtFreePcsQty)} disabled={freeRemainingQty <= 0} onChange={(val) => handleQty('free', index, 'p', val, item)} />
-                                                </div>
-                                                <p className="mt-1 text-[11px] font-semibold text-emerald-700">
-                                                    Total: {totalRtFreeQty} | Remaining: {freeRemainingQty}
-                                                </p>
-                                            </td>
+                                                    <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                                                        Total: {totalRtFreeQty} | Remaining: {freeRemainingQty}
+                                                    </p>
+                                                </td>
+                                            ) : (
+                                                <td className={`${CELL_TXT} text-center border-l border-slate-200`}>
+                                                    {totalRtFreeQty > 0 ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFreeOpen(true)}
+                                                            className="px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                                                        >
+                                                            {totalRtFreeQty}
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-slate-300">—</span>
+                                                    )}
+                                                </td>
+                                            )}
 
                                             {/* Price */}
                                             <td className={`${CELL} border-l border-slate-200`}>

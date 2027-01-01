@@ -156,7 +156,7 @@ const ProfitOthers = () => {
                 });
                 if (qty <= 0) return;
                 stockTotal = r2(stockTotal);
-                const retTotal = r2(bp * qty);
+                const retTotal = r2(bp * Math.min(qty, num(it.totalQty)));
                 const profit = r2(retTotal - stockTotal);
                 if (profit === 0) return;
                 out.push({

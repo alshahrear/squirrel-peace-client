@@ -6,6 +6,7 @@ import PurchaseDuePaymentForm from './PurchaseDuePaymentForm';
 import { calcCompanyBalance } from '../../Software/Contact/Company/CompanyAccountAc';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
 import { highlightField } from '../../../../hooks/fieldHighlight';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
@@ -132,7 +133,9 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 
 const PurchaseDuePayment = () => {
     const { canAdd, canDelete } = useCan('purchase_due_payment');
-    const [payments, setPayments] = useState([]);
+    const [allPayments, setPayments] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const payments = allPayments.filter((p) => !isHidden(p._id));
     const [companies, setCompanies] = useState([]);
     const [investments, setInvestments] = useState([]);
     const [purchases, setPurchases] = useState([]);
@@ -144,6 +147,7 @@ const PurchaseDuePayment = () => {
     const [isFormOpen, setIsFormOpen] = useDraftState('purchaseDuePaymentForm:open', false);
     const [loading, setLoading] = useState(true);
     const submitLock = useRef(false);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     const [selectedNote, setSelectedNote] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -160,9 +164,12 @@ const PurchaseDuePayment = () => {
         try {
             const res = await fetch('http://localhost:5000/purchase-due-payment');
             const data = await res.json();
-            setPayments(Array.isArray(data) ? data : []);
+            if (!res.ok || !Array.isArray(data)) throw new Error('load failed');
+            setPayments(data);
         } catch (error) {
             console.error('Error fetching due payments:', error);
+            setLoadFailed(true);
+            toast.error('ডাটা পুরো load হয়নি, page reload করুন!', { id: 'pdp-load' });
         } finally {
             setLoading(false);
         }
@@ -171,30 +178,24 @@ const PurchaseDuePayment = () => {
     useEffect(() => {
         fetchPayments();
 
-        fetch('http://localhost:5000/company')
-            .then((res) => res.json())
-            .then((data) => setCompanies(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching companies:', error));
+        const load = (url, set) =>
+            fetch(url)
+                .then(async (res) => {
+                    const data = await res.json();
+                    if (!res.ok || !Array.isArray(data)) throw new Error('load failed');
+                    set(data);
+                })
+                .catch((error) => {
+                    console.error('Error loading:', url, error);
+                    setLoadFailed(true);
+                    toast.error('ডাটা পুরো load হয়নি, page reload করুন!', { id: 'pdp-load' });
+                });
 
-        fetch('http://localhost:5000/purchase')
-            .then((res) => res.json())
-            .then((data) => setPurchases(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching purchases:', error));
-
-        fetch('http://localhost:5000/purchase-bulk-return')
-            .then((res) => res.json())
-            .then((data) => setBulkReturns(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching bulk returns:', error));
-
-        fetch('http://localhost:5000/damage-return')
-            .then((res) => res.json())
-            .then((data) => setDamageReturns(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching damage returns:', error));
-
-        fetch('http://localhost:5000/investment')
-            .then((res) => res.json())
-            .then((data) => setInvestments(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching investments:', error));
+        load('http://localhost:5000/company', setCompanies);
+        load('http://localhost:5000/purchase', setPurchases);
+        load('http://localhost:5000/purchase-bulk-return', setBulkReturns);
+        load('http://localhost:5000/damage-return', setDamageReturns);
+        load('http://localhost:5000/investment', setInvestments);
     }, []);
 
     const accountTypes = [...new Set(investments.map((inv) => inv.accountType).filter(Boolean))];
@@ -231,6 +232,7 @@ const PurchaseDuePayment = () => {
             return;
         }
         if (submitLock.current) return;
+        if (loadFailed) return showToast('ডাটা পুরো load হয়নি, page reload করুন!', 'error');
 
         if (!formData.company) return jump('pdp-company', 'Company is required!');
         if (!formData.date) return jump('pdp-date', 'Date is required!', 'input, button');
@@ -338,25 +340,29 @@ const PurchaseDuePayment = () => {
         }
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This payment will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            const target = allPayments.find((p) => p._id === id);
+            const invoice = target ? getInvoiceNo(target) : '';
+            deleteWithUndo({
+                id,
+                name: invoice ? `#${invoice}` : 'Payment',
+                request: async () => {
                     const res = await fetch(`http://localhost:5000/purchase-due-payment/${id}`, { method: 'DELETE' });
-                    const data = await res.json();
-                    if (data.deletedCount > 0) {
-                        showToast('Payment deleted successfully!', 'success');
-                        fetchPayments();
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !(data.deletedCount > 0)) {
+                        throw { response: { data } };
                     }
-                } catch (error) {
-                    console.error('Error deleting due payment:', error);
-                }
-            }
+                },
+                onSuccess: () => setPayments((prev) => prev.filter((p) => p._id !== id)),
+                errorMessage: 'Failed to delete payment!',
+            });
         });
     };
 
@@ -477,7 +483,7 @@ const PurchaseDuePayment = () => {
                         accountTypes={accountTypes}
                         uniqueAccounts={uniqueAccounts}
                         getAccountKey={getAccountKey}
-                        dueAmount={formData.type === 'Get' ? balance.get : balance.pay}
+                        dueAmount={loadFailed ? 0 : formData.type === 'Get' ? balance.get : balance.pay}
                         isSubmitting={isSubmitting}
                     />
                 )}

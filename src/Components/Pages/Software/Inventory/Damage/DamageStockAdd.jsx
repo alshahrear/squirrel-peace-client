@@ -133,12 +133,6 @@ const applyItemChange = (item, field, value) => {
             (Number(next.unitQty) || 0) * ppu +
             (Number(next.subQty) || 0) * pps +
             (Number(next.pcsQty) || 0);
-        if (field === 'unitQty' || field === 'subQty') {
-            const u = Number(next.unitQty) || 0;
-            const s = Number(next.subQty) || 0;
-            next.freeSubQty = u * (Number(item.baseFreeSubQty) || 0) || '';
-            next.freePcsQty = (u + s) * (Number(item.baseFreePcsQty) || 0) || '';
-        }
         next.freeQty =
             (Number(next.freeUnitQty) || 0) * ppu +
             (Number(next.freeSubQty) || 0) * pps +
@@ -150,15 +144,10 @@ const applyItemChange = (item, field, value) => {
         const numVal = value === '' ? 0 : Number(value) || 0;
         const pcsQtyVal = Number(item.pcsQty) || 0;
         const ppu = Number(item.pcsPerUnit) || 1;
-        const newFreeUnitQty = numVal * (Number(item.baseFreeUnitQty) || 0);
-        const newFreePcsQty = numVal * (Number(item.baseFreePcsQty) || 0);
         return {
             ...item,
             unitQty: value === '' ? '' : numVal,
             totalQty: numVal * ppu + pcsQtyVal,
-            freeUnitQty: newFreeUnitQty || '',
-            freePcsQty: newFreePcsQty || '',
-            freeQty: newFreeUnitQty * ppu + newFreePcsQty,
         };
     }
 
@@ -516,6 +505,7 @@ const DamageStockAdd = () => {
     };
 
     const [isSaving, setIsSaving] = useState(false);
+    const [freeOpen, setFreeOpen] = useState(() => items.some((i) => Number(i.freeQty) > 0));
 
     const showToast = (message, isError = false) => (isError ? toast.error(message) : toast.success(message));
 
@@ -578,10 +568,10 @@ const DamageStockAdd = () => {
                 setAccAvailable(Math.round(avail * 100) / 100);
             });
         loadBal();
-        const balTimer = setInterval(loadBal, 5000);
+        window.addEventListener('focus', loadBal);
         return () => {
             cancelled = true;
-            clearInterval(balTimer);
+            window.removeEventListener('focus', loadBal);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [paymentOpen, selectedAccountKey, paymentAccountType, investments, formData.customerId]);
@@ -813,8 +803,12 @@ const DamageStockAdd = () => {
             const itemAmt = (it) =>
                 Number(it.itemTotal ?? it.subtotal ?? (n(it.sellPricePcs ?? it.sellPrice) * n(it.totalQty))) || 0;
             const sumItems = (list) => (list || []).reduce((s, it) => s + itemAmt(it), 0);
-            const safe = (url) =>
-                fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
+            const safe = async (url) => {
+                const r = await fetch(url);
+                const d = await r.json();
+                if (!r.ok || !Array.isArray(d)) throw new Error('load failed');
+                return d;
+            };
 
             const [sales, bulks, damages, custList, duePays] = await Promise.all([
                 safe('http://localhost:5000/sales'),
@@ -935,14 +929,30 @@ const DamageStockAdd = () => {
             return true;
         } catch (error) {
             console.error('Error checking credit limit:', error);
-            return true;
+            showToast('Credit limit check করা যায়নি, আবার চেষ্টা করুন!', true);
+            return false;
         }
     };
 
     // ---------- Submit ----------
+    const submitLock = useRef(false);
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (isSaving) return;
+        if (submitLock.current) return;
+        submitLock.current = true;
+        setIsSaving(true);
+        let done = false;
+        try {
+            done = (await handleSubmitInner()) === true;
+        } finally {
+            if (!done) {
+                submitLock.current = false;
+                setIsSaving(false);
+            }
+        }
+    };
+
+    const handleSubmitInner = async () => {
         if (isEditMode ? !canEdit : !canAdd) {
             return showToast(isEditMode ? 'আপনার Edit করার অনুমতি নেই!' : 'আপনার Add করার অনুমতি নেই!', true);
         }
@@ -959,6 +969,7 @@ const DamageStockAdd = () => {
         const noQty = items.find((i) => (Number(i.totalQty) || 0) <= 0 && (Number(i.freeQty) || 0) <= 0);
         if (noQty) return jump(`dmg-item-${noQty.uniqueId}`, 'Each product must have a valid quantity!');
 
+        if (!formData.customerId && !stockMap) return showToast('Stock এখনো load হয়নি!', true);
         if (!formData.customerId && stockMap) {
             for (const i of items) {
                 const st = getStock(i);
@@ -1097,6 +1108,7 @@ const DamageStockAdd = () => {
             clearDraft(draftKey);
             showToast(isEditMode ? 'Damage updated successfully!' : 'Damage added successfully!');
             setTimeout(() => navigate('/damage-stock-invoice', { replace: true }), 1000);
+            return true;
         } catch (error) {
             console.error(error);
             setIsSaving(false);
@@ -1242,9 +1254,12 @@ const DamageStockAdd = () => {
                             </div>
                         ) : (
                             <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                                <table className={`w-full table-fixed text-left border-collapse ${isStockMode ? 'min-w-[760px]' : 'min-w-[980px]'}`}>
+                                <table className={`w-full table-fixed text-left border-collapse ${isStockMode ? (freeOpen ? 'min-w-[760px]' : 'min-w-[600px]') : (freeOpen ? 'min-w-[980px]' : 'min-w-[820px]')}`}>
                                     <colgroup>
-                                        {(isStockMode ? [15, 13, 17, 12, 17, 12, 10, 4] : [9, 9, 12, 8, 12, 8, 8, 7, 8, 7, 8, 4]).map((w, i) => (
+                                        {(isStockMode
+                                            ? (freeOpen ? [15, 13, 17, 12, 17, 12, 10, 4] : [19, 16, 21, 15, 8, 16, 5])
+                                            : (freeOpen ? [9, 9, 12, 8, 12, 8, 8, 7, 8, 7, 8, 4] : [11, 11, 13, 9, 6, 9, 8, 9, 8, 11, 5])
+                                        ).map((w, i) => (
                                             <col key={i} style={{ width: `${w}%` }} />
                                         ))}
                                     </colgroup>
@@ -1254,8 +1269,37 @@ const DamageStockAdd = () => {
                                             <th className="py-2 px-1.5">Company</th>
                                             <th className="py-2 px-1.5 text-brand-700">Unit Qty</th>
                                             <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
-                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            {freeOpen ? (
+                                                <>
+                                                    <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">
+                                                        <div className="flex items-center justify-between gap-1">
+                                                            <span>Free Unit</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFreeOpen(false)}
+                                                                aria-label="Hide free columns"
+                                                                title="Hide Free"
+                                                                className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                                            >
+                                                                −
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                                </>
+                                            ) : (
+                                                <th className="py-2 px-1 text-center border-l border-slate-200">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setFreeOpen(true)}
+                                                        aria-label="Show free columns"
+                                                        title="Show Free"
+                                                        className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                                                    >
+                                                        + Free
+                                                    </button>
+                                                </th>
+                                            )}
                                             {!isStockMode && (
                                                 <>
                                                     <th className="py-2 px-1.5 text-amber-700 border-l border-slate-200">Cost ({sellPriceUnitLabel})</th>
@@ -1300,19 +1344,35 @@ const DamageStockAdd = () => {
                                                     </td>
 
                                                     {/* Free */}
-                                                    <td colSpan={2} className="py-2 px-1.5 align-top border-l border-slate-200">
-                                                        <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
-                                                            <div className="space-y-1">
-                                                                <QtyField green label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
-                                                                {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
+                                                    {freeOpen ? (
+                                                        <td colSpan={2} className="py-2 px-1.5 align-top border-l border-slate-200">
+                                                            <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                                <div className="space-y-1">
+                                                                    <QtyField green label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
+                                                                    {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
+                                                                </div>
+                                                                <QtyField green label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
                                                             </div>
-                                                            <QtyField green label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
-                                                        </div>
-                                                        <p className="mt-1 text-[11px] font-semibold text-emerald-700">
-                                                            Total: {item.freeQty}
-                                                            {isStockMode && ` | Stock: ${st ? st.free : '...'}`}
-                                                        </p>
-                                                    </td>
+                                                            <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                                                                Total: {item.freeQty}
+                                                                {isStockMode && ` | Stock: ${st ? st.free : '...'}`}
+                                                            </p>
+                                                        </td>
+                                                    ) : (
+                                                        <td className={`${CELL_TXT} text-center border-l border-slate-200`}>
+                                                            {Number(item.freeQty) > 0 ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setFreeOpen(true)}
+                                                                    className="px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                                                                >
+                                                                    {item.freeQty}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-slate-300">—</span>
+                                                            )}
+                                                        </td>
+                                                    )}
 
                                                     {!isStockMode && (
                                                         <>

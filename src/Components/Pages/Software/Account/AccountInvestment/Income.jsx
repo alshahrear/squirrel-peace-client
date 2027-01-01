@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import IncomeForm from './IncomeForm';
@@ -129,8 +130,10 @@ const ACCOUNT_TYPE_OPTIONS = [
 ];
 
 const Income = () => {
-    const [incomes, setIncomes] = useState([]);
+    const [allIncomes, setIncomes] = useState([]);
     const { canAdd, canEdit, canDelete } = useCan('account_income');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const incomes = allIncomes.filter((i) => !isHidden(i._id));
     const [loading, setLoading] = useState(true);
 
 
@@ -197,38 +200,39 @@ const Income = () => {
     };
 
     // Delete Handler
-    const handleDelete = async (id) => {
+    const handleDelete = (id) => {
         if (!canDelete) {
             showToast('আপনার Delete করার অনুমতি নেই!', 'error');
             return;
         }
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This income will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
             customClass: { popup: 'rounded-2xl' },
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/income/${id}`, {
-                        method: 'DELETE',
-                    });
-
-                    if (response.ok) {
-                        showToast('Income deleted successfully!', 'success');
-                        setIncomes((prev) => prev.filter((income) => income._id !== id));
-                    } else {
-                        showToast('Failed to delete income!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting income:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingIncomeId === id) {
+                setEditingIncomeId(null);
+                setShowForm(false);
             }
+            const item = allIncomes.find((i) => i._id === id);
+            deleteWithUndo({
+                id,
+                name: item?.incomeCategory || 'Income',
+                request: async () => {
+                    const response = await fetch(`http://localhost:5000/income/${id}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete income!',
+            });
         });
     };
 

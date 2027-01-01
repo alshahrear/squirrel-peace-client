@@ -188,6 +188,7 @@ const PurchaseBulkReturnForm = () => {
     const [products, setProducts] = useState([]);
 
     const [productSearch, setProductSearch] = useState('');
+    const [freeOpen, setFreeOpen] = useState(() => items.some((i) => Number(i.freeQty) > 0));
 
     const [isCompanyOpen, setIsCompanyOpen] = useState(false);
     const [isCategoryOpen, setIsCategoryOpen] = useState(false);
@@ -701,9 +702,9 @@ const PurchaseBulkReturnForm = () => {
                             </div>
                         ) : (
                             <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                                <table className="w-full min-w-[760px] table-fixed text-left border-collapse">
+                                <table className={`w-full table-fixed text-left border-collapse ${freeOpen ? 'min-w-[760px]' : 'min-w-[600px]'}`}>
                                     <colgroup>
-                                        {[10, 11, 15, 12, 15, 12, 11, 9, 5].map((w, i) => (
+                                        {(freeOpen ? [10, 11, 15, 12, 15, 12, 11, 9, 5] : [15, 15, 18, 15, 8, 13, 11, 5]).map((w, i) => (
                                             <col key={i} style={{ width: `${w}%` }} />
                                         ))}
                                     </colgroup>
@@ -713,8 +714,37 @@ const PurchaseBulkReturnForm = () => {
                                             <th className="py-2 px-1.5">Company</th>
                                             <th className="py-2 px-1.5 text-brand-700">Unit Qty</th>
                                             <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
-                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            {freeOpen ? (
+                                                <>
+                                                    <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">
+                                                        <div className="flex items-center justify-between gap-1">
+                                                            <span>Free Unit</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFreeOpen(false)}
+                                                                aria-label="Hide free columns"
+                                                                title="Hide Free"
+                                                                className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                                            >
+                                                                −
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                                </>
+                                            ) : (
+                                                <th className="py-2 px-1 text-center border-l border-slate-200">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setFreeOpen(true)}
+                                                        aria-label="Show free columns"
+                                                        title="Show Free"
+                                                        className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                                                    >
+                                                        + Free
+                                                    </button>
+                                                </th>
+                                            )}
                                             <th className="py-2 px-1.5">Ret Amt</th>
                                             <th className="py-2 px-1.5">Item Total</th>
                                             <th className="py-2 px-1"><span className="sr-only">Action</span></th>
@@ -758,28 +788,44 @@ const PurchaseBulkReturnForm = () => {
                                                     </td>
 
                                                     {/* Free */}
-                                                    <td colSpan={2} className="py-2 px-1.5 align-top border-l border-slate-200">
-                                                        <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
-                                                            <div className="space-y-1">
-                                                                <QtyField green label={item.unit || 'Pcs'} value={item.freeUnitQty} onChange={num('freeUnitQty')} />
-                                                                {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num('freeSubQty')} />}
+                                                    {freeOpen ? (
+                                                        <td colSpan={2} className="py-2 px-1.5 align-top border-l border-slate-200">
+                                                            <div className="grid grid-cols-[11fr_8fr] gap-1.5 items-start">
+                                                                <div className="space-y-1">
+                                                                    <QtyField green label={item.unit || 'Pcs'} value={item.freeUnitQty} onChange={num('freeUnitQty')} />
+                                                                    {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num('freeSubQty')} />}
+                                                                </div>
+                                                                <QtyField green label="Pcs" value={item.freePcsQty} onChange={num('freePcsQty')} />
                                                             </div>
-                                                            <QtyField green label="Pcs" value={item.freePcsQty} onChange={num('freePcsQty')} />
-                                                        </div>
-                                                        <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
-                                                            <p className="text-[11px] font-semibold text-emerald-700">
-                                                                Total: {item.freeQty} | Stock: {st ? st.free - b.mainFromFree : '...'}
-                                                                {b.freeFromMain > 0 && <span className="ml-1 text-amber-600">(Main theke: {b.freeFromMain})</span>}
-                                                            </p>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleToggleBorrow(item.uniqueId, 'borrowFree')}
-                                                                className={`h-5 px-2 rounded-full text-[10px] font-bold cursor-pointer ${item.borrowFree ? 'bg-amber-500 text-white' : 'bg-white border border-emerald-200 text-emerald-700'}`}
-                                                            >
-                                                                Main {item.borrowFree ? '✓' : '+'}
-                                                            </button>
-                                                        </div>
-                                                    </td>
+                                                            <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+                                                                <p className="text-[11px] font-semibold text-emerald-700">
+                                                                    Total: {item.freeQty} | Stock: {st ? st.free - b.mainFromFree : '...'}
+                                                                    {b.freeFromMain > 0 && <span className="ml-1 text-amber-600">(Main theke: {b.freeFromMain})</span>}
+                                                                </p>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleBorrow(item.uniqueId, 'borrowFree')}
+                                                                    className={`h-5 px-2 rounded-full text-[10px] font-bold cursor-pointer ${item.borrowFree ? 'bg-amber-500 text-white' : 'bg-white border border-emerald-200 text-emerald-700'}`}
+                                                                >
+                                                                    Main {item.borrowFree ? '✓' : '+'}
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    ) : (
+                                                        <td className={`${CELL_TXT} text-center border-l border-slate-200`}>
+                                                            {Number(item.freeQty) > 0 ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setFreeOpen(true)}
+                                                                    className="px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                                                                >
+                                                                    {item.freeQty}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-slate-300">—</span>
+                                                            )}
+                                                        </td>
+                                                    )}
 
                                                     <td className={CELL}>
                                                         <input

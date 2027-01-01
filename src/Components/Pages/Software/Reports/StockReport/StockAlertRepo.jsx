@@ -3,6 +3,8 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { FaFilter, FaRedo, FaSyncAlt, FaChevronDown, FaBell, FaListUl, FaUndoAlt, FaSortAmountDown, FaSortAmountUp } from 'react-icons/fa';
 import PrintButton, { WhatsAppButton } from '../Print/PrintButton';
 import { inputCls, labelCls, Pager, ComboBox } from '../../Product/ProductUi';
+import { calcStockRows } from '../../Inventory/Stock/StockProducts';
+import StockLoadError from '../../Inventory/Stock/StockLoadError';
 
 const API = 'http://localhost:5000';
 
@@ -180,6 +182,7 @@ const StockAlertRepo = () => {
     const [productMaster, setProductMaster] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [showFilters, setShowFilters] = useState(false);
@@ -196,6 +199,7 @@ const StockAlertRepo = () => {
             setLoading(true);
             const get = async (path) => {
                 const res = await fetch(`${API}${path}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error(path);
                 const data = await res.json().catch(() => []);
                 return Array.isArray(data) ? data : [];
             };
@@ -221,6 +225,7 @@ const StockAlertRepo = () => {
             setCompanies(cm);
         } catch (error) {
             console.error('Error fetching stock alert report:', error);
+            setLoadError(true);
         } finally {
             setLoading(false);
         }
@@ -230,90 +235,12 @@ const StockAlertRepo = () => {
         load();
     }, [load]);
 
-    // Batch wise available qty
-    const stockRows = useMemo(() => {
-        const purchaseMap = new Map(purchases.map((p) => [String(p._id), p]));
-        const buildMap = (list, signFn) => {
-            const m = new Map();
-            list.forEach((r) =>
-                (r.stockAllocations || []).forEach((a) => {
-                    const k = String(a.batchId);
-                    const cur = m.get(k) || { paid: 0, free: 0 };
-                    cur[a.pool === 'paid' ? 'paid' : 'free'] += signFn(a) * (Number(a.qty) || 0);
-                    m.set(k, cur);
-                })
-            );
-            return m;
-        };
-        const bulkMap = buildMap(bulkReturns, () => 1);
-        const sbMap = buildMap(salesBulkReturns, () => 1);
-        const dmgMap = buildMap(damages, () => 1);
-        const adjMap = buildMap(adjustments, (a) => (a.direction === 'out' ? 1 : -1));
-        const soldMap = new Map();
-        sales.forEach((s) =>
-            (s.stockAllocations || []).forEach((a) => {
-                const k = String(a.batchId);
-                const cur = soldMap.get(k) || { paid: 0, free: 0 };
-                const net = Math.max((Number(a.qty) || 0) - (Number(a.returned) || 0), 0);
-                const pool = a.pool || ((a.kind || 'main') === 'main' ? 'paid' : 'free');
-                cur[pool] += net;
-                soldMap.set(k, cur);
-            })
-        );
+    // Batch wise available qty (StockProducts er shared hisab)
+    const stockRows = useMemo(
+        () => calcStockRows({ batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments }),
+        [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]
+    );
 
-        return batches.map((b) => {
-            const purchase = purchaseMap.get(String(b.purchaseId));
-            let retPaid = 0;
-            let retFree = 0;
-            (purchase?.returnHistory || []).forEach((ret) => {
-                if (b.isFreeProduct) {
-                    (ret.freeItems || []).forEach((it) => {
-                        if (it.productId === b.productId) retFree += Number(it.returnTotalQty) || 0;
-                    });
-                } else {
-                    (ret.items || []).forEach((it) => {
-                        if (it.productId === b.productId) {
-                            retPaid += Number(it.returnTotalQty) || 0;
-                            retFree += Number(it.returnFreeTotalQty ?? it.returnFreeQty) || 0;
-                        }
-                    });
-                }
-            });
-            const bulk = bulkMap.get(String(b._id));
-            if (bulk) {
-                retPaid += bulk.paid;
-                retFree += bulk.free;
-            }
-            const origPaid = Number(b.paidQty) || 0;
-            const origFree = Number(b.freeQty) || 0;
-            const sold0 = soldMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const sb = sbMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const dm = dmgMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const ad = adjMap.get(String(b._id)) || { paid: 0, free: 0 };
-            const sold = {
-                paid: sold0.paid - sb.paid + dm.paid + ad.paid,
-                free: sold0.free - sb.free + dm.free + ad.free,
-            };
-            const curPaid = Math.max(origPaid - retPaid, 0);
-            const curFree = Math.max(origFree - retFree, 0);
-            let availPaid = 0;
-            let availFree = 0;
-            if (b.isFreeProduct) {
-                availFree = Math.max(curFree - (sold.paid + sold.free), 0);
-            } else {
-                availPaid = Math.max(curPaid - sold.paid, 0);
-                availFree = Math.max(curFree - sold.free, 0);
-            }
-            return {
-                ...b,
-                origPaidQty: origPaid,
-                origFreeQty: origFree,
-                availPaidQty: availPaid,
-                availFreeQty: availFree,
-                companyContact: (b.companyContact || purchase?.phone || purchase?.companyContact || '').toString().trim(),
-            };
-        });
-    }, [batches, purchases, sales, bulkReturns, salesBulkReturns, damages, adjustments]);
 
     // Product wise group
     const products = useMemo(() => {
@@ -491,6 +418,8 @@ const StockAlertRepo = () => {
     const grandFree = summaryRows.reduce((s, p) => s + p.free, 0);
     const grandQty = summaryRows.reduce((s, p) => s + p.total, 0);
     const grandValue = summaryRows.reduce((s, p) => s + p.value, 0);
+
+    if (loadError) return <StockLoadError />;
 
     return (
         <div className="min-h-screen p-2 sm:p-3 md:p-4">

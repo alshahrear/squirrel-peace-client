@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { getPurchaseItemCostPerPcs } from '../../Software/Inventory/Stock/StockBatch';
+import { calcStockRows } from '../Inventory/Stock/StockProducts';
+import StockLoadError from '../Inventory/Stock/StockLoadError';
 import useCan from '../../../../hooks/useCan';
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
 import { highlightField } from '../../../../hooks/fieldHighlight';
@@ -103,6 +105,7 @@ const PurchaseReturnDetails = () => {
     const isEditMode = !!editReturnId;
     const { canAdd: canAddReturn, canEdit: canEditReturn } = useCan('purchase_return');
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [selectedInvoice, setSelectedInvoice] = useState(null);
     const [notFound, setNotFound] = useState(false);
 
@@ -160,6 +163,15 @@ const PurchaseReturnDetails = () => {
     const [investments, setInvestments] = useState([]);
 
     const [submitting, setSubmitting] = useState(false);
+
+    // edit এর data পরে load হয়, তাই free পেলে তখন খুলবে
+    const hasFree = returnInputs.some(
+        (r) => Number(r?.rtFreeUnitQty) > 0 || Number(r?.rtFreeSubQty) > 0 || Number(r?.rtFreePcsQty) > 0
+    );
+    const [freeOpen, setFreeOpen] = useState(hasFree);
+    useEffect(() => {
+        if (hasFree) setFreeOpen(true);
+    }, [hasFree]);
     const [stockBatches, setStockBatches] = useState([]);
     const [salesList, setSalesList] = useState([]);
     const [bulkReturnList, setBulkReturnList] = useState([]);
@@ -289,35 +301,20 @@ const PurchaseReturnDetails = () => {
     // --------------------------------------------------
     // stock-purchase batch gulo anbe
     useEffect(() => {
-        fetch('http://localhost:5000/stock-purchase')
-            .then((res) => res.json())
-            .then((data) => setStockBatches(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching stock:', error));
-
-        fetch('http://localhost:5000/sales')
-            .then((res) => res.json())
-            .then((data) => setSalesList(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching sales:', error));
-
-        fetch('http://localhost:5000/purchase-bulk-return')
-            .then((res) => res.json())
-            .then((data) => setBulkReturnList(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching bulk returns:', error));
-
-        fetch('http://localhost:5000/sales-bulk-return')
-            .then((res) => res.json())
-            .then((data) => setSalesBulkList(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching sales bulk returns:', error));
-
-        fetch('http://localhost:5000/sales-damage')
-            .then((res) => res.json())
-            .then((data) => setDamageList(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching damages:', error));
-
-        fetch('http://localhost:5000/stock-adjustment')
-            .then((res) => res.json())
-            .then((data) => setAdjustmentList(Array.isArray(data) ? data : []))
-            .catch((error) => console.error('Error fetching adjustments:', error));
+                const get = async (url) => {
+            const res = await fetch(`http://localhost:5000/${url}`);
+            if (!res.ok) throw new Error(url);
+            const data = await res.json();
+            return Array.isArray(data) ? data : [];
+        };
+        Promise.all(['stock-purchase', 'sales', 'purchase-bulk-return', 'sales-bulk-return', 'sales-damage', 'stock-adjustment'].map(get))
+            .then((lists) =>
+                [setStockBatches, setSalesList, setBulkReturnList, setSalesBulkList, setDamageList, setAdjustmentList].forEach((set, i) => set(lists[i]))
+            )
+            .catch((error) => {
+                console.error('Error fetching stock:', error);
+                setLoadError(true);
+            });
     }, [id]);
 
     // Investment accounts (Payment section er jonno)
@@ -328,32 +325,7 @@ const PurchaseReturnDetails = () => {
             .catch((error) => console.error('Error fetching investments:', error));
     }, []);
 
-    // Ei purchase er ei product er stock a ekhon koto ache (sales e bikri howa bad diye)
-    // = batch.availableQty - onno return entry gulor qty (nijer edit entry bad)
-    const getStockAvail = (item, isFree = false) => {
-        const batch = stockBatches.find(
-            (b) =>
-                String(b.purchaseId) === String(id) &&
-                String(b.productId) === String(item.productId) &&
-                (b.isFreeProduct === true) === isFree
-        );
-        if (!batch) return Infinity;
-
-        let other = 0;
-        (selectedInvoice?.returnHistory || []).forEach((ret) => {
-            if (isEditMode && ret.returnId === editReturnId) return;
-            if (isFree) {
-                const f = ret.freeItems?.find((it) => it.productId === item.productId);
-                if (f) other += Number(f.returnTotalQty) || 0;
-            } else {
-                const f = ret.items?.find((it) => it.productId === item.productId);
-                if (f) other += (Number(f.returnTotalQty) || 0) + (Number(f.returnFreeTotalQty ?? f.returnFreeQty) || 0);
-            }
-        });
-        return Math.max((Number(batch.availableQty) || 0) - other, 0);
-    };
-
-    // Sales er por ei batch a Main ar Free alada alada koto available ache
+    // Sales er por ei batch a Main ar Free koto available (StockProducts er shared hisab)
     const getStockSplit = (item, isFree = false) => {
         const batch = stockBatches.find(
             (b) =>
@@ -363,79 +335,20 @@ const PurchaseReturnDetails = () => {
         );
         if (!batch) return { paid: Infinity, free: Infinity };
 
-        // Onno return entry gulor qty (nijer edit entry bad)
-        let otherPaid = 0;
-        let otherFree = 0;
-        (selectedInvoice?.returnHistory || []).forEach((ret) => {
-            if (isEditMode && ret.returnId === editReturnId) return;
-            if (isFree) {
-                const f = ret.freeItems?.find((it) => it.productId === item.productId);
-                if (f) otherFree += Number(f.returnTotalQty) || 0;
-            } else {
-                const f = ret.items?.find((it) => it.productId === item.productId);
-                if (f) {
-                    otherPaid += Number(f.returnTotalQty) || 0;
-                    otherFree += Number(f.returnFreeTotalQty ?? f.returnFreeQty) || 0;
-                }
-            }
+        // Edit mode e nijer return entry bad
+        const returnHistory = (selectedInvoice?.returnHistory || []).filter(
+            (ret) => !(isEditMode && ret.returnId === editReturnId)
+        );
+        const [row] = calcStockRows({
+            batches: [batch],
+            purchases: [{ ...selectedInvoice, _id: batch.purchaseId, returnHistory }],
+            sales: salesList,
+            bulkReturns: bulkReturnList,
+            salesBulkReturns: salesBulkList,
+            damages: damageList,
+            adjustments: adjustmentList,
         });
-
-        // Sales theke ei batch er Main / Free / Others sold (customer return bad diye)
-        const sold = { paid: 0, free: 0 };
-        salesList.forEach((s) =>
-            (s.stockAllocations || []).forEach((a) => {
-                if (String(a.batchId) !== String(batch._id)) return;
-                const net = Math.max((Number(a.qty) || 0) - (Number(a.returned) || 0), 0);
-                const pool = a.pool || ((a.kind || 'main') === 'main' ? 'paid' : 'free');
-                sold[pool] += net;
-            })
-        );
-
-        // Sales bulk return (customer return) => stock plus
-        salesBulkList.forEach((r) =>
-            (r.stockAllocations || []).forEach((a) => {
-                if (String(a.batchId) !== String(batch._id)) return;
-                sold[a.pool === 'paid' ? 'paid' : 'free'] -= Number(a.qty) || 0;
-            })
-        );
-
-        // Damage => stock minus
-        damageList.forEach((d) =>
-            (d.stockAllocations || []).forEach((a) => {
-                if (String(a.batchId) !== String(batch._id)) return;
-                sold[a.pool === 'paid' ? 'paid' : 'free'] += Number(a.qty) || 0;
-            })
-        );
-
-        // Adjustment (In = plus, Out = minus)
-        adjustmentList.forEach((r) =>
-            (r.stockAllocations || []).forEach((a) => {
-                if (String(a.batchId) !== String(batch._id)) return;
-                sold[a.pool === 'paid' ? 'paid' : 'free'] += (a.direction === 'out' ? 1 : -1) * (Number(a.qty) || 0);
-            })
-        );
-
-        // Bulk return theke ei batch er koto qty gese
-        bulkReturnList.forEach((r) =>
-            (r.stockAllocations || []).forEach((a) => {
-                if (String(a.batchId) !== String(batch._id)) return;
-                const q = Number(a.qty) || 0;
-                if (a.pool === 'paid') otherPaid += q;
-                else otherFree += q;
-            })
-        );
-
-        const curPaid = Math.max((Number(batch.paidQty) || 0) - otherPaid, 0);
-        const curFree = Math.max((Number(batch.freeQty) || 0) - otherFree, 0);
-
-        if (isFree) {
-            return { paid: 0, free: Math.max(curFree - (sold.paid + sold.free), 0) };
-        }
-        // pool onujayi hisab, tai alada overflow hisab lagbe na
-        return {
-            paid: Math.max(curPaid - sold.paid, 0),
-            free: Math.max(curFree - sold.free, 0),
-        };
+        return { paid: row.availPaidQty, free: row.availFreeQty };
     };
 
     const getPcsPerSub = (item) => (item.parentMode === true ? Number(item.pcsPerSub) || 0 : 0);
@@ -1017,6 +930,8 @@ const PurchaseReturnDetails = () => {
         }
     };
 
+    if (loadError) return <StockLoadError />;
+
     if (loading) {
         return (
             <div className="min-h-screen p-3 sm:p-5 md:p-8">
@@ -1079,9 +994,9 @@ const PurchaseReturnDetails = () => {
                 <div className="bg-white rounded-xl border border-slate-200 p-2 sm:p-3 md:p-4">
                     {/* Product Table */}
                     <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                        <table className="w-full min-w-[880px] table-fixed text-left border-collapse">
+                        <table className={`w-full table-fixed text-left border-collapse ${freeOpen ? 'min-w-[880px]' : 'min-w-[700px]'}`}>
                             <colgroup>
-                                {[14, 12, 16, 11, 16, 11, 10, 10].map((w, i) => (
+                                {(freeOpen ? [14, 12, 16, 11, 16, 11, 10, 10] : [18, 15, 19, 14, 8, 12, 14]).map((w, i) => (
                                     <col key={i} style={{ width: `${w}%` }} />
                                 ))}
                             </colgroup>
@@ -1091,8 +1006,37 @@ const PurchaseReturnDetails = () => {
                                     <th className="py-2 px-1.5">Company</th>
                                     <th className="py-2 px-1.5 text-brand-700">RT Unit</th>
                                     <th className="py-2 px-1.5 text-brand-700">RT PCS</th>
-                                    <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                    <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                    {freeOpen ? (
+                                        <>
+                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <span>Free Unit</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setFreeOpen(false)}
+                                                        aria-label="Hide free columns"
+                                                        title="Hide Free"
+                                                        className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                                    >
+                                                        −
+                                                    </button>
+                                                </div>
+                                            </th>
+                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                        </>
+                                    ) : (
+                                        <th className="py-2 px-1 text-center border-l border-slate-200">
+                                            <button
+                                                type="button"
+                                                onClick={() => setFreeOpen(true)}
+                                                aria-label="Show free columns"
+                                                title="Show Free"
+                                                className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                                            >
+                                                + Free
+                                            </button>
+                                        </th>
+                                    )}
                                     <th className="py-2 px-1.5 text-amber-700 border-l border-slate-200">Price (PCS)</th>
                                     <th className="py-2 px-1.5">Return Amount</th>
                                 </tr>
@@ -1132,20 +1076,36 @@ const PurchaseReturnDetails = () => {
                                             </td>
 
                                             {/* Free RT */}
-                                            <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
-                                                <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
-                                                    <div className="space-y-1">
-                                                        <QtyField green label={unitLabel} value={v(ri.rtFreeUnitQty)} disabled={freePcsPerUnit <= 0 || freeRemainingQty <= 0} onChange={(val) => handleRtFreeUnitQtyChange(index, val, item)} />
-                                                        {item.parentMode && (
-                                                            <QtyField green sub label={item.subUnit || 'Sub'} value={v(ri.rtFreeSubQty)} disabled={freeRemainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleRtFreeSubQtyChange(index, val, item)} />
-                                                        )}
+                                            {freeOpen ? (
+                                                <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
+                                                    <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                        <div className="space-y-1">
+                                                            <QtyField green label={unitLabel} value={v(ri.rtFreeUnitQty)} disabled={freePcsPerUnit <= 0 || freeRemainingQty <= 0} onChange={(val) => handleRtFreeUnitQtyChange(index, val, item)} />
+                                                            {item.parentMode && (
+                                                                <QtyField green sub label={item.subUnit || 'Sub'} value={v(ri.rtFreeSubQty)} disabled={freeRemainingQty <= 0 || getPcsPerSub(item) <= 0} onChange={(val) => handleRtFreeSubQtyChange(index, val, item)} />
+                                                            )}
+                                                        </div>
+                                                        <QtyField green label="Pcs" value={v(ri.rtFreePcsQty)} disabled={freeRemainingQty <= 0} onChange={(val) => handleRtFreePcsQtyChange(index, val, item)} />
                                                     </div>
-                                                    <QtyField green label="Pcs" value={v(ri.rtFreePcsQty)} disabled={freeRemainingQty <= 0} onChange={(val) => handleRtFreePcsQtyChange(index, val, item)} />
-                                                </div>
-                                                <p className="mt-1 text-[11px] font-semibold text-emerald-700">
-                                                    Total: {totalRtFreeQty} | Remaining: {freeRemainingQty}
-                                                </p>
-                                            </td>
+                                                    <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                                                        Total: {totalRtFreeQty} | Remaining: {freeRemainingQty}
+                                                    </p>
+                                                </td>
+                                            ) : (
+                                                <td className={`${CELL_TXT} text-center border-l border-slate-200`}>
+                                                    {totalRtFreeQty > 0 ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFreeOpen(true)}
+                                                            className="px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                                                        >
+                                                            {totalRtFreeQty}
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-slate-300">—</span>
+                                                    )}
+                                                </td>
+                                            )}
 
                                             {/* Price */}
                                             <td className={`${CELL} border-l border-slate-200`}>

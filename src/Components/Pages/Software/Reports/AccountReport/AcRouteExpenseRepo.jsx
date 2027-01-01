@@ -5,7 +5,6 @@ import { FiDollarSign, FiSmartphone, FiCreditCard, FiHash, FiMapPin, FiEye } fro
 import Swal from 'sweetalert2';
 import { inputCls, labelCls, Pager, DateInput, ComboBox } from '../../../Software/Product/ProductUi';
 
-const POLL_INTERVAL = 5000;
 const API = 'http://localhost:5000';
 
 const fmt = (v) => Number(v || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 });
@@ -266,8 +265,6 @@ const AcRouteExpenseRepo = () => {
 
     useEffect(() => {
         fetchData();
-        const id = setInterval(fetchData, POLL_INTERVAL);
-        return () => clearInterval(id);
     }, [fetchData]);
 
     // ---------- Build rows ----------

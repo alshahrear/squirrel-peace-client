@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FaPlus, FaChevronDown, FaFilter, FaRedo, FaClock, FaEye, FaEdit, FaTrash } from 'react-icons/fa';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
 import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
@@ -220,7 +221,9 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 };
 
 const SalesBulkReturn = () => {
-    const [returns, setReturns] = useState([]);
+    const [allReturns, setReturns] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const returns = allReturns.filter((r) => !isHidden(r._id));
     const [customers, setCustomers] = useState([]);
     const [sales, setSales] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -416,55 +419,35 @@ const SalesBulkReturn = () => {
 
     const handleDelete = async (id) => {
         if (!can.canDelete) return denyMsg('Delete');
-        const target = returns.find((r) => r._id === id);
-        if (target?.fromSales) {
-            const confirm = await Swal.fire({
-                title: 'Are you sure?',
-                text: 'Ei invoice er Bulk Return Product gulo remove hobe. Main/Others Free product thik thakbe.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#4a58e6',
-                cancelButtonColor: '#e11d48',
-                confirmButtonText: 'Yes, delete it!',
-            });
-            if (!confirm.isConfirmed) return;
-            try {
-                // order ঠিক করা + bulk delete: backend একসাথে (transaction) করে
-                const delRes = await fetch(`http://localhost:5000/sales-bulk-return/${id}`, { method: 'DELETE' });
-                if (!delRes.ok) throw new Error('Delete failed');
-                showToast('Bulk return deleted successfully!', 'success');
-                setReturns((prev) => prev.filter((i) => i._id !== id));
-                setSelectedIds((prev) => prev.filter((x) => x !== id));
-            } catch (error) {
-                console.error(error);
-                showToast('Failed to delete bulk return!', 'error');
-            }
-            return;
-        }
-        Swal.fire({
+        const target = allReturns.find((r) => r._id === id);
+
+        const result = await Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: target?.fromSales
+                ? 'Ei invoice er Bulk Return Product gulo remove hobe. Main/Others Free product thik thakbe.'
+                : 'This bulk return will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#4a58e6',
             cancelButtonColor: '#e11d48',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/sales-bulk-return/${id}`, { method: 'DELETE' });
-                    if (response.ok) {
-                        showToast('Bulk return deleted successfully!', 'success');
-                        setReturns((prev) => prev.filter((i) => i._id !== id));
-                        setSelectedIds((prev) => prev.filter((x) => x !== id));
-                    } else {
-                        showToast('Failed to delete bulk return!', 'error');
-                    }
-                } catch (error) {
-                    console.error(error);
-                    showToast('Server error while deleting!', 'error');
+        });
+        if (!result.isConfirmed) return;
+
+        setSelectedIds((prev) => prev.filter((x) => x !== id));
+        deleteWithUndo({
+            id,
+            name: target?.invoiceNo ? `#${target.invoiceNo}` : 'Bulk Return',
+            request: async () => {
+                // fromSales হলে order ঠিক করার কাজটা backend একসাথে করে
+                const res = await fetch(`http://localhost:5000/sales-bulk-return/${id}`, { method: 'DELETE' });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw { response: { data } };
                 }
-            }
+            },
+            onSuccess: () => setReturns((prev) => prev.filter((i) => i._id !== id)),
+            errorMessage: 'Failed to delete bulk return!',
         });
     };
 

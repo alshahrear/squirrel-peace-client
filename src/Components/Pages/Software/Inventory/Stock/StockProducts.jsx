@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaChevronDown, FaBell, FaBoxes } from 'react-icons/fa';
 import { ComboBox, PopStyle } from '../../Product/ProductUi';
+import StockLoadError from './StockLoadError';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -383,6 +384,7 @@ const StockProducts = () => {
     const [damages, setDamages] = useState([]);
     const [adjustments, setAdjustments] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [filters, setFilters] = useState({ product: '', company: '', companyContact: '' });
     const [hideEmpty, setHideEmpty] = useState(false);
     const [qtyType, setQtyType] = useState('all');
@@ -518,35 +520,19 @@ const StockProducts = () => {
     useEffect(() => {
         const fetchAll = async () => {
             try {
-                const res = await fetch('http://localhost:5000/stock-purchase');
-                const data = await res.json();
-                setBatches(Array.isArray(data) ? data : []);
+                                const lists = await Promise.all(
+                    ['stock-purchase', 'purchase', 'sales', 'purchase-bulk-return', 'sales-bulk-return', 'sales-damage', 'stock-adjustment'].map(async (url) => {
+                        const res = await fetch(`http://localhost:5000/${url}`);
+                        if (!res.ok) throw new Error(url);
+                        const data = await res.json();
+                        return Array.isArray(data) ? data : [];
+                    })
+                );
+                [setBatches, setPurchases, setSales, setBulkReturns, setSalesBulkReturns, setDamages, setAdjustments].forEach((set, i) => set(lists[i]));
 
-                const purchaseRes = await fetch('http://localhost:5000/purchase');
-                const purchaseData = await purchaseRes.json();
-                setPurchases(Array.isArray(purchaseData) ? purchaseData : []);
-
-                const salesRes = await fetch('http://localhost:5000/sales');
-                const salesData = await salesRes.json();
-                setSales(Array.isArray(salesData) ? salesData : []);
-
-                const bulkRes = await fetch('http://localhost:5000/purchase-bulk-return');
-                const bulkData = await bulkRes.json();
-                setBulkReturns(Array.isArray(bulkData) ? bulkData : []);
-
-                const sbRes = await fetch('http://localhost:5000/sales-bulk-return');
-                const sbData = await sbRes.json();
-                setSalesBulkReturns(Array.isArray(sbData) ? sbData : []);
-
-                const dmgRes = await fetch('http://localhost:5000/sales-damage');
-                const dmgData = await dmgRes.json();
-                setDamages(Array.isArray(dmgData) ? dmgData : []);
-
-                const adjRes = await fetch('http://localhost:5000/stock-adjustment');
-                const adjData = await adjRes.json();
-                setAdjustments(Array.isArray(adjData) ? adjData : []);
             } catch (error) {
                 console.error('Error fetching stock products:', error);
+                setLoadError(true);
             } finally {
                 setLoading(false);
             }
@@ -882,6 +868,8 @@ const StockProducts = () => {
 
     const [showFilters, setShowFilters] = useState(false);
     const activeCount = [filters.product, filters.company, qtyType !== 'all', hideEmpty].filter(Boolean).length;
+
+    if (loadError) return <StockLoadError />;
 
     const HistQtyCell = ({ e }) => {
         const plus = HISTORY_STYLE[e.type].sign === '+';

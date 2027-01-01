@@ -23,7 +23,7 @@ const parseToLocalDate = (dateStr) => {
     return isNaN(parsed) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 };
 
-const EMPTY_FILTERS = { startDate: '', endDate: '', type: '', party: '', product: '', invoice: '' };
+const EMPTY_FILTERS = { startDate: '', endDate: '', type: '', party: '', partyPhone: '', product: '', productCompany: '', productPhone: '', invoice: '' };
 const keyOf = (it) =>
     `${(it.productName || '').toString().trim().toLowerCase()}|${(it.company || '').toString().trim().toLowerCase()}|${(it.companyContact || '').toString().trim().toLowerCase()}`;
 
@@ -202,10 +202,15 @@ const DamageStockSingleInvoice = () => {
             .then((d) => setCustomers(Array.isArray(d) ? d : []))
             .catch(() => { });
     }, []);
-    const getCompanyPhone = (name) =>
-        companies.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
-    const getCustomerPhone = (name) =>
-        customers.find((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase())?.contactNumber || '';
+    const phoneByName = (list, name) => {
+        const m = list.filter((c) => (c.businessName || '').trim().toLowerCase() === (name || '').trim().toLowerCase());
+        return m.length === 1 ? m[0].contactNumber || '' : '';
+    };
+    const getCompanyPhone = (name) => phoneByName(companies, name);
+    const getCustomerPhone = (inv) =>
+        inv.phone ||
+        customers.find((c) => String(c._id) === String(inv.customerId))?.contactNumber ||
+        phoneByName(customers, inv.customer);
     const [loading, setLoading] = useState(true);
 
     const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -224,7 +229,7 @@ const DamageStockSingleInvoice = () => {
         setHideEmpty(false);
         setCurrentPage(1);
     };
-    const activeCount = Object.values(filters).filter(Boolean).length;
+    const activeCount = Object.entries(filters).filter(([k, v]) => v && !['partyPhone', 'productCompany', 'productPhone'].includes(k)).length;
     const [hideEmpty, setHideEmpty] = useState(false);
     const [openOrders, setOpenOrders] = useState({});
     const [currentPage, setCurrentPage] = useState(1);
@@ -280,6 +285,8 @@ const DamageStockSingleInvoice = () => {
                     kind: 'sales',
                     invoiceNo: s.invoiceNo || s.orderNo,
                     customer: s.customer || 'N/A',
+                    customerId: s.customerId || '',
+                    phone: s.phone || '',
                     date: s.deliveryDate || s.orderDate || '',
                     ts: Date.parse(s.damageAt || s.createdAt) || 0,
                     items: s.damageItems || [],
@@ -291,6 +298,8 @@ const DamageStockSingleInvoice = () => {
                 kind: d.customerId ? 'customer' : 'stock',
                 invoiceNo: d.invoiceNo,
                 customer: d.customer || 'Stock',
+                customerId: d.customerId || '',
+                phone: d.phone || '',
                 date: d.damageDate || '',
                 ts: Date.parse(d.createdAt) || 0,
                 items: d.items || [],
@@ -488,18 +497,22 @@ const DamageStockSingleInvoice = () => {
                 if (filters.type === 'customer') {
                     if (inv.kind === 'stock') return false;
                     if (filters.party && !low(inv.customer).includes(low(filters.party).trim())) return false;
+                    if (filters.partyPhone) {
+                        const ph = getCustomerPhone(inv);
+                        if (ph && ph !== filters.partyPhone) return false;
+                    }
                 }
                 if (filters.type === 'company' && filters.party) {
-                    if (!inv.lines.some((l) => low(l.company).includes(low(filters.party).trim()))) return false;
+                    if (!inv.lines.some((l) => low(l.company).includes(low(filters.party).trim()) && (!filters.partyPhone || !l.companyContact || l.companyContact === filters.partyPhone))) return false;
                 }
-                if (filters.product && !inv.lines.some((l) => low(l.productName).includes(low(filters.product).trim()))) return false;
+                if (filters.product && !inv.lines.some((l) => low(l.productName).includes(low(filters.product).trim()) && (!filters.productCompany || low(l.company).trim() === filters.productCompany) && (!filters.productPhone || !l.companyContact || l.companyContact === filters.productPhone))) return false;
                 if (filters.invoice && !low(inv.invoiceNo).includes(low(filters.invoice).trim())) return false;
                 return true;
             })
             .slice()
             .reverse();
         // eslint-disable-next-line
-    }, [invoices, filters, hideEmpty, productList]);
+    }, [invoices, filters, hideEmpty, productList, customers]);
 
     const partyOptions = useMemo(() => {
         const low = (v) => (v || '').toString().toLowerCase();
@@ -514,6 +527,7 @@ const DamageStockSingleInvoice = () => {
                 title: c.businessName,
                 sub: c.contactNumber ? `📞 ${c.contactNumber}` : '',
                 value: c.businessName,
+                phone: c.contactNumber || '',
             }));
     }, [companies, customers, filters.type, filters.party]);
 
@@ -531,6 +545,7 @@ const DamageStockSingleInvoice = () => {
                     sub: `🏢 ${p.company || 'N/A'}${phone ? ` | 📞 ${phone}` : ''}`,
                     value: name,
                     company: low(p.company),
+                    phone: phone || '',
                 };
             })
             .filter((o) => o.title);
@@ -781,7 +796,7 @@ const DamageStockSingleInvoice = () => {
                                     { value: 'stock', label: 'Stock' },
                                 ]}
                                 onChange={(v) => {
-                                    setFilters((prev) => ({ ...prev, type: v, party: '' }));
+                                    setFilters((prev) => ({ ...prev, type: v, party: '', partyPhone: '' }));
                                     setCurrentPage(1);
                                 }}
                                 placeholder="All"
@@ -795,9 +810,9 @@ const DamageStockSingleInvoice = () => {
                                     value={filters.party}
                                     placeholder={filters.type === 'company' ? 'Search company...' : 'Search customer...'}
                                     options={partyOptions}
-                                    onType={(v) => setFilter('party', v)}
-                                    onPick={(o) => setFilter('party', o.value)}
-                                    onClear={() => setFilter('party', '')}
+                                    onType={(v) => { setFilters((p) => ({ ...p, party: v, partyPhone: '' })); setCurrentPage(1); }}
+                                    onPick={(o) => { setFilters((p) => ({ ...p, party: o.value, partyPhone: o.phone })); setCurrentPage(1); }}
+                                    onClear={() => { setFilters((p) => ({ ...p, party: '', partyPhone: '' })); setCurrentPage(1); }}
                                     emptyText={filters.type === 'company' ? 'No company found' : 'No customer found'}
                                 />
                             </div>
@@ -808,9 +823,9 @@ const DamageStockSingleInvoice = () => {
                                 value={filters.product}
                                 placeholder="Search product..."
                                 options={productOptions}
-                                onType={(v) => setFilter('product', v)}
-                                onPick={(o) => setFilter('product', o.value)}
-                                onClear={() => setFilter('product', '')}
+                                onType={(v) => { setFilters((p) => ({ ...p, product: v, productCompany: '', productPhone: '' })); setCurrentPage(1); }}
+                                onPick={(o) => { setFilters((p) => ({ ...p, product: o.value, productCompany: o.company.trim(), productPhone: o.phone })); setCurrentPage(1); }}
+                                onClear={() => { setFilters((p) => ({ ...p, product: '', productCompany: '', productPhone: '' })); setCurrentPage(1); }}
                                 emptyText="No product found"
                             />
                         </div>
@@ -1019,8 +1034,8 @@ const DamageStockSingleInvoice = () => {
                                                 <td className="py-3 px-3 border-l-4 border-brand-500 whitespace-nowrap text-[11px] text-slate-500 font-medium">Damage: {inv.date || 'N/A'}</td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
                                                     <div className="text-sm font-bold text-slate-800">{inv.customer}</div>
-                                                    {inv.kind !== 'stock' && getCustomerPhone(inv.customer) && (
-                                                        <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {getCustomerPhone(inv.customer)}</div>
+                                                    {inv.kind !== 'stock' && getCustomerPhone(inv) && (
+                                                        <div className="text-[11px] font-medium text-slate-400 mt-0.5">📞 {getCustomerPhone(inv)}</div>
                                                     )}
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">

@@ -227,6 +227,7 @@ const DamageReturnAdd = () => {
     const updateForm = (fields) => setFormData((p) => ({ ...p, ...fields }));
 
     const [isSaving, setIsSaving] = useState(false);
+    const [freeOpen, setFreeOpen] = useState(() => items.some((i) => Number(i.freeQty) > 0));
 
     const showToast = (message, isError = false) => (isError ? toast.error(message) : toast.success(message));
 
@@ -279,7 +280,8 @@ const DamageReturnAdd = () => {
                                 l.lots.push({ qty: num(c.qty), cost: num(c.cost), label: inv.label || c.invoiceNo, time: inv.ts })
                             );
                         } else if (q > 0) {
-                            l.lots.push({ qty: q, cost: null, label: inv.label || '', time: inv.ts });
+                            const cost = it.itemCostTotal != null ? num(it.itemCostTotal) / q : null;
+                            l.lots.push({ qty: q, cost, label: inv.label || '', time: inv.ts });
                         }
                         if (!groups.has(key)) {
                             groups.set(key, {
@@ -534,7 +536,8 @@ const DamageReturnAdd = () => {
         const lots = stockList?.find((d) => d.key === key)?.lots || [];
         const master = products.find((p) => damageKey(p.productName, p.company, p.companyContact) === key);
         const fallback = Number(master?.purchasePrice) || 0;
-        let remaining = Math.max((Number(item.totalQty) || 0) - calcBorrow(item).mainFromFree, 0);
+        const { mainFromFree, freeFromMain } = calcBorrow(item);
+        let remaining = Math.max((Number(item.totalQty) || 0) - mainFromFree + freeFromMain, 0);
         const lines = [];
         lots.forEach((l) => {
             if (remaining <= 0) return;
@@ -544,6 +547,10 @@ const DamageReturnAdd = () => {
             lines.push({ invoiceNo: l.label, qty: take, cost: roundTo2(cost), amount: roundTo2(take * cost), est: l.cost == null });
             remaining -= take;
         });
+        const fromFree = calcBorrow(item).mainFromFree;
+        if (fromFree > 0) {
+            lines.push({ invoiceNo: 'Free', qty: fromFree, cost: 0, amount: 0, est: false });
+        }
         return lines;
     };
 
@@ -807,9 +814,9 @@ const DamageReturnAdd = () => {
                             </div>
                         ) : (
                             <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                                <table className="w-full min-w-[880px] table-fixed text-left border-collapse">
+                                <table className={`w-full table-fixed text-left border-collapse ${freeOpen ? 'min-w-[880px]' : 'min-w-[700px]'}`}>
                                     <colgroup>
-                                        {[13, 11, 15, 11, 15, 11, 10, 10, 4].map((w, i) => (
+                                        {(freeOpen ? [13, 11, 15, 11, 15, 11, 10, 10, 4] : [17, 15, 19, 15, 8, 12, 10, 4]).map((w, i) => (
                                             <col key={i} style={{ width: `${w}%` }} />
                                         ))}
                                     </colgroup>
@@ -819,8 +826,37 @@ const DamageReturnAdd = () => {
                                             <th className="py-2 px-1.5">Company</th>
                                             <th className="py-2 px-1.5 text-brand-700">Unit Qty</th>
                                             <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
-                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            {freeOpen ? (
+                                                <>
+                                                    <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">
+                                                        <div className="flex items-center justify-between gap-1">
+                                                            <span>Free Unit</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFreeOpen(false)}
+                                                                aria-label="Hide free columns"
+                                                                title="Hide Free"
+                                                                className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                                            >
+                                                                −
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                                </>
+                                            ) : (
+                                                <th className="py-2 px-1 text-center border-l border-slate-200">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setFreeOpen(true)}
+                                                        aria-label="Show free columns"
+                                                        title="Show Free"
+                                                        className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                                                    >
+                                                        + Free
+                                                    </button>
+                                                </th>
+                                            )}
                                             <th className="py-2 px-1.5 text-amber-700 border-l border-slate-200">Buy (PCS)</th>
                                             <th className="py-2 px-1.5">Item Total</th>
                                             <th className="py-2 px-1"><span className="sr-only">Action</span></th>
@@ -860,22 +896,38 @@ const DamageReturnAdd = () => {
                                                     </td>
 
                                                     {/* Free */}
-                                                    <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
-                                                        <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
-                                                            <div className="space-y-1">
-                                                                <QtyField green label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
-                                                                {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
+                                                    {freeOpen ? (
+                                                        <td colSpan={2} className={`${CELL} border-l border-slate-200`}>
+                                                            <div className="grid grid-cols-[6fr_5fr] gap-1 xl:gap-1.5 items-start">
+                                                                <div className="space-y-1">
+                                                                    <QtyField green label={unitLabel} value={item.freeUnitQty} onChange={num(id, 'freeUnitQty')} />
+                                                                    {item.parentMode && <QtyField green sub label={item.subUnit || 'Sub'} value={item.freeSubQty ?? ''} onChange={num(id, 'freeSubQty')} />}
+                                                                </div>
+                                                                <QtyField green label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
                                                             </div>
-                                                            <QtyField green label="Pcs" value={item.freePcsQty} onChange={num(id, 'freePcsQty')} />
-                                                        </div>
-                                                        <div className="mt-1 flex items-center justify-between gap-1">
-                                                            <p className="text-[11px] font-semibold text-emerald-700">
-                                                                Total: {item.freeQty} | Stock: {st ? st.free - borrow.mainFromFree : '...'}
-                                                                {borrow.freeFromMain > 0 && <span className="block text-amber-600">Main theke: {borrow.freeFromMain}</span>}
-                                                            </p>
-                                                            {borrowBtn(item.borrowFree, () => handleToggleBorrow(id, 'borrowFree'), 'Main', 'border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white')}
-                                                        </div>
-                                                    </td>
+                                                            <div className="mt-1 flex items-center justify-between gap-1">
+                                                                <p className="text-[11px] font-semibold text-emerald-700">
+                                                                    Total: {item.freeQty} | Stock: {st ? st.free - borrow.mainFromFree : '...'}
+                                                                    {borrow.freeFromMain > 0 && <span className="block text-amber-600">Main theke: {borrow.freeFromMain}</span>}
+                                                                </p>
+                                                                {borrowBtn(item.borrowFree, () => handleToggleBorrow(id, 'borrowFree'), 'Main', 'border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white')}
+                                                            </div>
+                                                        </td>
+                                                    ) : (
+                                                        <td className={`${CELL_TXT} text-center border-l border-slate-200`}>
+                                                            {Number(item.freeQty) > 0 ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setFreeOpen(true)}
+                                                                    className="px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                                                                >
+                                                                    {item.freeQty}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-slate-300">—</span>
+                                                            )}
+                                                        </td>
+                                                    )}
 
                                                     {/* Buy price */}
                                                     <td className={`${CELL} border-l border-slate-200`}>

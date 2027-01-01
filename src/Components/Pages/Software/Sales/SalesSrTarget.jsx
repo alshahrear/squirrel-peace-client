@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { FaStickyNote, FaTimes, FaPlus, FaMinus, FaFilter, FaRedo, FaClock, FaEdit, FaTrash } from 'react-icons/fa';
 import SalesSrTargetForm, { MonthField, displayMonthYear } from './SalesSrTargetForm';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
 import { labelCls, Pill, Pager, ListSkeleton, Empty } from '../Purchase/PurchaseUi';
 
@@ -93,7 +94,9 @@ const Progress = ({ percent, done }) => (
 
 const SalesSrTarget = () => {
     const can = useCan('sales_sr_target');
-    const [targets, setTargets] = useState([]);
+    const [allTargets, setTargets] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const targets = allTargets.filter((t) => !isHidden(t._id));
     const [sales, setSales] = useState([]);
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -162,27 +165,33 @@ const SalesSrTarget = () => {
         if (!can.canDelete) return showToast('আপনার Delete করার অনুমতি নেই!', 'error');
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This target will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const res = await fetch(`http://localhost:5000/sales-sr-target/${id}`, { method: 'DELETE' });
-                    if (res.ok) {
-                        showToast('Target deleted successfully!', 'success');
-                        setTargets((prev) => prev.filter((t) => t._id !== id));
-                    } else {
-                        showToast('Failed to delete target!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting target:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            const target = allTargets.find((t) => t._id === id);
+            // যেটা edit হচ্ছে সেটাই delete করলে form বন্ধ হবে
+            if (editingTarget?._id === id) {
+                setEditingTarget(null);
+                setIsFormOpen(false);
             }
+            deleteWithUndo({
+                id,
+                name: target?.sr ? `${target.sr} Target` : 'Target',
+                request: async () => {
+                    const res = await fetch(`http://localhost:5000/sales-sr-target/${id}`, { method: 'DELETE' });
+                    if (!res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                onSuccess: () => setTargets((prev) => prev.filter((t) => t._id !== id)),
+                errorMessage: 'Failed to delete target!',
+            });
         });
     };
 
@@ -310,7 +319,7 @@ const SalesSrTarget = () => {
                     <div ref={formSectionRef} className="scroll-mt-4 relative z-20">
                         <SalesSrTargetForm
                             key={editingTarget?._id || 'new'}
-                            targets={targets}
+                            targets={allTargets}
                             srList={srList}
                             fetchTargets={fetchTargets}
                             setShowForm={setIsFormOpen}

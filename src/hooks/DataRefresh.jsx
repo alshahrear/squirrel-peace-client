@@ -5,7 +5,7 @@ import { API_BASE, LOCAL_API } from '../config/api';
 import toast from 'react-hot-toast';
 
 // হিসাবের data (GET) আনা ব্যর্থ হলে সতর্কবার্তা
-const DATA_PATH = /^\/(income|expense|routeExpense|transfer|investment|adjustment|sales|purchase|sales-due-payment|purchase-due-payment|sales-bulk-return|purchase-bulk-return|sales-damage|damage-return|stock-purchase|stock-adjustment|adjustment-stock|bulk-return-stock|sales-sr-target|sr-dashboard|product|company|customer|category|unit|route|user|userRole)(\/|\?|$)/;
+const DATA_PATH = /^\/(income|expense|routeExpense|transfer|investment|adjustment|sales|purchase|sales-due-payment|purchase-due-payment|sales-bulk-return|purchase-bulk-return|sales-damage|damage-return|stock-purchase|stock-adjustment|adjustment-stock|bulk-return-stock|dashboard-data|sales-sr-target|sr-dashboard|product|company|customer|category|unit|route|user|userRole)(\/|\?|$)/;
 const warnLoad = (status) => {
     if (status === 401) return; // login শেষ হলে আলাদাভাবে logout হয়
     toast.error(

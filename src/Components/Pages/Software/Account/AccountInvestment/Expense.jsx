@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import ExpenseForm from './ExpenseForm';
@@ -129,8 +130,10 @@ const ACCOUNT_TYPE_OPTIONS = [
 ];
 
 const Expense = () => {
-    const [expenses, setExpenses] = useState([]);
+    const [allExpenses, setExpenses] = useState([]);
     const { canAdd, canEdit, canDelete } = useCan('account_expense');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const expenses = allExpenses.filter((e) => !isHidden(e._id));
     const [loading, setLoading] = useState(true);
 
     // Pagination State
@@ -196,38 +199,39 @@ const Expense = () => {
     };
 
     // Delete Handler
-    const handleDelete = async (id) => {
+    const handleDelete = (id) => {
         if (!canDelete) {
             showToast('আপনার Delete করার অনুমতি নেই!', 'error');
             return;
         }
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This expense will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
             customClass: { popup: 'rounded-2xl' },
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/expense/${id}`, {
-                        method: 'DELETE',
-                    });
-
-                    if (response.ok) {
-                        showToast('Expense deleted successfully!', 'success');
-                        setExpenses((prev) => prev.filter((expense) => expense._id !== id));
-                    } else {
-                        showToast('Failed to delete expense!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting expense:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingExpenseId === id) {
+                setEditingExpenseId(null);
+                setShowForm(false);
             }
+            const item = allExpenses.find((e) => e._id === id);
+            deleteWithUndo({
+                id,
+                name: item?.expenseCategory || 'Expense',
+                request: async () => {
+                    const response = await fetch(`http://localhost:5000/expense/${id}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete expense!',
+            });
         });
     };
 

@@ -320,14 +320,21 @@ export const calcCompanyDebitCredit = (
 const safeList = (url) =>
     fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
 
+const strictList = async (url) => {
+    const r = await fetch(url);
+    const d = await r.json();
+    if (!r.ok || !Array.isArray(d)) throw new Error('load failed');
+    return d;
+};
+
 // Fresh data fetch kore balance dey (refresh lagbe na)
 export const fetchCompanyBalance = async (company, excludePurchaseId = null, phone = '') => {
     const [purchases, bulkReturns, damageReturns, companies, duePayments] = await Promise.all([
-        safeList('http://localhost:5000/purchase'),
-        safeList('http://localhost:5000/purchase-bulk-return'),
-        safeList('http://localhost:5000/damage-return'),
-        safeList('http://localhost:5000/company'),
-        safeList('http://localhost:5000/purchase-due-payment'),
+        strictList('http://localhost:5000/purchase'),
+        strictList('http://localhost:5000/purchase-bulk-return'),
+        strictList('http://localhost:5000/damage-return'),
+        strictList('http://localhost:5000/company'),
+        strictList('http://localhost:5000/purchase-due-payment'),
     ]);
     return calcCompanyBalance(
         { purchases, bulkReturns, damageReturns, companies, duePayments },
@@ -414,6 +421,7 @@ const CompanyAccountAc = () => {
     const [allDuePayments, setDuePayments] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
 
     // company selector
     const [query, setQuery] = useState('');
@@ -458,6 +466,7 @@ const CompanyAccountAc = () => {
                     fetch('http://localhost:5000/damage-return'),
                     fetch('http://localhost:5000/company'),
                 ]);
+                if ([dpRes, pRes, bRes, dRes, cRes].some((r) => !r.ok)) throw new Error('load failed');
                 const dpData = await dpRes.json();
                 const pData = await pRes.json();
                 const bData = await bRes.json();
@@ -468,8 +477,10 @@ const CompanyAccountAc = () => {
                 setDamageReturns(Array.isArray(dData) ? dData : []);
                 setCompanies(Array.isArray(cData) ? cData : []);
                 setDuePayments(Array.isArray(dpData) ? dpData : []);
+                setLoadError(false);
             } catch (error) {
                 console.error('Error fetching company account:', error);
+                setLoadError(true);
             } finally {
                 setLoading(false);
             }
@@ -895,6 +906,16 @@ const CompanyAccountAc = () => {
         : ['Ret', 'Recv', 'Pay', 'Get'];
 
     const handleFilterChange = (e) => setFilters({ ...filters, [e.target.name]: e.target.value });
+
+    if (loadError) {
+        return (
+            <LedgerShell title="Company Account" subtitle="ডাটা পুরো load হয়নি, তাই balance দেখানো হচ্ছে না।">
+                <button type="button" onClick={() => window.location.reload()} className="h-10 px-4 rounded-xl bg-brand-600 text-white text-sm font-semibold cursor-pointer">
+                    আবার চেষ্টা করুন
+                </button>
+            </LedgerShell>
+        );
+    }
     const handleClearFilters = () => setFilters(EMPTY_FILTERS);
 
     // ---------- Columns ----------

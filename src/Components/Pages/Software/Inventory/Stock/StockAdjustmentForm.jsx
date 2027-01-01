@@ -197,6 +197,13 @@ const StockAdjustmentForm = () => {
     const [productSearch, setProductSearch] = useState('');
     const [isSaving, setIsSaving] = useState(false);
 
+    // edit এর data পরে load হয়, তাই free পেলে তখন খুলবে
+    const hasFree = items.some((i) => Number(i.freeQty) > 0);
+    const [freeOpen, setFreeOpen] = useState(hasFree);
+    useEffect(() => {
+        if (hasFree) setFreeOpen(true);
+    }, [hasFree]);
+
     const showToast = (message, isError = false) => (isError ? toast.error(message) : toast.success(message));
 
     useEffect(() => {
@@ -418,6 +425,7 @@ const StockAdjustmentForm = () => {
     };
 
     const handleBatchChange = (uniqueId, batchId) => {
+        if (poolMap.get(String(batchId))?.isFreeProduct) setFreeOpen(true);
         setItems((prev) =>
             prev.map((i) =>
                 i.uniqueId === uniqueId
@@ -681,9 +689,9 @@ const StockAdjustmentForm = () => {
                             </div>
                         ) : (
                             <div className="relative w-full max-w-full [contain:inline-size] rounded-2xl border border-slate-200 overflow-x-auto">
-                                <table className="w-full min-w-[1080px] table-fixed text-left border-collapse">
+                                <table className={`w-full table-fixed text-left border-collapse ${freeOpen ? 'min-w-[1080px]' : 'min-w-[860px]'}`}>
                                     <colgroup>
-                                        {[11, 10, 18, 14, 10, 14, 10, 9, 4].map((w, i) => (
+                                        {(freeOpen ? [11, 10, 18, 14, 10, 14, 10, 9, 4] : [14, 13, 22, 18, 14, 6, 9, 4]).map((w, i) => (
                                             <col key={i} style={{ width: `${w}%` }} />
                                         ))}
                                     </colgroup>
@@ -694,8 +702,37 @@ const StockAdjustmentForm = () => {
                                             <th className="py-2 px-1.5">Stock Invoice *</th>
                                             <th className="py-2 px-1.5 text-brand-700">Unit Qty</th>
                                             <th className="py-2 px-1.5 text-brand-700">PCS Qty</th>
-                                            <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                            <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                            {freeOpen ? (
+                                                <>
+                                                    <th className="py-2 px-1.5 text-emerald-700 border-l border-slate-200">
+                                                        <div className="flex items-center justify-between gap-1">
+                                                            <span>Free Unit</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFreeOpen(false)}
+                                                                aria-label="Hide free columns"
+                                                                title="Hide Free"
+                                                                className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                                            >
+                                                                −
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className="py-2 px-1.5 text-emerald-700">Free PCS</th>
+                                                </>
+                                            ) : (
+                                                <th className="py-2 px-1 text-center border-l border-slate-200">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setFreeOpen(true)}
+                                                        aria-label="Show free columns"
+                                                        title="Show Free"
+                                                        className="px-1 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                                                    >
+                                                        + Free
+                                                    </button>
+                                                </th>
+                                            )}
                                             <th className="py-2 px-1.5">Net Profit</th>
                                             <th className="py-2 px-1"><span className="sr-only">Action</span></th>
                                         </tr>
@@ -722,7 +759,23 @@ const StockAdjustmentForm = () => {
                                                         )}
                                                     </td>
                                                     {qtyCell(item, 'main')}
-                                                    {qtyCell(item, 'free')}
+                                                    {freeOpen ? (
+                                                        qtyCell(item, 'free')
+                                                    ) : (
+                                                        <td className="pt-3.5 pb-2 px-1 align-top text-center border-l border-slate-200">
+                                                            {Number(item.freeQty) > 0 ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setFreeOpen(true)}
+                                                                    className={`px-1.5 rounded-full text-white text-[11px] font-bold cursor-pointer ${item.freeType === 'out' ? 'bg-rose-500' : 'bg-emerald-600'}`}
+                                                                >
+                                                                    {item.freeType === 'out' ? '−' : '+'}{item.freeQty}
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-slate-300">—</span>
+                                                            )}
+                                                        </td>
+                                                    )}
                                                     <td className="py-2 px-1.5 align-top">
                                                         <button
                                                             type="button"

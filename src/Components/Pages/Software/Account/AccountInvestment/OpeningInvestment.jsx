@@ -4,6 +4,7 @@ import Swal from 'sweetalert2';
 import InvestmentForm from './InvestmentForm';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import AdjustmentForm from './Adjustment';
 import HistoryAdjustment from './HistoryAdjustment';
 import {
@@ -269,8 +270,10 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 };
 
 const OpeningInvestment = () => {
-    const [investments, setInvestments] = useState([]);
+    const [allInvestments, setInvestments] = useState([]);
     const { canAdd, canDelete } = useCan('account_investment');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const investments = allInvestments.filter((i) => !isHidden(i._id));
     const [loading, setLoading] = useState(true);
     const [toast, setToast] = useState({ show: false, message: '', type: '' });
 
@@ -411,38 +414,39 @@ const OpeningInvestment = () => {
         });
     };
 
-    const handleDelete = async (id) => {
+    const handleDelete = (id) => {
         if (!canDelete) {
             showToast('আপনার Delete করার অনুমতি নেই!', 'error');
             return;
         }
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This investment will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
             customClass: { popup: 'rounded-2xl' },
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/investment/${id}`, {
-                        method: 'DELETE',
-                    });
-
-                    if (response.ok) {
-                        showToast('Investment deleted successfully!', 'success');
-                        setInvestments((prev) => prev.filter((item) => item._id !== id));
-                    } else {
-                        showToast('Failed to delete investment!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting investment:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingInvestmentId === id) {
+                setEditingInvestmentId(null);
+                setShowForm(false);
             }
+            const item = allInvestments.find((i) => i._id === id);
+            deleteWithUndo({
+                id,
+                name: item?.accountName || item?.bankName || item?.accountType || 'Investment',
+                request: async () => {
+                    const response = await fetch(`http://localhost:5000/investment/${id}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete investment!',
+            });
         });
     };
 

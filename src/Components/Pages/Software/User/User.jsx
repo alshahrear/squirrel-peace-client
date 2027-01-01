@@ -7,6 +7,7 @@ import { FaBuilding } from 'react-icons/fa';
 import useDraftState from '../../../../hooks/useDraftState';
 import { useClientAuth } from '../../../../hooks/ClientAuthContext';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import { FaChevronLeft, FaChevronRight, FaFilter, FaRedo, FaTimes, FaPlus, FaUsers } from 'react-icons/fa';
 import { FiChevronDown, FiEdit3, FiTrash2 } from 'react-icons/fi';
 import { FaEllipsisV, FaSignOutAlt, FaMapMarkerAlt } from 'react-icons/fa';
@@ -87,10 +88,12 @@ const StatusBadge = ({ active }) => (
 );
 
 const User = () => {
-    const [users, setUsers] = useState([]);
+    const [allUsers, setUsers] = useState([]);
     const [allRoles, setAllRoles] = useState([]);
     const { clientUser } = useClientAuth();
     const { canAdd, canEdit, canDelete } = useCan('user_list');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const users = allUsers.filter((u) => !isHidden(u._id));
     // staff এর নিজের row (id বা email মিললে)
     const isOwnRow = (u) =>
         clientUser?.isStaff === true &&
@@ -231,24 +234,35 @@ const User = () => {
             },
         });
         if (!r.isConfirmed) return;
-        const deleted = [];
-        for (const id of selectedIds) {
-            try {
-                const resp = await fetch(`http://localhost:5000/user/${id}`, { method: 'DELETE' });
-                if (resp.ok) deleted.push(id);
-            } catch (e) { }
-        }
-        setUsers((prev) => prev.filter((u) => !deleted.includes(u._id)));
-        setSelectedIds([]);
-        if (deleted.length === selectedIds.length) showToast(`${deleted.length} জন user delete হয়েছে!`, 'success');
-        else showToast('কিছু user delete হয়নি!', 'error');
-        window.dispatchEvent(new Event('clientUserUpdated'));
+        selectedIds.forEach(deleteUser);
     };
 
     const [showForm, setShowForm] = useDraftState('userFormOpen', false);
     const [editingUserId, setEditingUserId] = useDraftState('userEditingId', null);
     const editingUser = users.find((u) => u._id === editingUserId) || null;
     const setEditingUser = (u) => setEditingUserId(u ? u._id : null);
+
+    const deleteUser = (id) => {
+        if (editingUserId === id) {
+            setEditingUserId(null);
+            setShowForm(false);
+        }
+        setSelectedIds((prev) => prev.filter((x) => x !== id));
+        const target = users.find((u) => u._id === id);
+        deleteWithUndo({
+            id,
+            name: target?.name || target?.email || 'User',
+            request: async () => {
+                const response = await fetch(`http://localhost:5000/user/${id}`, { method: 'DELETE' });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    throw { response: { data } };
+                }
+            },
+            onSuccess: () => window.dispatchEvent(new Event('clientUserUpdated')),
+            errorMessage: 'Failed to delete user!',
+        });
+    };
 
     // Action menu (position:fixed, table scroll এ কাটা পড়ে না)
     const [menu, setMenu] = useState(null); // { id, top, left }
@@ -400,23 +414,8 @@ const User = () => {
                 confirmButton: '!rounded-full !px-6 !text-sm !font-semibold',
                 cancelButton: '!rounded-full !px-6 !text-sm !font-semibold',
             },
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/user/${id}`, { method: 'DELETE' });
-                    if (response.ok) {
-                        showToast('User deleted successfully!', 'success');
-                        window.dispatchEvent(new Event('clientUserUpdated'));
-                        setUsers((prevUsers) => prevUsers.filter((user) => user._id !== id));
-                    } else {
-                        const errData = await response.json().catch(() => ({}));
-                        showToast(errData.message || 'Failed to delete user!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting user:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
-            }
+        }).then((result) => {
+            if (result.isConfirmed) deleteUser(id);
         });
     };
 
@@ -481,6 +480,10 @@ const User = () => {
     const indexOfLastItem = currentPage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentUsers = filteredUsers.slice(indexOfFirstItem, indexOfLastItem);
+
+    useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }, [currentPage, totalPages]);
 
     const handlePageChange = (pageNumber) => {
         if (pageNumber >= 1 && pageNumber <= totalPages) setCurrentPage(pageNumber);

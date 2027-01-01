@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { FaPlus, FaFilter, FaRedo, FaBalanceScale } from 'react-icons/fa';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle } from '../../Product/ProductUi';
 import { fmt, labelCls, Pill, Pager, RowMenu, ListSkeleton, Empty } from '../../Purchase/PurchaseUi';
 
@@ -38,7 +39,9 @@ const sumRow = (row) => {
 const StockAdjustment = () => {
     const { canAdd, canEdit, canDelete } = useCan('stock_adjustment');
     const navigate = useNavigate();
-    const [rows, setRows] = useState([]);
+    const [allRows, setRows] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const rows = allRows.filter((r) => !isHidden(r._id));
     const [loading, setLoading] = useState(true);
     const [filters, setFilters] = useState({ startDate: '', endDate: '', company: '', companyContact: '', invoiceNo: '' });
     const [companies, setCompanies] = useState([]);
@@ -117,7 +120,7 @@ const StockAdjustment = () => {
         if (!canDelete) return showToast('আপনার Delete করার অনুমতি নেই!', 'error');
         const result = await Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This adjustment will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#4a58e6',
@@ -125,18 +128,19 @@ const StockAdjustment = () => {
             confirmButtonText: 'Yes, delete it!',
         });
         if (!result.isConfirmed) return;
-        try {
-            const res = await fetch(`http://localhost:5000/stock-adjustment/${id}`, { method: 'DELETE' });
-            if (res.ok) {
-                showToast('Adjustment deleted successfully!');
-                setRows((prev) => prev.filter((r) => r._id !== id));
-            } else {
-                const err = await res.json().catch(() => ({}));
-                showToast(err.message || 'Failed to delete!', 'error');
-            }
-        } catch (e) {
-            showToast('Server error while deleting!', 'error');
-        }
+        const item = allRows.find((r) => r._id === id);
+        deleteWithUndo({
+            id,
+            name: item?.invoiceNo ? `#${item.invoiceNo}` : 'Adjustment',
+            request: async () => {
+                const response = await fetch(`http://localhost:5000/stock-adjustment/${id}`, { method: 'DELETE' });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    throw { response: { data } };
+                }
+            },
+            errorMessage: 'Failed to delete!',
+        });
     };
 
     const handleEdit = (r) => {

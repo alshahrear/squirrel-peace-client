@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import useAxiosClient from '../../../../hooks/useAxiosClient';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { FaPlus, FaSave, FaTimes, FaShieldAlt, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
@@ -24,6 +25,8 @@ const UserRole = () => {
     const inputRef = useRef(null);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const searchRef = useRef(null);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const visibleRoles = roles.filter((r) => !isHidden(r._id));
 
     useEffect(() => {
         const handleOutside = (event) => {
@@ -92,7 +95,7 @@ const UserRole = () => {
             toast.error('"Super Admin" নামে role বানানো যাবে না!');
             return;
         }
-        const isDuplicate = roles.some(
+        const isDuplicate = visibleRoles.some(
             (r) => r.role.trim().toLowerCase() === trimmedRole && r._id !== editingId
         );
         if (isDuplicate) {
@@ -190,33 +193,37 @@ const UserRole = () => {
             cancelButtonColor: '#e11d48',
             confirmButtonText: 'Yes, delete it!',
             width: '350px',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingId === id) handleCancel();
+            deleteWithUndo({
+                id,
+                name: roles.find((r) => r._id === id)?.role || 'Role',
+                request: async () => {
                     const res = await axiosClient.delete(`/userRole/${id}`);
-                    if (res.data.deletedCount > 0) {
-                        toast.success('Role deleted!');
-                        fetchRoles();
-                    }
-                } catch (error) {
-                    toast.error(error?.response?.data?.message || 'Failed to delete!');
-                }
-            }
+                    if (!(res.data.deletedCount > 0)) throw new Error('Not deleted');
+                },
+                errorMessage: 'Failed to delete!',
+            });
         });
     };
 
-    const filteredRoles = roles.filter((item) =>
+    const filteredRoles = visibleRoles.filter((item) =>
         item.role.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     const roleSelected =
-        !!searchTerm && roles.some((r) => r.role.toLowerCase() === searchTerm.trim().toLowerCase());
-    const roleOptions = roleSelected ? roles : filteredRoles;
+        !!searchTerm && visibleRoles.some((r) => r.role.toLowerCase() === searchTerm.trim().toLowerCase());
+    const roleOptions = roleSelected ? visibleRoles : filteredRoles;
 
     const totalPages = Math.ceil(filteredRoles.length / itemsPerPage) || 1;
     const indexOfLastItem = currentPage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentRoles = filteredRoles.slice(indexOfFirstItem, indexOfLastItem);
+
+    useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }, [currentPage, totalPages]);
 
     const handlePageChange = (pageNumber) => {
         if (pageNumber >= 1 && pageNumber <= totalPages) {
@@ -313,7 +320,7 @@ const UserRole = () => {
                         <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="text-base font-semibold text-slate-800">Assigned Roles</h3>
                             <span className="px-2 sm:px-3 py-0.5 bg-brand-50 text-brand-700 font-semibold text-xs rounded-full">
-                                Total {roles.length} roles
+                                Total {visibleRoles.length} roles
                             </span>
                         </div>
 

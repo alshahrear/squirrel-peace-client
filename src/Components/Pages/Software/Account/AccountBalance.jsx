@@ -21,10 +21,10 @@ import {
 } from 'react-icons/fi';
 import { FaRoute, FaSyncAlt } from 'react-icons/fa';
 import { IoWalletOutline } from 'react-icons/io5';
+import toast from 'react-hot-toast';
 import { getBatchCostPerPcs } from '../Inventory/Stock/StockBatch';
 
-// প্রতি কত সেকেন্ড পর পর ডাটা অটো-রিফ্রেশ হবে (পেজ রিলোড ছাড়াই)
-const POLL_INTERVAL = 5000;
+// data বদলালে DataRefresh পেজটা নতুন করে load করে, তাই এখানে আলাদা timer লাগে না
 
 // Parent tab গুলো — নতুন parent tab যোগ করতে এখানে নতুন object দিন
 const TABS = [
@@ -70,8 +70,17 @@ const TABS = [
 // Same-name party: show phone with the name (screen only, R7 #57)
 const withPhone = (name, phone) => (phone ? `${name || ''} (${phone})` : name);
 const ACC_BAL_API = 'http://localhost:5000';
-const accBalSafe = (url) =>
-    fetch(url).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : [])).catch(() => []);
+const accBalSafe = async (url) => {
+    try {
+        const r = await fetch(url);
+        const d = await r.json();
+        if (!r.ok || !Array.isArray(d)) throw new Error('load failed');
+        return d;
+    } catch (e) {
+        toast.error('Balance load হয়নি, আবার চেষ্টা করুন!', { id: 'bal-load-failed' });
+        throw e;
+    }
+};
 
 const accBalCategory = (t = '') => {
     const type = String(t).toLowerCase();
@@ -547,6 +556,7 @@ const AccountBalance = () => {
     const [activeTab, setActiveTab] = useState(null);
     const [activeParent, setActiveParent] = useState(null);
     const isFirstLoad = useRef(true);
+    const [loadError, setLoadError] = useState(false);
 
     const [seenTime, setSeenTime] = useState(() => {
         try {
@@ -564,6 +574,12 @@ const AccountBalance = () => {
     const fetchAllData = useCallback(async (manual = false) => {
         try {
             if (manual) setRefreshing(true);
+            let failed = false;
+            const fetch = (url) =>
+                window.fetch(url).then(
+                    (r) => { if (!r.ok) failed = true; return r; },
+                    (e) => { failed = true; throw e; }
+                );
             const [invRes, adjRes, incomeRes, expenseRes, routeExpenseRes, purchaseRes, transferRes, bulkRes, stockRes, dmgRes] = await Promise.all([
                 fetch('http://localhost:5000/investment'),
                 fetch('http://localhost:5000/adjustment'),
@@ -827,8 +843,10 @@ const AccountBalance = () => {
                     };
                 });
             setSalesDuePays(safeSalesDuePays);
+            setLoadError(failed);
         } catch (error) {
             console.error('Error fetching balance data:', error);
+            setLoadError(true);
         } finally {
             setRefreshing(false);
             if (isFirstLoad.current) {
@@ -840,8 +858,6 @@ const AccountBalance = () => {
 
     useEffect(() => {
         fetchAllData();
-        const intervalId = setInterval(fetchAllData, POLL_INTERVAL);
-        return () => clearInterval(intervalId);
     }, [fetchAllData]);
 
     // OpeningInvestment.jsx এর মতোই remaining amount হিসাব (Deposit/Withdraw ধরে)
@@ -1433,6 +1449,19 @@ const AccountBalance = () => {
     // ---- Account-wise Net Remaining Balance breakdown ----
     const rem = triple(groupNetRemainingByAccount);
     const remainingEmpty = rem.cash.accounts.length === 0 && rem.mobile.accounts.length === 0 && rem.bank.accounts.length === 0;
+
+    if (!loading && loadError) {
+        return (
+            <div className="min-h-screen p-3 sm:p-5 md:p-8">
+                <Card className="max-w-md mx-auto p-6 text-center space-y-3">
+                    <p className="text-sm font-semibold text-rose-600">ডাটা পুরো load হয়নি, তাই balance দেখানো হচ্ছে না।</p>
+                    <button type="button" onClick={() => fetchAllData(true)} className="h-10 px-4 rounded-xl bg-brand-600 text-white text-sm font-semibold cursor-pointer">
+                        আবার চেষ্টা করুন
+                    </button>
+                </Card>
+            </div>
+        );
+    }
 
     if (loading) {
         return (

@@ -6,6 +6,7 @@ import CompanyForm from './CompanyForm';
 import { useNavigate } from 'react-router-dom';
 import useDraftState from '../../../../../hooks/useDraftState';
 import useCan from '../../../../../hooks/useCan';
+import useUndoDelete from '../../../../../hooks/useUndoDelete';
 import { inputCls, labelCls, PopStyle, Skeleton, Pager, ComboBox, RowMenu, DateInput } from '../../Product/ProductUi';
 
 const EMPTY_FILTERS = {
@@ -60,6 +61,8 @@ const Company = () => {
     const navigate = useNavigate();
     const [companies, setCompanies] = useState([]);
     const { canAdd, canEdit, canDelete } = useCan('company');
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const visibleCompanies = companies.filter((c) => !isHidden(c._id));
     const [loading, setLoading] = useState(true);
     const [editingId, setEditingId] = useDraftState('companyEditingId', null);
     const editingCompany = companies.find((c) => c._id === editingId) || null;
@@ -119,22 +122,24 @@ const Company = () => {
             confirmButtonColor: '#ef4444',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
-                    const response = await fetch(`http://localhost:5000/company/${id}`, { method: 'DELETE' });
-                    if (response.ok) {
-                        showToast('Company deleted successfully!', 'success');
-                        setCompanies((prev) => prev.filter((company) => company._id !== id));
-                    } else {
-                        const d = await response.json().catch(() => ({}));
-                        showToast(d.message || 'Failed to delete company!', 'error');
-                    }
-                } catch (error) {
-                    console.error('Error deleting company:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (editingId === id) {
+                setEditingId(null);
+                setIsFormOpen(false);
             }
+            deleteWithUndo({
+                id,
+                name: companies.find((c) => c._id === id)?.businessName || 'Company',
+                request: async () => {
+                    const response = await fetch(`http://localhost:5000/company/${id}`, { method: 'DELETE' });
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete company!',
+            });
         });
     };
 
@@ -147,7 +152,7 @@ const Company = () => {
         }, 100);
     };
 
-    const filteredCompanies = [...companies].reverse().filter((company) => {
+    const filteredCompanies = [...visibleCompanies].reverse().filter((company) => {
         if (filters.startDate || filters.endDate) {
             if (!company.createdAt) return false;
             const datePart = company.createdAt.split(',')[0].trim();
@@ -178,11 +183,15 @@ const Company = () => {
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentCompanies = filteredCompanies.slice(indexOfFirstItem, indexOfLastItem);
 
+    useEffect(() => {
+        if (currentPage > totalPages) setCurrentPage(totalPages);
+    }, [currentPage, totalPages]);
+
     const handlePageChange = (n) => {
         if (n >= 1 && n <= totalPages) setCurrentPage(n);
     };
 
-    const businessOptions = companies
+    const businessOptions = visibleCompanies
         .filter((c) => {
             const s = filters.businessName.toLowerCase();
             return c.businessName?.toLowerCase().includes(s) || c.contactNumber?.toLowerCase().includes(s);
@@ -198,10 +207,10 @@ const Company = () => {
 
     const uniqueOptions = (field) => {
         const s = String(filters[field] || '').toLowerCase();
-        const exact = !!s && companies.some((c) => String(c[field] || '').toLowerCase() === s);
+        const exact = !!s && visibleCompanies.some((c) => String(c[field] || '').toLowerCase() === s);
         const seen = new Set();
         const out = [];
-        for (const c of companies) {
+        for (const c of visibleCompanies) {
             const v = c[field];
             if (!v || seen.has(v)) continue;
             if (s && !exact && !String(v).toLowerCase().includes(s)) continue;
@@ -317,7 +326,7 @@ const Company = () => {
                     <div ref={formSectionRef}>
                         <CompanyForm
                             key={editingCompany?._id || 'new'}
-                            companies={companies}
+                            companies={visibleCompanies}
                             fetchCompanies={fetchCompanies}
                             setShowForm={setIsFormOpen}
                             editingCompany={editingCompany}
@@ -405,7 +414,7 @@ const Company = () => {
                     <div className="flex flex-wrap gap-2 justify-between items-center px-1.5 pt-1.5 sm:p-0">
                         <h2 className="text-base font-semibold text-slate-800">Company Directory</h2>
                         <span className="bg-brand-50 text-brand-700 px-2 sm:px-3 py-0.5 rounded-full text-xs font-semibold">
-                            Showing {filteredCompanies.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredCompanies.length)}` : 0} of {filteredCompanies.length} ({companies.length} total)
+                            Showing {filteredCompanies.length > 0 ? `${indexOfFirstItem + 1}-${Math.min(indexOfLastItem, filteredCompanies.length)}` : 0} of {filteredCompanies.length} ({visibleCompanies.length} total)
                         </span>
                     </div>
 

@@ -5,7 +5,7 @@ import { FiPhone, FiMapPin, FiUser, FiNavigation } from 'react-icons/fi';
 import { inputCls, labelCls, Pager, ComboBox, DateInput } from '../../../Software/Product/ProductUi';
 import { inRange } from '../Profit/profitCalc';
 
-const POLL_INTERVAL = 5000;
+
 const API = 'http://localhost:5000';
 
 const num = (v) => Number(v) || 0;
@@ -139,8 +139,6 @@ const AcTopBuyPayCustomers = () => {
 
     useEffect(() => {
         fetchData();
-        const id = setInterval(fetchData, POLL_INTERVAL);
-        return () => clearInterval(id);
     }, [fetchData]);
 
     // ---------- Per customer buy calculation ----------

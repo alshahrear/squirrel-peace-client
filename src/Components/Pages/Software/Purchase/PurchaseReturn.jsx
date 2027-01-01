@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { FaChevronDown, FaFilter, FaRedo, FaClock, FaEye, FaEdit, FaTrash, FaCheck } from 'react-icons/fa';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
 import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from './PurchaseUi';
 
@@ -229,7 +230,10 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 };
 
 const PurchaseReturn = () => {
-    const [returns, setReturns] = useState([]);
+    const [allReturns, setReturns] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const retKey = (r) => `pret-${r.orderId}-${r.returnId}-${r.createdAt || ''}`;
+    const returns = allReturns.filter((r) => !isHidden(retKey(r)));
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
@@ -480,7 +484,7 @@ const PurchaseReturn = () => {
         navigate(`/purchase-return-details/${item.orderId}?returnId=${item.returnId}`);
     };
 
-    const handleDeleteReturn = async (item) => {
+    const handleDeleteReturn = (item) => {
         if (!canDelete) return denyMsg('Delete');
         Swal.fire({
             title: 'Are you sure?',
@@ -490,23 +494,24 @@ const PurchaseReturn = () => {
             confirmButtonColor: '#4a58e6',
             cancelButtonColor: '#e11d48',
             confirmButtonText: 'Yes, delete return!',
-        }).then(async (result) => {
+        }).then((result) => {
             if (!result.isConfirmed) return;
-            try {
-                const response = await fetch(
-                    `http://localhost:5000/purchase/${item.orderId}/return/${encodeURIComponent(item.returnId)}`,
-                    { method: 'DELETE' }
-                );
-                if (response.ok) {
-                    showToast('Return deleted successfully!', 'success');
-                    setReturns((prev) => prev.filter((r) => r.returnId !== item.returnId));
-                } else {
-                    showToast('Failed to delete return!', 'error');
-                }
-            } catch (error) {
-                console.error('Error deleting return:', error);
-                showToast('Server error while deleting return!', 'error');
-            }
+            setSelectedIds((prev) => prev.filter((x) => x !== item.returnId));
+            deleteWithUndo({
+                id: retKey(item),
+                name: item.invoiceNo ? `Return #${item.invoiceNo}` : 'Return',
+                request: async () => {
+                    const response = await fetch(
+                        `http://localhost:5000/purchase/${item.orderId}/return/${encodeURIComponent(item.returnId)}`,
+                        { method: 'DELETE' }
+                    );
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
+                    }
+                },
+                errorMessage: 'Failed to delete return!',
+            });
         });
     };
 

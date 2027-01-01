@@ -6,6 +6,7 @@ import SalesDuePaymentForm from './SalesDuePaymentForm';
 import { calcCustomerBalance } from '../../Software/Contact/Customer/CustomerAccountAc';
 import { fetchAccountBalance } from '../../Software/Account/AccountBalance';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import useDraftState, { clearDraft } from '../../../../hooks/useDraftState';
 import { highlightField } from '../../../../hooks/fieldHighlight';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
@@ -140,7 +141,9 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 
 const SalesDuePayment = () => {
     const can = useCan('sales_due_payment');
-    const [payments, setPayments] = useState([]);
+    const [allPayments, setPayments] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const payments = allPayments.filter((p) => !isHidden(p._id));
     const [customers, setCustomers] = useState([]);
     const [investments, setInvestments] = useState([]);
     const [sales, setSales] = useState([]);
@@ -153,6 +156,7 @@ const SalesDuePayment = () => {
     const [isFormOpen, setIsFormOpen] = useDraftState('salesDuePaymentForm:open', false);
     const [loading, setLoading] = useState(true);
     const submitLock = useRef(false);
+    const [dataReady, setDataReady] = useState(false);
 
     const [selectedNote, setSelectedNote] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -191,19 +195,28 @@ const SalesDuePayment = () => {
 
     useEffect(() => {
         fetchPayments();
-        const load = (url, setter, label) =>
-            fetch(url)
-                .then((res) => res.json())
-                .then((data) => setter(Array.isArray(data) ? data : []))
-                .catch((error) => console.error(`Error fetching ${label}:`, error));
+        const load = async (url, setter) => {
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!res.ok || !Array.isArray(data)) throw new Error('load failed');
+            setter(data);
+        };
 
-        load('http://localhost:5000/customer', setCustomers, 'customers');
-        load('http://localhost:5000/sales', setSales, 'sales');
-        load('http://localhost:5000/sales-bulk-return', setBulkReturns, 'bulk returns');
-        load('http://localhost:5000/sales-damage', setDamageReturns, 'damage returns');
-        load('http://localhost:5000/investment', setInvestments, 'investments');
-        load('http://localhost:5000/user', setUsers, 'users');
-        load('http://localhost:5000/userRole', setRoles, 'roles');
+        Promise.all([
+            load('http://localhost:5000/sales-due-payment', setPayments),
+            load('http://localhost:5000/customer', setCustomers),
+            load('http://localhost:5000/sales', setSales),
+            load('http://localhost:5000/sales-bulk-return', setBulkReturns),
+            load('http://localhost:5000/sales-damage', setDamageReturns),
+            load('http://localhost:5000/investment', setInvestments),
+            load('http://localhost:5000/user', setUsers),
+            load('http://localhost:5000/userRole', setRoles),
+        ])
+            .then(() => setDataReady(true))
+            .catch((error) => {
+                console.error('Error loading data:', error);
+                toast.error('ডাটা পুরো load হয়নি, page reload করুন!');
+            });
     }, []);
 
     // ---------------- SR / Delivery Man list ----------------
@@ -270,6 +283,7 @@ const SalesDuePayment = () => {
             return;
         }
         if (submitLock.current) return;
+        if (!dataReady) return showToast('ডাটা এখনো পুরো load হয়নি!', 'error');
 
         if (!formData.collectedRole) return jump('sdp-role', 'Collected By is required!', 'button');
         if (roleKey(formData.collectedRole) !== 'superadmin' && !formData.collectedById) {
@@ -416,25 +430,29 @@ const SalesDuePayment = () => {
         if (!can.canDelete) return showToast('আপনার Delete করার অনুমতি নেই!', 'error');
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This payment will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            const target = allPayments.find((p) => p._id === id);
+            const invoice = target ? getInvoiceNo(target) : '';
+            deleteWithUndo({
+                id,
+                name: invoice ? `#${invoice}` : 'Payment',
+                request: async () => {
                     const res = await fetch(`http://localhost:5000/sales-due-payment/${id}`, { method: 'DELETE' });
-                    const data = await res.json();
-                    if (data.deletedCount > 0) {
-                        showToast('Payment deleted successfully!', 'success');
-                        fetchPayments();
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !(data.deletedCount > 0)) {
+                        throw { response: { data } };
                     }
-                } catch (error) {
-                    console.error('Error deleting due payment:', error);
-                }
-            }
+                },
+                onSuccess: () => setPayments((prev) => prev.filter((p) => p._id !== id)),
+                errorMessage: 'Failed to delete payment!',
+            });
         });
     };
 
@@ -598,7 +616,7 @@ const SalesDuePayment = () => {
                         accountTypes={accountTypes}
                         uniqueAccounts={uniqueAccounts}
                         getAccountKey={getAccountKey}
-                        dueAmount={formData.type === 'Pay' ? balance.pay : balance.get}
+                        dueAmount={!dataReady ? 0 : formData.type === 'Pay' ? balance.pay : balance.get}
                         roles={roles}
                         users={users}
                         isSubmitting={isSubmitting}

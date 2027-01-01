@@ -8,6 +8,9 @@ import {
     SellUnitCell,
     SellPcsCell,
     unitLabelOf,
+    useFreeOpen,
+    FreeHead,
+    FreeClosedCell,
     CELL,
     CELL_TXT,
     NO_SPIN,
@@ -104,7 +107,7 @@ const CostPcsCell = ({ item, c, onChange }) => (
 );
 
 // Mobile card (Return Qty | Free Qty পাশাপাশি, Cost | Sell পাশাপাশি)
-const AdjustCard = ({ item, t, c, onChange, onRemove }) => {
+const AdjustCard = ({ item, t, c, onChange, onRemove, freeOpen, setFreeOpen }) => {
     const set = (field) => (v) => onChange(item.uniqueId, field, v);
     const unit = item.unit || 'Pcs';
     const priceBox = (label, field, qtyField, hint, hintCls) => (
@@ -155,9 +158,20 @@ const AdjustCard = ({ item, t, c, onChange, onRemove }) => {
                 </div>
 
                 {/* Free Qty */}
+{!freeOpen ? (
+    <button
+        type="button"
+        onClick={() => setFreeOpen(true)}
+        className="min-w-0 rounded-lg border border-dashed border-emerald-300 bg-emerald-50/50 text-xs font-bold text-emerald-700 cursor-pointer"
+    >
+        + Free
+    </button>
+) : (
                 <div className="min-w-0 rounded-lg border border-emerald-100 bg-emerald-50/50 p-1.5 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-x-1">
-                        <span className="text-[11px] font-bold text-emerald-700">Free Qty</span>
+                        <button type="button" onClick={() => setFreeOpen(false)} className="text-[11px] font-bold text-emerald-700 cursor-pointer">
+    Free Qty −
+</button>
                         <span className={`text-[10px] font-bold ${Number(item.freeQty) > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
                             Total: {item.freeQty ?? 0}
                         </span>
@@ -169,7 +183,9 @@ const AdjustCard = ({ item, t, c, onChange, onRemove }) => {
                     <QtyBox tone="green" value={item.freePcsQty} unit="Pcs" title="Pcs" onChange={set('freePcsQty')} />
                 </div>
 
-                {/* Cost Price */}
+                )}
+
+{/* Cost Price */}
                 <div className="min-w-0 rounded-lg border border-amber-100 bg-amber-50/50 p-1.5 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-x-1">
                         <span className="text-[11px] font-bold text-amber-700">Cost Price</span>
@@ -199,7 +215,7 @@ const AdjustCard = ({ item, t, c, onChange, onRemove }) => {
     );
 };
 
-const AdjustRow = ({ item, t, c, onChange, onRemove, showCost = false }) => {
+const AdjustRow = ({ item, t, c, onChange, onRemove, showCost = false, freeOpen, setFreeOpen }) => {
     const set = (field) => (v) => onChange(item.uniqueId, field, v);
     const unit = item.unit || 'Pcs';
 
@@ -226,7 +242,11 @@ const AdjustRow = ({ item, t, c, onChange, onRemove, showCost = false }) => {
                 <QtyBox tone={t.qty} value={item.pcsQty} unit="Pcs" title="Pcs" onChange={set('pcsQty')} />
             </td>
 
-            {/* Free Unit */}
+            {!freeOpen ? (
+    <FreeClosedCell qty={item.freeQty} onOpen={() => setFreeOpen(true)} />
+) : (
+<>
+{/* Free Unit */}
             <td className={`${CELL} border-l border-slate-200`}>
                 <div className="space-y-1.5">
                     <QtyBox tone="green" value={item.freeUnitQty} unit={unit} title="Unit" onChange={set('freeUnitQty')} />
@@ -244,7 +264,10 @@ const AdjustRow = ({ item, t, c, onChange, onRemove, showCost = false }) => {
                 <QtyBox tone="green" value={item.freePcsQty} unit="Pcs" title="Pcs" onChange={set('freePcsQty')} />
             </td>
 
-            {showCost && <CostUnitCell item={item} c={c} onChange={onChange} />}
+            </>
+)}
+
+{showCost && <CostUnitCell item={item} c={c} onChange={onChange} />}
             {showCost && <CostPcsCell item={item} c={c} onChange={onChange} />}
             <SellUnitCell item={item} c={c} onChange={onChange} />
             <SellPcsCell item={item} c={c} onChange={onChange} />
@@ -287,7 +310,9 @@ const AdjustBlock = ({
     onItemRemove,
     showCost = false,
     costValue = 0,
-}) => (
+}) => {
+    const [freeOpen, setFreeOpen] = useFreeOpen(items);
+    return (
     <div className="mt-4">
         <button
             type="button"
@@ -403,14 +428,17 @@ const AdjustBlock = ({
                         {showCost && (
                             <div className="md:hidden mt-3 space-y-2">
                                 {items.map((item) => (
-                                    <AdjustCard key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} />
+                                    <AdjustCard key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} freeOpen={freeOpen} setFreeOpen={setFreeOpen} />
                                 ))}
                             </div>
                         )}
                         <div className={`pa-cards relative mt-3 overflow-x-auto rounded-xl border bg-white ${t.wrap} ${showCost ? 'hidden md:block' : ''}`}>
-                            <table className={`w-full table-fixed text-left border-collapse ${showCost ? 'min-w-[1360px]' : 'min-w-[1100px]'}`}>
+                            <table className={`w-full table-fixed text-left border-collapse ${showCost ? (freeOpen ? 'min-w-[1360px]' : 'min-w-[1180px]') : (freeOpen ? 'min-w-[1100px]' : 'min-w-[920px]')}`}>
                                 <colgroup>
-                                    {(showCost ? [11, 9, 10, 7, 10, 7, 9, 8, 9, 8, 9, 3] : [13, 11, 12, 9, 12, 9, 11, 9, 10, 4]).map((w, i) => (
+                                    {(showCost
+    ? (freeOpen ? [11, 9, 10, 7, 10, 7, 9, 8, 9, 8, 9, 3] : [12, 10, 11, 8, 6, 10, 9, 10, 9, 12, 3])
+    : (freeOpen ? [13, 11, 12, 9, 12, 9, 11, 9, 10, 4] : [16, 13, 14, 11, 7, 13, 11, 11, 4])
+).map((w, i) => (
                                         <col key={i} style={{ width: `${w}%` }} />
                                     ))}
                                 </colgroup>
@@ -420,8 +448,7 @@ const AdjustBlock = ({
                                         <th className="py-3 px-2">Company</th>
                                         <th className="py-3 px-2">Unit Qty</th>
                                         <th className="py-3 px-2">PCS Qty</th>
-                                        <th className="py-3 px-2 border-l border-slate-200">Free Unit</th>
-                                        <th className="py-3 px-2">Free PCS</th>
+                                        <FreeHead open={freeOpen} setOpen={setFreeOpen} />
                                         {showCost && <th className="py-3 px-2">Cost ({unitLabelOf(items)})</th>}
                                         {showCost && <th className="py-3 px-2">Cost (PCS)</th>}
                                         <th className="py-3 px-2">Sell ({unitLabelOf(items)})</th>
@@ -432,7 +459,7 @@ const AdjustBlock = ({
                                 </thead>
                                 <tbody className={`divide-y text-sm ${t.divide}`}>
                                     {items.map((item) => (
-                                        <AdjustRow key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} showCost={showCost} />
+                                        <AdjustRow key={item.uniqueId} item={item} t={t} c={c} onChange={onItemChange} onRemove={onItemRemove} showCost={showCost} freeOpen={freeOpen} setFreeOpen={setFreeOpen} />
                                     ))}
                                 </tbody>
                             </table>
@@ -446,7 +473,8 @@ const AdjustBlock = ({
             </div>
         )}
     </div>
-);
+    );
+};
 
 // =====================================================
 // BULK RETURN

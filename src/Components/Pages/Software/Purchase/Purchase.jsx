@@ -5,6 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { FaPlus, FaChevronDown, FaFilter, FaRedo, FaClock, FaEye, FaEdit, FaTrash, FaCheck, FaUndoAlt } from 'react-icons/fa';
 import { createPortal } from 'react-dom';
 import useCan from '../../../../hooks/useCan';
+import useUndoDelete from '../../../../hooks/useUndoDelete';
 import { DateInput, ComboBox, PopStyle, RowMenu } from '../Product/ProductUi';
 import { fmt, inputCls, labelCls, Pill, Pager, ListSkeleton, Empty } from './PurchaseUi';
 
@@ -204,7 +205,9 @@ const SelectBox = ({ value, options, onChange, placeholder = 'All' }) => {
 };
 
 const Purchase = () => {
-    const [purchases, setPurchases] = useState([]);
+    const [allPurchases, setPurchases] = useState([]);
+    const { isHidden, deleteWithUndo } = useUndoDelete();
+    const purchases = allPurchases.filter((p) => !isHidden(p._id));
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
@@ -396,38 +399,32 @@ const Purchase = () => {
         navigate('/add-purchase', { state: { purchase: item, mode: 'receive' } });
     };
 
-    const handleDelete = async (id) => {
+    const handleDelete = (id) => {
         if (!pAll.canDelete) return denyMsg('Delete');
         Swal.fire({
             title: 'Are you sure?',
-            text: "You won't be able to revert this!",
+            text: 'This purchase will be deleted!',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#4a58e6',
             cancelButtonColor: '#e11d48',
             confirmButtonText: 'Yes, delete it!',
-        }).then(async (result) => {
-            if (result.isConfirmed) {
-                try {
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            setSelectedIds((prev) => prev.filter((x) => x !== id));
+            const item = allPurchases.find((p) => p._id === id);
+            deleteWithUndo({
+                id,
+                name: item?.invoiceNo ? `#${item.invoiceNo}` : 'Purchase',
+                request: async () => {
                     const response = await fetch(`http://localhost:5000/purchase/${id}`, { method: 'DELETE' });
-                    if (response.ok) {
-                        showToast('Purchase deleted successfully!', 'success');
-                        setPurchases((prev) => prev.filter((item) => item._id !== id));
-                    } else {
-                        let msg = 'Failed to delete purchase!';
-                        try {
-                            const data = await response.json();
-                            if (data?.message) msg = data.message;
-                        } catch (e) {
-                            /* ignore */
-                        }
-                        showToast(msg, 'error');
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        throw { response: { data } };
                     }
-                } catch (error) {
-                    console.error('Error deleting purchase:', error);
-                    showToast('Server error while deleting!', 'error');
-                }
-            }
+                },
+                errorMessage: 'Failed to delete purchase!',
+            });
         });
     };
 

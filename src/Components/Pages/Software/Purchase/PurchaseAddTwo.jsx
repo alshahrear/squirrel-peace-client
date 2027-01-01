@@ -1,5 +1,5 @@
 import React from 'react';
-import { SearchSelect, TrashIcon, compactCls } from './PurchaseAddOne';
+import { SearchSelect, TrashIcon, compactCls, useFreeOpen, FreeHead, FreeClosedCell } from './PurchaseAddOne';
 import { inputCls, labelCls } from './PurchaseUi';
 import { DateInput } from '../Product/ProductUi';
 import { labelToISO } from './purchaseDate';
@@ -136,7 +136,7 @@ const Switch = ({ on, onClick, onCls }) => (
 // =====================================================
 // Return ar Damage dutor table ek-i design, tai ekta shared component
 // =====================================================
-const AdjustRow = ({ item, t, stock, onChange, onRemove, rowTotal }) => {
+const AdjustRow = ({ item, t, stock, onChange, onRemove, rowTotal, freeOpen, setFreeOpen }) => {
     const set = (field) => (v) => onChange(item.uniqueId, field, v);
     return (
         <tr id={`pur-adj-${item.uniqueId}`} className={`${t.hover} transition-colors`}>
@@ -163,6 +163,9 @@ const AdjustRow = ({ item, t, stock, onChange, onRemove, rowTotal }) => {
             </td>
 
             {/* Free: Unit + PCS */}
+            {!freeOpen ? (
+                <FreeClosedCell qty={item.freeQty} onOpen={() => setFreeOpen(true)} />
+            ) : (
             <td colSpan={2} className="py-1.5 px-1 align-top border-l border-slate-200">
                 <div className="p-1">
                     <div className="grid grid-cols-[14fr_10fr] gap-1.5 items-start">
@@ -177,6 +180,7 @@ const AdjustRow = ({ item, t, stock, onChange, onRemove, rowTotal }) => {
                     <QtyInfo total={item.freeQty} stock={stock?.free} okCls="text-emerald-700" />
                 </div>
             </td>
+            )}
 
             {/* Buy Price */}
             <td className={CELL}>
@@ -191,6 +195,48 @@ const AdjustRow = ({ item, t, stock, onChange, onRemove, rowTotal }) => {
                 <DeleteBtn onClick={() => onRemove(item.uniqueId)} />
             </td>
         </tr>
+    );
+};
+
+const AdjustTable = ({ t, items, getStock, onItemChange, onItemRemove, getRowTotal }) => {
+    const [freeOpen, setFreeOpen] = useFreeOpen(items);
+    return (
+        <div className={`pa-cards pa-ret relative mt-3 overflow-x-auto rounded-xl border bg-white ${t.wrap}`}>
+            <table className={`w-full table-fixed text-left border-collapse ${freeOpen ? 'min-w-[1100px]' : 'min-w-[860px]'}`}>
+                <colgroup>
+                    {(freeOpen ? [13, 11, 14, 11, 14, 11, 12, 10, 4] : [17, 14, 17, 13, 7, 15, 13, 4]).map((w, i) => (
+                        <col key={i} style={{ width: `${w}%` }} />
+                    ))}
+                </colgroup>
+                <thead>
+                    <tr className={`border-b text-xs font-semibold ${t.head}`}>
+                        <th className="py-3 px-2">Product Name</th>
+                        <th className="py-3 px-2">Company</th>
+                        <th className="py-3 px-2">Unit Qty</th>
+                        <th className="py-3 px-2">PCS Qty</th>
+                        <FreeHead open={freeOpen} setOpen={setFreeOpen} />
+                        <th className="py-3 px-2">Buy Price (PCS)</th>
+                        <th className="py-3 px-2">Item Total</th>
+                        <th className="py-3 px-1 text-center"><span className="sr-only">Action</span></th>
+                    </tr>
+                </thead>
+                <tbody className={`divide-y text-sm ${t.divide}`}>
+                    {items.map((item) => (
+                        <AdjustRow
+                            key={item.uniqueId}
+                            item={item}
+                            t={t}
+                            stock={getStock(item)}
+                            onChange={onItemChange}
+                            onRemove={onItemRemove}
+                            rowTotal={getRowTotal(item)}
+                            freeOpen={freeOpen}
+                            setFreeOpen={setFreeOpen}
+                        />
+                    ))}
+                </tbody>
+            </table>
+        </div>
     );
 };
 
@@ -301,41 +347,14 @@ const AdjustBlock = ({
                 </div>
 
                 {items.length > 0 ? (
-                    <div className={`pa-cards pa-ret relative mt-3 overflow-x-auto rounded-xl border bg-white ${t.wrap}`}>
-                        <table className="w-full min-w-[1100px] table-fixed text-left border-collapse">
-                            <colgroup>
-                                {[13, 11, 14, 11, 14, 11, 12, 10, 4].map((w, i) => (
-                                    <col key={i} style={{ width: `${w}%` }} />
-                                ))}
-                            </colgroup>
-                            <thead>
-                                <tr className={`border-b text-xs font-semibold ${t.head}`}>
-                                    <th className="py-3 px-2">Product Name</th>
-                                    <th className="py-3 px-2">Company</th>
-                                    <th className="py-3 px-2">Unit Qty</th>
-                                    <th className="py-3 px-2">PCS Qty</th>
-                                    <th className="py-3 px-2 text-emerald-700 border-l border-slate-200">Free Unit</th>
-                                    <th className="py-3 px-2 text-emerald-700">Free PCS</th>
-                                    <th className="py-3 px-2">Buy Price (PCS)</th>
-                                    <th className="py-3 px-2">Item Total</th>
-                                    <th className="py-3 px-1 text-center"><span className="sr-only">Action</span></th>
-                                </tr>
-                            </thead>
-                            <tbody className={`divide-y text-sm ${t.divide}`}>
-                                {items.map((item) => (
-                                    <AdjustRow
-                                        key={item.uniqueId}
-                                        item={item}
-                                        t={t}
-                                        stock={getStock(item)}
-                                        onChange={onItemChange}
-                                        onRemove={onItemRemove}
-                                        rowTotal={getRowTotal(item)}
-                                    />
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                    <AdjustTable
+                        t={t}
+                        items={items}
+                        getStock={getStock}
+                        onItemChange={onItemChange}
+                        onItemRemove={onItemRemove}
+                        getRowTotal={getRowTotal}
+                    />
                 ) : (
                     <div className="mt-3 rounded-xl border border-dashed border-slate-300 bg-white/60 py-4 px-4 text-center text-[13px] text-slate-400">
                         No product added yet. Select a product above.
